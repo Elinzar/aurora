@@ -363,10 +363,11 @@ async function runTurn(text){
      voice, so it goes through the same writer as every other message the
      agent has ever said — the safe one, which parses and strips scripts. */
   say(mdToHtml(res.text));
-  if(res.steps && res.steps.length){
-    const used = res.steps.map(s => s.name).join(', ');
-    push('msg--sys', 'Sistema', 'Herramientas usadas: ' + esc(used) + '.');
-  }
+  /* There used to be a second "Sistema · Herramientas usadas: …" line here.
+     Every step already logged its own name and outcome as it ran, so the
+     summary repeated, verbatim, the thing the person had just read twice —
+     and it repeated it in the one place that is supposed to be the
+     agent's voice. The per-step log is the one true record. */
 }
 
 /** The agent's voice is markdown; the writer is the only thing that turns it into DOM. */

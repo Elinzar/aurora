@@ -14,7 +14,7 @@
    cannot trust with a bank statement.
    ================================================================ */
 
-export { ask, config, configure, context, isBusy, load, status, stop } from './agent.js';
+export { ask, available, config, configure, context, isBusy, load, status, stop } from './agent.js';
 export { BY_NAME, GROUPS, TOOLS, inventoryOf, settingsCatalogue, tool } from './tools.js';
 export { haveHost, host, hostInfo, resetHostProbe } from './bridge.js';
 export { chat, complete, provider, responses } from './providers.js';

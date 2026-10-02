@@ -1,5 +1,5 @@
 import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
-import { host } from './bridge.js';
+import { haveHost, host } from './bridge.js';
 import { chat, complete, provider, responses } from './providers.js';
 /* AGENT/SDK/AGENT */
 
@@ -78,6 +78,26 @@ function configure(patch){ CFG = Object.assign({}, CFG, patch); save(); }
 function stop(){ ABORT = true; }
 function isBusy(){ return BUSY; }
 
+/**
+ * The catalogue this turn can actually offer.
+ *
+ * Six of the tools need the installed app: a native file dialog, a PDF
+ * rasteriser, the user's own network. Advertising them in a browser tab and
+ * then failing is worse than not offering them, and it failed visibly — a
+ * model that had been told it could open a dialog reached for
+ * `pick_statements` to answer a one-word message, burned a step on it, and
+ * wrote two paragraphs explaining a dialog it could not open.
+ *
+ * So the registry is filtered at the wire, per turn, by what is actually
+ * behind the bridge. A tool the model cannot see is one it cannot call, and
+ * the loop still answers honestly because `context()` names the gap.
+ *
+ * @returns {Promise<typeof TOOLS>}
+ */
+async function available(){
+  return (await haveHost()) ? TOOLS.slice() : TOOLS.filter(t => !t.host);
+}
+
 /** Whether the app is in a state where the agent can do anything useful. */
 async function status(session){
   const info = await host('env');
@@ -97,23 +117,30 @@ async function status(session){
   };
 }
 
-/** What the model knows about the app without calling a single tool. */
-function context(){
-  const inv = TOOLS.filter(t => t.host).map(t => t.name);
+/** What the model knows about the app without calling a single tool.
+ *  @param {typeof TOOLS} [tools] the catalogue this turn can offer */
+function context(tools){
+  tools = tools || TOOLS;
+  const groups = [];
+  tools.forEach(t => { if(groups.indexOf(t.group) < 0) groups.push(t.group); });
+  const inv = tools.filter(t => t.host).map(t => t.name);
   const lines = [];
   lines.push('Estás dentro de Aurora Veil, un instrumento de finanzas. Hablás con alguien sobre sus propios movimientos bancarios.');
   lines.push('');
   lines.push('REGLAS, en este orden:');
-  lines.push('1. No calcules nunca. No sumes, no promedies, no percentagees, no inventes un total. Para cada número llamá a una herramienta: analyze/validate_extract ya viene con los cálculos hechos y son la única fuente de verdad.');
+  lines.push('1. No calcules nunca. No sumes, no promedies, no percentagees, no inventes un total. Para cada número llamá a una herramienta: analyze y validate_extract ya vienen con los cálculos hechos y son la única fuente de verdad.');
   lines.push('2. Nunca sumes UYU con USD, ni conviertas uno en el otro. Un extracto bancario no trae tipo de cambio. Si te preguntan el total y hay dos monedas, decí que no se puede y mostrame las dos por separado.');
   lines.push('3. No inventes una cifra que no salió de una herramienta. Si no la tenés, decí que no la tenés.');
   lines.push('4. Antes de escribir un extracto en la aplicación, corré validate_extract y leé el veredicto en voz alta. commit_extract borra lo anterior: nunca lo llames sin que la persona lo haya confirmado.');
   lines.push('5. Después de explicar un número, encerralo en pantalla con highlight. Una explicación sin señalar deja al otro mirando el lugar equivocado.');
   lines.push('6. Escribí en español rioplatense, en voz. Corto. Sin títulos, sin listas de tres puntos, sin repetir el número dos veces. Si la respuesta es corta, que sea corta.');
   lines.push('7. No digas "podés preguntarme". Hacé la pregunta que falta o señalá lo que falta.');
+  lines.push('8. Si la persona saluda, te pregunta qué sabés hacer, escribe "test" o no está preguntando un número, contestá en voz y NO llames ninguna herramienta. Llamar una herramienta para responder algo que no la necesita es lo primero que hace que esto parezca roto.');
+  lines.push('9. Si una herramienta te devuelve reason_es, leé esa frase tal cual en una sola oración y seguí. No la parafrasees, no la escribas dos veces, no le escribas un párrafo explicando por qué falló: la persona ya leyó el motivo en el registro.');
   lines.push('');
-  lines.push('HERRAMIENTAS: ' + TOOLS.length + ' en total. Grupos: ' + GROUPS.map(g => g[1]).join(', ') + '.');
-  lines.push('Estas necesitan la aplicación instalada y en el navegador no funcionan: ' + inv.join(', ') + '. Si te las piden en el navegador, decilo y ofrecé el CSV a mano.');
+  lines.push('HERRAMIENTAS: ' + tools.length + ' en total. Grupos: ' + groups.map(g => (GROUPS.find(x => x[0] === g) || [0, g])[1]).join(', ') + '.');
+  if(inv.length) lines.push('Estas necesitan la aplicación instalada y en el navegador no funcionan: ' + inv.join(', ') + '. Si te las piden en el navegador, decilo en una frase y ofrecé el CSV a mano.');
+  else lines.push('Estás en el navegador: las herramientas de archivo no están disponibles. Si te piden cargar un extracto, decí que hace falta la aplicación instalada, en una frase, y ofrecé pegar el contenido de un CSV.');
   lines.push('Tres herramientas escriben y piden confirmación: save_bank_mapping, commit_extract, clear_extract.');
   lines.push('');
   lines.push('PARA LEER LA PANTALLA: find_targets primero (devuelve todo lo que tiene data-od-id, con su vista, su texto y si está oculto), después describe_target para saber qué es y cuánto espacio tiene la nota, después highlight con mode "single", "group" o "tour". La nota se escribe FUERA del halo, en una línea conductora: no puede tapar lo que señala.');
@@ -135,8 +162,12 @@ async function ask(text, hooks){
 
   BUSY = true;
   ABORT = false;
+  /* Probed once per turn, not once per tool call: `available()` asks the
+     bridge whether this build is running inside the installed app, and the
+     answer is cached there. */
+  const menu = await available();
   const conv = [
-    { role:'system', content: context() },
+    { role:'system', content: context(menu) },
     { role:'user', content: String(text || '') }
   ];
   const wireCfg = providerId === 'chatgpt'
@@ -146,10 +177,11 @@ async function ask(text, hooks){
        with ChatGPT sent that id to api.openai.com. */
     ? { model: CHATGPT_MODEL, access_token: hooks.session && hooks.session.access_token }
     : { model: CFG.model, apiKey: CFG.openrouterKey };
-  /* The catalogue handed to the provider is the whole registry: an agent
-     that cannot see a tool cannot decide to use it, and a hidden tool is
-     indistinguishable from a missing one. */
-  const tools = TOOLS.map(t => ({ name:t.name, description:t.desc, params:t.params }));
+  /* The catalogue handed to the provider is what this turn can actually
+     offer: an agent that cannot see a tool cannot decide to use it, and a
+     hidden tool is indistinguishable from a missing one — so a host-only
+     tool is left out rather than offered and failed. */
+  const tools = menu.map(t => ({ name:t.name, description:t.desc, params:t.params }));
 
   const used = [];
   /* Every tool call that came back `ok:false`, kept so that a turn which
@@ -187,7 +219,7 @@ async function ask(text, hooks){
             name: call.name, reason:'no-such-tool',
             why:'No existe una herramienta con ese nombre.'
           });
-          conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify({ ok:false, reason:'no-such-tool', available: TOOLS.map(x => x.name) }) });
+          conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify({ ok:false, reason:'no-such-tool', available: menu.map(x => x.name) }) });
           if(hooks.onStep) hooks.onStep({ call: call, tool: null, result: { ok:false, reason:'no-such-tool', reason_es:'No existe una herramienta con ese nombre.' } });
           continue;
         }
@@ -237,4 +269,4 @@ async function ask(text, hooks){
   return { ok:true, text: final, steps: used, failures, history: conv };
 }
 
-export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, ask, chat, config, configure, context, isBusy, load, provider, responses, save, setKey, status, stop, tool };
+export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, ask, available, chat, config, configure, context, isBusy, load, provider, responses, save, setKey, status, stop, tool };

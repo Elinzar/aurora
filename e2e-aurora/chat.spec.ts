@@ -284,4 +284,182 @@ test.describe('El chat', () => {
     expect(await page.locator('#spotbar-txt').textContent()).not.toBe('—');
     expect(errors).toEqual([]);
   });
+
+  /* --------------------------------------------------------------
+     6.20 — the composer's text was black.
+     --------------------------------------------------------------
+     `tokens.css` declared `button,input,select{ color: inherit }` and
+     left `textarea` out. Form controls do not inherit `color` from the
+     page — the UA gives them `fieldtext`, which is black — so every other
+     control in the app was rescued by that rule and the composer, the
+     only <textarea>, was not. A typed question rendered as black type on
+     a surface at 13.5% lightness. */
+  test('6.20 lo que se escribe en el chat se lee', async ({ page }) => {
+    await boot(page);
+
+    /* Typed text, not the placeholder: the placeholder had its own rule
+       and would have hidden the bug. */
+    await page.fill('#ask-in', 'decime cuánto gasté en supermercado');
+    const typed = await page.evaluate(() => {
+      const el = document.getElementById('ask-in') as HTMLTextAreaElement;
+      const box = el.closest('.ask__box')!;
+      const page = getComputedStyle(document.body);
+      /* Canvas normalises whatever colour syntax the token uses — oklch() in
+         this theme — down to the sRGB the eye actually sees, which is the only
+         way to compute a real ratio here. */
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 1;
+      const g = cv.getContext('2d')!;
+      const srgb = (c: string) => {
+        g.clearRect(0, 0, 1, 1);
+        g.fillStyle = '#000';
+        g.fillStyle = c;
+        g.fillRect(0, 0, 1, 1);
+        const d = g.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const lum = (c: string) => {
+        const n = srgb(c);
+        const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(n[0]) + 0.7152 * f(n[1]) + 0.0722 * f(n[2]);
+      };
+      const cs = getComputedStyle(el);
+      const bg = getComputedStyle(box).backgroundColor;
+      const L1 = lum(cs.color), L2 = lum(bg);
+      return {
+        color: cs.color,
+        fill: cs.webkitTextFillColor,
+        bodyInk: page.color,
+        bg,
+        srgb: srgb(cs.color),
+        ratio: (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)
+      };
+    });
+    /* The control paints the page's own ink — not a UA default. */
+    expect(typed.color).toBe(typed.bodyInk);
+    expect(typed.srgb[0] + typed.srgb[1] + typed.srgb[2]).toBeGreaterThan(400);
+    expect(typed.ratio).toBeGreaterThan(4.5);
+
+    /* The whole class of bug, not just this one control: every form field
+       on the screen must resolve its colour to a token, never to `black`. */
+    const raw = await page.evaluate(() => {
+      const out: any[] = [];
+      document.querySelectorAll<HTMLElement>('input, textarea, select, button').forEach(el => {
+        if (!(el as any).offsetParent && getComputedStyle(el).position !== 'fixed') return;
+        out.push({ tag: el.tagName, id: el.id || el.className, color: getComputedStyle(el).color });
+      });
+      return out;
+    });
+    expect(raw.length).toBeGreaterThan(4);
+    expect(raw.filter(r => r.color === 'rgb(0, 0, 0)')).toEqual([]);
+  });
+
+  /* --------------------------------------------------------------
+     6.21 — "test" opened the file dialog.
+     --------------------------------------------------------------
+     Six tools need the installed app. In a browser tab they were still in
+     the catalogue handed to the model, so it reached for `pick_statements`
+     to answer a one-word message, burned a step, and wrote two paragraphs
+     explaining a dialog it could not open. A tool the model cannot see is
+     a tool it cannot call. */
+  test('6.21 el catálogo que ve el modelo es el que existe de verdad', async ({ page }) => {
+    await boot(page);
+    const r = await page.evaluate(async () => {
+      const S = (window as any).AV.sdk;
+      const menu = await S.available();
+      const advertised: string[] = menu.map((t: any) => t.name);
+      const hostOnly: string[] = S.TOOLS.filter((t: any) => t.host).map((t: any) => t.name);
+      return { advertised, hostOnly, total: S.TOOLS.length };
+    });
+    expect(r.hostOnly.length).toBeGreaterThan(0);
+    expect(r.advertised.filter(n => r.hostOnly.includes(n))).toEqual([]);
+    /* Six dropped, nothing else: a filter that quietly removed a tool the
+       browser could have run would be its own silent breakage. */
+    expect(r.advertised.length + r.hostOnly.length).toBe(r.total);
+
+    /* And the prompt says what is missing rather than pretending. */
+    const prompt = await page.evaluate(() => {
+      const S = (window as any).AV.sdk;
+      return S.context(S.TOOLS);
+    });
+    expect(prompt).toContain('navegador');
+  });
+
+  /* --------------------------------------------------------------
+     6.22 — the rule that caused it.
+     --------------------------------------------------------------
+     Rule 1 told the model to call a tool for every number, and nothing
+     told it the converse: that a message with no number in it must be
+     answered in words. "test" therefore spent a step on a tool. */
+  test('6.22 un saludo no gasta un paso en herramientas', async ({ page }) => {
+    const errors = await boot(page);
+    let requests = 0;
+    let sawTools: any[] = [];
+    await page.route(OR, async route => {
+      requests++;
+      const body = JSON.parse(route.request().postData() || '{}');
+      sawTools = body.tools || [];
+      /* A model that ignores the catalogue anyway and reaches for the
+         dialog — the exact failure that produced the screenshot: one word
+         typed, a file dialog the browser cannot open, two paragraphs
+         apologising for it. */
+      if (requests === 1){
+        await route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify(calls('pick_statements', {})) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify(say('Hola. Decime en qué gastaste más y lo miro.')) });
+    });
+    await page.fill('#ask-in', 'test');
+    /* The console opens with the agent's own briefing, so waiting for "an
+       Agente bubble exists" would pass before the turn was ever sent — this
+       waits for the specific answer the mock returns on the second request. */
+    await page.click('#ask button[type=submit]');
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('#log .msg--a')).some(m =>
+        /Decime en qué gastaste/.test(m.textContent || '')), null, { timeout: 15000 });
+
+    /* The catalogue on the wire never offered a host-only tool, so there was
+       nothing legitimate for that first request to be about. */
+    const names = sawTools.map((t: any) => t.function?.name || t.name);
+    expect(names).not.toContain('pick_statements');
+    expect(names.length).toBeGreaterThan(8);
+
+    /* The bad call costs exactly one step: the loop refuses it, tells the
+       model the name does not exist, and the turn still ends in an answer.
+       Before the filter it was twelve steps and an empty bubble. */
+    expect(requests).toBe(2);
+
+    const log = await logOf(page);
+    const invented = log.filter(m => m.who === 'Herramienta');
+    expect(invented.length).toBe(1);
+    expect(invented[0].text).toContain('pick_statements');
+    expect(errors).toEqual([]);
+  });
+
+  /* --------------------------------------------------------------
+     6.23 — the log said everything twice.
+     --------------------------------------------------------------
+     Each step logged its own name and outcome as it ran, and then a
+     "Sistema · Herramientas usadas: …" line repeated the same names
+     verbatim, in the one place that is supposed to be the agent's voice. */
+  test('6.23 el registro no repite lo que ya dijo', async ({ page }) => {
+    await boot(page);
+    await script(page, [
+      { calls: ['highlight', { ids: ['pulso-rings'], note: 'acá' }] },
+      { say: 'El 80% está en **Supermercado**.' }
+    ]);
+    await page.fill('#ask-in', '¿en qué gasté más?');
+    await page.click('#ask button[type=submit]');
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('#log .msg--a')).some((m: any) =>
+        /Supermercado/.test(m.textContent || '')), null, { timeout: 15000 });
+
+    const log = await logOf(page);
+    expect(log.filter(m => /Herramientas usadas/.test(m.text))).toEqual([]);
+    /* The step itself is still there, once. */
+    expect(log.filter(m => /highlight/.test(m.text)).length).toBe(1);
+  });
+
 });

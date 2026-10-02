@@ -159,7 +159,16 @@ body{
 h1,h2,h3,h4{ font-family: var(--font-display); font-weight: 250; margin:0; letter-spacing:-.022em; line-height:1.04; }
 p{ margin:0; text-wrap: pretty; }
 a{ color: inherit; text-decoration:none; }
-button,input,select{ font: inherit; color: inherit; }
+/* `textarea` belongs in this list and for a long time did not. Form controls
+   do not inherit `color` from the page: the UA gives them `fieldtext`, which
+   is black. Every other control in the app was rescued by this rule; the
+   composer — the only <textarea> — was not, so a typed question rendered as
+   black type on a surface at 13.5% lightness. `-webkit-text-fill-color` is
+   declared alongside it because on WebKit/Blink that property wins over
+   `color` for form fields, and the composer is the one place a person
+   types for minutes at a time. */
+button,input,select,textarea{ font: inherit; color: inherit; }
+input,select,textarea{ -webkit-text-fill-color: currentColor; }
 ::selection{ background: color-mix(in oklch, var(--accent) 30%, transparent); color: var(--fg); }
 :focus-visible{ outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 .num{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings:"tnum" 1; letter-spacing:-.01em; }
