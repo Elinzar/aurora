@@ -3,7 +3,7 @@ import { test } from '@playwright/test';
 /**
  * Los cuatro fallos de interacción (pin del flujo, tooltip de anillos, filtro de
  * texto, brush de densidad) tienen la misma firma: un listener que nunca se
- *注册ó. En vez de suponer, se mide qué se registró y qué no.
+ * registró. En vez de suponer, se mide qué se registró y qué no.
  */
 const URL_APP = 'http://localhost:4321/index.html';
 

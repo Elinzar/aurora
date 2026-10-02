@@ -16,7 +16,7 @@ const ND = new Intl.NumberFormat('es-UY', { maximumFractionDigits:0 });
 const DF_S = new Intl.DateTimeFormat('es-UY', { day:'2-digit', month:'2-digit' });
 /* Contexto 2D aparte, sólo para medir texto. Los canvas de los gráficos son
    WebGL: pedirles un 2D devuelve null y el que lo pide revienta la vista
-   entera. Un lienzo scratch es lo único que puede medir sin样子. */
+   entera. Un lienzo scratch es lo único que puede medir sin tocar la pantalla. */
 const LBL_MEASURE = (() => {
   const c = document.createElement('canvas').getContext('2d');
   c.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';

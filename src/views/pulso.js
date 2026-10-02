@@ -29,7 +29,7 @@ import { $ } from '../util/dom.js';
 let AN = null, REC = null;
 /* AN y REC son estado de ESTA vista, no de quien los lee. El agente y Órbita
    necesitan actualizarlos, y en el archivo único eso era trivial porque eran
-   globales de script; entre módulos, escribir la的名字 de otro módulo no es
+   globales de script; entre módulos, escribir el nombre de otro módulo no es
    una operación. Por eso las dos actualizaciones pasan por acá: el dueño del
    estado decide cómo cambia, y todos los demás leen el binding en vivo. */
 function setAnalysis(an){ AN = an; return AN; }
