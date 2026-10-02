@@ -190,9 +190,11 @@ function wire(){
   $('#reg-drill').addEventListener('click', e => { if(e.target.closest('#drill-close')) { $('#reg-drill').hidden = true; } });
   $('#ask').addEventListener('submit', e => {
     e.preventDefault();
-    const v = $('#ask-in').value.trim();
+    const box0 = $('#ask-in');
+    const v = box0.value.trim();
     if(!v) return;
-    $('#ask-in').value = '';
+    box0.value = '';
+    grow(box0);
     push('msg--u', 'Vos', esc(v));
     logEl.scrollTop = logEl.scrollHeight;
     $('#agent-state').textContent = 'leyendo';
@@ -209,6 +211,20 @@ function wire(){
     setTimeout(() => { answer(v); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 240);
   });
   ['#spot-next', '#spot-stop'].forEach(s => $(s).setAttribute('type', 'button'));
+  /* The composer is a textarea, so it grows with the question instead of
+     scrolling one line sideways — and Enter sends while Shift+Enter breaks
+     the line, which is what every other chat on earth does and what makes a
+     multi-line question writable at all. `min-height` and `height` are both
+     set because a textarea cannot be auto-sized from its content alone. */
+  const askIn = $('#ask-in');
+  askIn.addEventListener('input', () => grow(askIn));
+  askIn.addEventListener('keydown', e => {
+    if(e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    $('#ask').dispatchEvent(new Event('submit', { cancelable:true }));
+  });
+  grow(askIn);
+
   window.addEventListener('pointermove', e => Veil.pointer(e.clientX, e.clientY), { passive:true });
   window.addEventListener('keydown', e => {
     if((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); openConsole(); $('#ask-in').focus(); }
@@ -220,8 +236,23 @@ function wire(){
   $('#ask-sug').addEventListener('click', e => {
     const b = e.target.closest('[data-sug]'); if(!b) return;
     $('#ask-in').value = b.dataset.sug;
+    grow($('#ask-in'));
     $('#ask').dispatchEvent(new Event('submit', { cancelable:true }));
   });
+}
+
+/**
+ * Size the composer to its own text.
+ *
+ * `scrollHeight` is the content box at its natural height, so collapsing to
+ * it first and then re-expanding is what makes a shrinking edit shrink the
+ * box back down — measuring without the collapse leaves it stuck at the
+ * tallest it has ever been.
+ */
+function grow(el){
+  if(!el) return;
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
 }
 function openConsole(){ $('#shell').dataset.console = 'open'; $('#btn-console').setAttribute('aria-pressed', 'true'); }
 /* At the overlay width the agent is a drawer, not a column, and the app opens
@@ -313,4 +344,4 @@ function init(){
 }
 /* A single handle for end-to-end tests: every part of the app is reachable
    from here, which is also how the agent's registry enumerates the screen. */
-export { init, openConsole, restore, save, setCurrency, setRange, toggleConsole, wire };
+export { grow, init, openConsole, restore, save, setCurrency, setRange, toggleConsole, wire };

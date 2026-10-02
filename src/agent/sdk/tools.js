@@ -475,6 +475,124 @@ const clear_extract = {
 };
 
 /* ---------------------------------------------------------------
+   E · La pantalla — the seven that make this an app and not a report
+   ---------------------------------------------------------------
+   `screen.js` exports the IMPLEMENTATIONS as plain functions. They were
+   dropped straight into the registry, which expects tool objects, so every
+   one of them reached the loop with no `run`, no `params` and no `desc`:
+
+       find_targets · describe_target · highlight · navigate
+       set_range · set_currency · set_setting      → t.run is not a function
+
+   Fifteen tools worked; these seven did not — and they are the ones the
+   system prompt tells the model to reach for on every single question
+   ("para cada número llamá a una herramienta", "encerralo en pantalla con
+   highlight"). So a real model spent all twelve steps failing the same
+   call and then returned nothing at all, which is what the user saw as a
+   chat that does not work.
+
+   The implementations are unchanged. What is added here is the declaration
+   the model actually reads: what it is for, when to use it, and what it
+   returns. `run` is a thin adapter so the shared `say()` voice and the
+   `set()` writer stay the only two ways anything reaches the DOM.
+   --------------------------------------------------------------- */
+
+/** @param {Function} fn @param {any} spec */
+function screenTool(fn, spec){
+  return Object.assign({ group:'screen', run: fn }, spec);
+}
+
+const T_find_targets = screenTool(find_targets, {
+  name: 'find_targets',
+  desc: 'Buscar elementos en TODA la pantalla — la vista abierta y las demás. Devuelve id, vista, texto visible, tamaño en píxeles, si está oculto y si es un control de navegación. Usá esto primero para cualquier cosa que quieras señalar: no hace falta saber el id de antemano. Sin query devuelve todo lo que hay en pantalla.',
+  params: {
+    type:'object',
+    properties:{
+      query:{ type:'string', description:'Qué estás buscando: "los anillos", "la palanca", "el filtro de fecha". Se busca en el id, la etiqueta y el texto visible.' },
+      view:{ type:'string', enum:['pulso','orbita','registro'], description:'Limitar a una vista. Omitilo para buscar en todas.' },
+      limit:{ type:'integer', description:'Máximo de resultados (por defecto 20).' }
+    },
+    additionalProperties:false
+  }
+});
+
+const T_describe_target = screenTool(describe_target, {
+  name: 'describe_target',
+  desc: 'Ampliar un elemento que devuelve find_targets: qué es, sus vecinos más cercanos en la misma vista, su tamaño real en píxeles y cuántos caracteres caben en la nota. Llamalo antes de highlight si la nota tiene que caber al lado del halo.',
+  params: {
+    type:'object',
+    properties:{ id:{ type:'string', description:'El data-od-id devuelto por find_targets.' } },
+    required:['id'], additionalProperties:false
+  }
+});
+
+const T_highlight = screenTool(highlight, {
+  name: 'highlight',
+  desc: 'ENCERRAR EN PANTALLA con el halo. mode "single" señala un elemento, "group" varios a la vez con un marco que los abarca, y "tour" encadena varios pasos con botones ‹ ›. La nota se escribe FUERA del círculo, sobre una línea conductora: nunca tapa lo que señala. Llamalo SIEMPRE después de explicar un número.',
+  params: {
+    type:'object',
+    properties:{
+      ids:{ type:'array', items:{ type:'string' }, description:'Los data-od-id a encerrar. Varios = un grupo.' },
+      mode:{ type:'string', enum:['single','group','tour'], description:'Por defecto "single".' },
+      note:{ type:'string', description:'La anotación, corta: una frase que se lea junto al círculo.' },
+      label:{ type:'string', description:'Título breve del halo.' },
+      view:{ type:'string', enum:['pulso','orbita','registro'], description:'A qué vista llevar la pantalla antes de señalar.' },
+      alt:{ type:'array', items:{ type:'string' }, description:'Ids alternativos si el principal no está en pantalla (por ejemplo, el que abre un panel cerrado).' },
+      steps:{ type:'array', description:'Sólo para mode "tour". Cada paso: {ids:[...], note:"...", label:"..."}.',
+        items:{ type:'object', properties:{
+          ids:{ type:'array', items:{ type:'string' } },
+          alt:{ type:'array', items:{ type:'string' } },
+          note:{ type:'string' }, label:{ type:'string' }, view:{ type:'string' }
+        } } }
+    },
+    additionalProperties:false
+  }
+});
+
+const T_navigate = screenTool(navigate, {
+  name: 'navigate',
+  desc: 'Cambiar de pantalla: pulso (el resumen y el flujo diario), orbita (concentración y recurrencias), registro (la tabla de movimientos) o ajustes. Usalo sólo si la respuesta necesita algo que no está en la vista actual.',
+  params: {
+    type:'object',
+    properties:{ view:{ type:'string', enum:['pulso','orbita','registro','ajustes'] } },
+    required:['view'], additionalProperties:false
+  }
+});
+
+const T_set_range = screenTool(set_range, {
+  name: 'set_range',
+  desc: 'Cambiar la ventana de lectura: "7", "30", "90" días o "5m" para cinco meses CALENDARIO (que no es lo mismo que 150 días: una ventana de 150 días puede empezar después del sueldo y dejar la quincena entera afuera).',
+  params: {
+    type:'object',
+    properties:{ days:{ type:'string', enum:['7','30','90','5m'], description:'La ventana que querés.' } },
+    required:['days'], additionalProperties:false
+  }
+});
+
+const T_set_currency = screenTool(set_currency, {
+  name: 'set_currency',
+  desc: 'Cambiar la moneda que muestra la pantalla: UYU o USD. NO convierte ni suma: las dos monedas de un extracto no se puedencombine sin tipo de cambio, y por eso esta herramienta nunca devuelve un totalcombined.',
+  params: {
+    type:'object',
+    properties:{ currency:{ type:'string', enum:['UYU','USD'] } },
+    required:['currency'], additionalProperties:false
+  }
+});
+
+const T_set_setting = screenTool(set_setting, {
+  name: 'set_setting',
+  desc: 'Cambiar un ajuste de la aplicación por el mismo camino que el botón: "theme" (dark|light|auto), "accent", "density", "notes" (annotaciones al señalar), "autopoint" (señalar sin pedirlo). El valor se valida contra el esquema real: una clave inexistente devuelve error en vez de decir que salió bien.',
+  params: {
+    type:'object',
+    properties:{
+      key:{ type:'string', description:'La clave del ajuste.' },
+      value:{ type:'string', description:'El valor nuevo.' }
+    },
+    required:['key','value'], additionalProperties:false
+  }
+});
+
+/* ---------------------------------------------------------------
    The registry
    --------------------------------------------------------------- */
 const DATA_TOOLS = [
@@ -484,7 +602,10 @@ const DATA_TOOLS = [
   validate_extract, commit_extract,
   export_rows, clear_extract
 ];
-const SCREEN_TOOLS = [ find_targets, describe_target, highlight, navigate, set_range, set_currency, set_setting ];
+const SCREEN_TOOLS = [
+  T_find_targets, T_describe_target, T_highlight, T_navigate,
+  T_set_range, T_set_currency, T_set_setting
+];
 const TOOLS = DATA_TOOLS.concat(SCREEN_TOOLS);
 
 const BY_NAME = TOOLS.reduce((m, t) => { m[t.name] = t; return m; }, {});

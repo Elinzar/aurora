@@ -198,6 +198,18 @@ function htmlToNode(html){
 
 /* ---------------------------------------------------------------
    The chat surface
+   ---------------------------------------------------------------
+   Two states, one line each, and never both at once.
+
+   Disconnected: the ChatGPT button, plus one muted sentence pointing at
+   the other way in. That sentence is the ONLY place the chat mentions
+   OpenRouter — a chat with two buttons to reach an AI is a chat that has
+   to explain which one to use.
+
+   Connected: no button at all. Somebody on OpenRouter was being told
+   "también podés usar una clave de OpenRouter" — by an app already
+   running on one. One line says who is answering and one quiet link
+   changes it.
    --------------------------------------------------------------- */
 function connected(){ return !!config().provider; }
 
@@ -205,18 +217,24 @@ function syncConnect(){
   const box = $('#ask-connect');
   if(!box) return;
   const on = connected();
+  const c = config();
   box.dataset.on = on ? 'true' : 'false';
   const btn = $('#ask-chatgpt', box);
   if(btn) btn.hidden = !!on;
+  /* Hidden whenever a model is answering — including the OpenRouter case,
+     where offering the alternative is nonsense. */
+  const alt = $('#ask-alt', box);
+  if(alt) alt.hidden = !!on;
   const who = $('#ask-who', box);
   if(who) who.hidden = !on;
   const label = $('#ask-who-name', box);
   if(label){
-    const c = config();
     label.textContent = c.provider === 'chatgpt'
       ? (SESSION && SESSION.account && SESSION.account.email ? SESSION.account.email : 'ChatGPT')
       : c.model;
   }
+  const kind = $('#ask-who-kind', box);
+  if(kind) kind.textContent = c.provider === 'chatgpt' ? 'ChatGPT' : 'OpenRouter';
 }
 
 function connectMarkup(){
@@ -225,9 +243,13 @@ function connectMarkup(){
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l7.2 3.4v5.3c0 4.3-2.9 8-7.2 9.7-4.3-1.7-7.2-5.4-7.2-9.7V6z"/></svg>' +
       '<span>Continuar con ChatGPT</span>' +
     '</button>' +
-    '<span class="askc__who" id="ask-who" hidden>Conectado · <b id="ask-who-name">—</b></span>' +
-    '<span class="askc__alt">También podés <button class="link" type="button" id="ask-open-settings">usar una clave de OpenRouter en Ajustes</button>.</span>' +
-    '</div>';
+    '<span class="askc__alt" id="ask-alt">O con tu propia clave de <button class="link" type="button" id="ask-open-settings">OpenRouter</button>, en Ajustes.</span>' +
+    '<span class="askc__who" id="ask-who" hidden>' +
+      '<i class="askc__dot" aria-hidden="true"></i>' +
+      '<span class="askc__kind" id="ask-who-kind">—</span> · <b id="ask-who-name">—</b>' +
+      '<button class="link askc__swap" type="button" id="ask-open-settings-2">cambiar</button>' +
+    '</span>' +
+  '</div>';
 }
 
 /* ---------------------------------------------------------------
@@ -250,6 +272,53 @@ function askConfirm(t, args){
 }
 
 /**
+ * What actually went wrong, in the app's voice.
+ *
+ * A model that is not answering is not a bug the user can see, so it has to
+ * be a sentence. These are the four that account for nearly every failure on
+ * a real key — a free model rate-limited, a key without credit, a model
+ * deleted from the catalogue, a key that stopped working — plus the two
+ * shapes the loop itself can end in.
+ *
+ * @param {any} res
+ */
+function failure(res){
+  const st = Number(res.status) || 0;
+  const raw = String(res.reason_es || res.reason || '');
+  if(res.reason === 'silent'){
+    /* The one case that is not the provider's fault, and the one that used to
+       be a blank bubble. Say which tool failed and how many times: "the chat
+       doesn't work" becomes "find_targets threw, nine times, so I never got
+       to answer" — which is a diagnosis and a fix, not an apology. */
+    const f = res.failures || [];
+    if(f.length){
+      const counts = {};
+      f.forEach(x => { counts[x.name] = (counts[x.name] || 0) + 1; });
+      const worst = f.slice().sort((a, b) => (b.why ? b.why.length : 0) - (a.why ? a.why.length : 0))[0];
+      const list = Object.keys(counts)
+        .map(n => n + ' ×' + counts[n])
+        .join(', ');
+      return 'No llegué a responder: leí ' + f.length + ' herramienta' + (f.length === 1 ? '' : 's') +
+        ' y todas fallaron (' + list + ').' +
+        (worst && worst.why ? ' La primera: ' + worst.why + '.' : '') +
+        ' Volvé a preguntar en un momento; si sigue, fijate en Ajustes → Conexión.';
+    }
+    return 'El modelo se quedó pensando y no devolvió nada. Volvé a preguntar.';
+  }
+  if(res.reason === 'provider-error'){
+    if(st === 401) return 'La clave de OpenRouter no la aceptaron. Revisala en Ajustes → Conexión.';
+    if(st === 402) return 'La clave de OpenRouter no tiene crédito. Recargala y lo probamos de nuevo.';
+    if(st === 403) return 'Esa clave no tiene permiso para usar este modelo.';
+    if(st === 404) return 'Ese modelo ya no existe en OpenRouter. Elegí otro en Ajustes → Conexión.';
+    if(st === 429) return 'Me rechazaron por límite de uso. Los modelos gratis de OpenRouter andan justos: esperá un momento o elegí otro modelo en Ajustes → Conexión.';
+    if(st === 400) return 'OpenRouter no aceptó la consulta: ' + raw + ' Suele pasar cuando el modelo no puede llamar herramientas.';
+    if(st >= 500) return 'OpenRouter está con un problema ahora. No es tu clave: probá en un momento.';
+    return 'No pude hablar con el modelo: ' + raw;
+  }
+  return raw || 'No pude responder.';
+}
+
+/**
  * One exchange through the connected provider.
  *
  * Every tool result is narrated as it happens rather than after: an agent
@@ -259,7 +328,8 @@ function askConfirm(t, args){
 async function runTurn(text){
   const session = config().provider === 'chatgpt' ? await liveSession() : null;
   if(config().provider === 'chatgpt' && !session){
-    push('msg--sys', 'Sistema', 'Tu sesión de ChatGPT venció' + (SESSION_ERROR ? ' (' + esc(SESSION_ERROR) + ')' : '') + '. Conectate de nuevo.');
+    say('Tu sesión de ChatGPT venció' + (SESSION_ERROR ? ' (' + esc(SESSION_ERROR) + ')' : '') +
+      '. Conectate de nuevo y sigo.', { settings:true });
     SESSION_ERROR = '';
     configure({ provider:'', model:'' });
     syncConnect();
@@ -271,16 +341,22 @@ async function runTurn(text){
   const res = await ask(text, {
     session: session,
     confirm: askConfirm,
-    onStep: ({ tool: t, result }) => {
+    onStep: ({ call, tool: t, result }) => {
       if(result === undefined) return;
       const bad = result && result.ok === false;
-      push('msg--sys', 'Herramienta', esc(t.name) + ' · ' + (bad ? (result.reason_es || result.reason || 'falló') : 'listo'));
+      /* The name travels even when the registry has no such tool — `t` is
+         null there, and a name the model invented is the thing worth
+         showing in the log. */
+      const name = (t && t.name) || (call && call.name) || 'desconocida';
+      push('msg--sys', 'Herramienta', esc(name) + ' · ' + (bad ? (result.reason_es || result.reason || 'falló') : 'listo'));
     }
   });
   if(dot) dot.dataset.busy = 'false';
   if(state) state.textContent = 'esperando';
   if(!res.ok){
-    push('msg--sys', 'Sistema', esc(res.reason_es || ('No pude responder: ' + res.reason)));
+    /* In the agent's voice, because it is the agent's failure and it is the
+       one message on this screen that the user will actually act on. */
+    say(esc(failure(res)), { settings:true, ask:text });
     return;
   }
   /* The model answers in markdown-ish text with ** for bold. It is agent
@@ -503,8 +579,16 @@ function wireSettingsAgent(){
     MODEL_NOTE = 'Consultando la lista en OpenRouter…';
     render();
     const r = await loadModels(key0);
+    /* The free tier is the part people look for first and it is the part
+       that used to be silently missing, so the count is stated rather than
+       left to be discovered by scrolling. */
+    let gratis = '';
+    if(r.models){
+      const n = r.models.filter(m => m.free).length;
+      if(n) gratis = ', ' + n + ' gratis';
+    }
     MODEL_NOTE = r.live
-      ? r.total + ' modelos con herramientas, consultados ahora en OpenRouter.'
+      ? r.total + ' modelos con herramientas' + gratis + ', consultados ahora en OpenRouter.'
       : 'No pude consultar la lista (' + (r.reason || 'sin red') + '). No hay una lista de reserva: la que veas sale de OpenRouter.';
     fillModelSelect($('#set-or-find') ? $('#set-or-find').value : '');
     render();
@@ -590,8 +674,11 @@ function mountConnect(){
   if(!form) return;
   const old = $('#ask-connect');
   if(old) old.remove();
-  const sug = $('.ask__sug', form);
-  form.insertBefore(htmlToNode(connectMarkup()), sug || null);
+  /* Above the box, not between the box and the suggestions. Reading order
+     is: who is answering, then where you ask, then what else you could ask.
+     Squeezed under the field it looked like a caption for the input — and it
+     moved the field down the panel for no reason. */
+  form.insertBefore(htmlToNode(connectMarkup()), $('.ask__box', form) || null);
 
   const cg = $('#ask-chatgpt');
   if(cg) cg.addEventListener('click', async () => {
@@ -602,10 +689,11 @@ function mountConnect(){
     syncConnect();
   });
   const os = $('#ask-open-settings');
-  if(os) os.addEventListener('click', async () => {
+  const os2 = $('#ask-open-settings-2');
+  [os, os2].forEach(b => { if(b) b.addEventListener('click', async () => {
     const mod = await import('../../app/settings.js');
     mod.open();
-  });
+  }); });
   syncConnect();
 }
 

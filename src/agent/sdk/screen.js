@@ -1,6 +1,7 @@
 import { VLAB, VIEWS } from '../places.js';
-import { liveRegions, score } from '../resolve.js';
+import { score } from '../resolve.js';
 import { go } from '../../app/nav.js';
+import { intakeOpen } from '../../app/intake.js';
 import { open as settingsOpen, SCHEMA, set_ } from '../../app/settings.js';
 import { setCurrency, setRange } from '../../app/wire.js';
 import { TX } from '../../data/state.js';
@@ -30,7 +31,36 @@ const ROLE_NAME = {
 };
 
 /**
- * Everything addressable on the current screen, described from the DOM.
+ * Everything the product has declared addressable, on every view.
+ *
+ * `liveRegions()` is what the deterministic agent may point at, and it
+ * deliberately drops anything with no box — a region on an inactive view is
+ * `display:none` and measures 0. That is right for pointing and wrong for
+ * LOOKING: asked "where are the rings" from Órbita, it returned nothing,
+ * so the model had to guess or say it did not know about a panel that has
+ * been on screen the whole time.
+ *
+ * So the registry enumerates the same markup without the on-screen filter,
+ * marks what cannot be seen yet, and keeps the view each region belongs to.
+ * `highlight` navigates first, so a target on another screen is one
+ * `view:` argument away rather than invisible.
+ */
+function declaredRegions(){
+  const out = [];
+  document.querySelectorAll('[data-od-id]').forEach(el => {
+    if(!el.id) return;
+    const sec = el.closest('.view');
+    const view = sec && sec.id ? sec.id.replace('view-', '') : TX.view;
+    out.push({
+      id: el.id, el, view,
+      label: (el.getAttribute('data-od-label') || el.getAttribute('aria-label') || '').trim().slice(0, 140)
+    });
+  });
+  return out;
+}
+
+/**
+ * Everything addressable, described from the DOM.
  *
  * `hidden` regions are included but marked, because the honest answer to
  * "where is the filters panel" when the drawer is shut is "behind this
@@ -38,11 +68,15 @@ const ROLE_NAME = {
  */
 function inventory(){
   const out = [];
-  for(const r of liveRegions()){
+  const closedDrawer = !intakeOpen;
+  for(const r of declaredRegions()){
     const el = r.el;
+    /* A closed drawer is not part of the product right now: offering to
+       point at it is offering to point at nothing. */
+    if(closedDrawer && el.closest('#intake')) continue;
     const rect = el.getBoundingClientRect();
     const tag = el.tagName.toLowerCase();
-    const label = r.label || el.getAttribute('aria-label') || '';
+    const label = r.label;
     /* The text a human reads is the text of the region itself, not of its
        wrapper's children: a section's textContent is the whole screen. */
     const own = Array.from(el.childNodes)
@@ -65,6 +99,10 @@ function inventory(){
          the difference between saying "it's in the drawer" and saying
          "there it is" about something that isn't there. */
       hidden: rect.width < 2 || rect.height < 2,
+      /* And which screen it is on, when it is not this one — so the answer
+         to "where are the rings" from Órbita is "on Pulso", with a view to
+         travel to, rather than nothing at all. */
+      offView: r.view !== TX.view,
       nav: !!el.closest('.rail, #topbar, .console__head')
     });
   }
@@ -95,7 +133,17 @@ function find_targets(args){
        purpose: "pulso-rings" and "los anillos" are the same target and the
        model should not have to know which vocabulary the markup uses. */
     const hay = norm([r.id, r.label, r.text, r.kind, r.viewName].filter(Boolean).join(' '));
-    const s = score(hay, tokens) + (r.nav ? 2 : 0) + (r.hidden ? 0 : 1);
+    /* The id is scored SEPARATELY, and it is not cosmetic.
+       `score` pays 12 for a whole word, 9 for a substring and 5 for an
+       inflection — and the cut is `> 6`, so a query that only matches by
+       inflection was silently discarded. "anillos" found the rings because
+       the rendered readout happens to contain that word, while "rings",
+       which is literally in the id, found nothing at all. An id that
+       contains the query is the strongest thing a region says about itself. */
+    const inId = Math.round(score(' ' + norm(r.id) + ' ', tokens) * 0.75);
+    /* A region on another screen is a weaker hit than one you can already
+       see, but never zero: the model can navigate there and then point. */
+    const s = score(hay, tokens) + inId + (r.nav ? 2 : 0) + (r.hidden ? 0 : 1);
     return { r, s };
   }).filter(x => x.s > 6).sort((a, b) => b.s - a.s);
   return {
@@ -163,17 +211,29 @@ function highlight(args){
   }
   const ids = (args.ids || args.targets || []).filter(Boolean);
   if(!ids.length) return { ok:false, reason:'no-targets' };
-  if(args.view && args.view !== TX.view) go(args.view);
+  /* Travel to the target's own screen when the model did not name one.
+     `find_targets` hands back regions from every view, and the registry says
+     which view each belongs to — so an id found while standing on Órbita
+     used to highlight nothing at all unless the model also remembered to
+     pass `view`. That is a rule every caller has to know and only the
+     product knows, which is the wrong place for it. */
+  let view = args.view;
+  if(!view){
+    const r = inventory().find(x => x.id === ids[0]);
+    if(r && r.view !== TX.view) view = r.view;
+  }
+  if(view && view !== TX.view && VIEWS.includes(view)) go(view);
   const started = Spot.start({
     targets: ids,
     alt: (args.alt || []).filter(Boolean),
     label: args.label || '',
     note: args.note || ''
   });
-  /* `ok:false` here is not a failure of the tool — it is the tool reporting
-     that the region it was given is not on the screen, which is exactly what
-     the model needs in order to say something true instead of pretending. */
-  return { ok: started, mode: ids.length > 1 ? 'group' : 'single', ids: ids, live: Spot.live };
+  /* The `view` argument is now optional: a target found anywhere is travelled
+   to automatically. It stays in the schema because a model that knows it
+     is on another screen may as well say so. */
+  return { ok: started, mode: ids.length > 1 ? 'group' : 'single', ids: ids,
+    view: view || TX.view, live: Spot.live };
 }
 
 function navigate(args){

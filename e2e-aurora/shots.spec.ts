@@ -296,4 +296,25 @@ test.describe('capturas', () => {
     await page.locator('#set-agent').screenshot({ path: path.join(OUT, '12-conexion-con-clave.png') });
   });
 
+  test('13 · el chat: una fila de sugerencias, el cuadro crece, y sin botón de ChatGPT', async ({ page }) => {
+    await boot(page);
+    /* Conectado con OpenRouter: lo que se ve es una línea con quién
+       contesta y un "cambiar". El botón de ChatGPT no aparece, y la frase
+       que ofrecía OpenRouter tampoco — no tiene sentido ofrecerle OpenRouter
+       a quien ya está en OpenRouter. */
+    await page.evaluate(() => localStorage.setItem('av.agent', JSON.stringify({
+      provider: 'openrouter', model: 'stealth/space-bunny-alpha',
+      openrouterKey: 'sk-or-v1-ejemplo', openrouterModel: 'stealth/space-bunny-alpha'
+    })));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => !!((window as any).AV && (window as any).AV.AN && (window as any).AV.AN.n > 0), null, { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    await page.locator('#console').screenshot({ path: path.join(OUT, '13a-chat-conectado.png') });
+
+    /* Y con una pregunta larga, para que se vea que el cuadro crece. */
+    await page.locator('#ask-in').fill('Compará los últimos cinco meses mes a mes y decime en cuál pesó más el alquiler, y si ese mes fue el que más ingresos tuvo.');
+    await page.waitForTimeout(200);
+    await page.locator('#console').screenshot({ path: path.join(OUT, '13b-chat-cuadro-grande.png') });
+  });
+
 });

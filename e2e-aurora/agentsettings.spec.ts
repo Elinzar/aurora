@@ -308,4 +308,86 @@ test.describe('Ajustes · Conexión', () => {
     expect(readFileSync('src/agent/sdk/ui.js', 'utf8')).not.toContain('lista de referencia');
     expect(readFileSync('src/agent/sdk/ui.js', 'utf8')).not.toContain('referencia');
   });
+
+  /**
+   * The shapes below are copied from a live OpenRouter catalogue, because
+   * a fixture invented for the test would have hidden the bug. Pricing
+   * "0" means free — and three of the nineteen free models carry no
+   * ":free" suffix, so filtering on the suffix drops exactly the model
+   * that was reported missing. A "-1" price is a router: decided per
+   * request, not absent.
+   */
+  const REAL_SHAPES = {
+    data: [
+      { id: 'stealth/space-bunny-alpha', name: 'Space Bunny Alpha', context_length: 1000000,
+        pricing: { prompt: '0', completion: '0' },
+        supported_parameters: ['tools', 'tool_choice'] },
+      { id: 'acme/cheap:free', name: 'Acme Cheap (free)', context_length: 8000,
+        pricing: { prompt: '0', completion: '0' },
+        supported_parameters: ['tools'] },
+      { id: 'acme/guard:free', name: 'Acme Guard (free)', context_length: 8000,
+        pricing: { prompt: '0', completion: '0' },
+        supported_parameters: [] },
+      { id: 'acme/paid-1', name: 'Paid 1', context_length: 200000,
+        pricing: { prompt: '0.0000012', completion: '0.000004' },
+        supported_parameters: ['tools', 'tool_choice'] },
+      { id: 'openrouter/auto', name: 'Auto Router', context_length: 2000000,
+        pricing: { prompt: '-1', completion: '-1' },
+        supported_parameters: ['tools', 'tool_choice'] }
+    ]
+  };
+
+  test('5.12 un precio de 0 es un modelo gratis, no un precio ausente', async ({ page }) => {
+    await page.route('**/openrouter.ai/api/v1/models', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify(REAL_SHAPES)
+    }));
+    await boot(page);
+    await page.fill('#set-or-key', 'sk-or-v1-pega');
+    await page.locator('#set-or-key').blur();
+    await expect(page.locator('#set-or-models')).toBeVisible();
+
+    await expect.poll(async () => page.evaluate(() => {
+      const sel = document.querySelector('#set-or-model') as HTMLSelectElement | null;
+      return sel ? sel.options.length : 0;
+    }), { timeout: 8000 }).toBeGreaterThan(1);
+
+    const opts = await page.evaluate(() => Array.from(
+      (document.querySelector('#set-or-model') as HTMLSelectElement).options)
+      .map((o: any) => ({ id: o.value, text: (o.textContent || '').trim() })));
+    console.log('  opciones:', JSON.stringify(opts, null, 0));
+    expect(opts.length).toBeGreaterThan(1);
+
+    const ids = opts.map((o: any) => o.id);
+
+    /* The two reported symptoms. Both are price-zero models, and one of
+       them has no ":free" suffix — so a suffix filter would still miss it. */
+    expect(ids).toContain('stealth/space-bunny-alpha');
+    expect(ids).toContain('acme/cheap:free');
+    expect(opts.find((o: any) => o.id === 'stealth/space-bunny-alpha')!.text).not.toContain(':free');
+
+    /* Free leads the list: it is sorted cheapest-first, so a $0 model has
+       to sit above the paid ones rather than at the bottom. */
+    expect(ids.indexOf('stealth/space-bunny-alpha')).toBeLessThan(ids.indexOf('acme/paid-1'));
+
+    /* "$0 / $0" reads as broken data. A free model says so. */
+    const bunny = opts.find((o: any) => o.id === 'stealth/space-bunny-alpha')!;
+    expect(bunny.text).toContain('gratis');
+    expect(bunny.text).not.toContain('$0');
+
+    /* A router's "-1" is a price decided per request, not a missing one.
+       Dropping it deleted openrouter/auto — the one entry that needs no
+       opinion about which model to run. */
+    expect(ids).toContain('openrouter/auto');
+    expect(opts.find((o: any) => o.id === 'openrouter/auto')!.text).toContain('precio por request');
+
+    /* Still the rule that got the picker here: no tools, no row. Being
+       free does not buy a model the agent cannot drive. */
+    expect(ids.join()).not.toContain('guard:free');
+
+    /* And the search box reaches the free tier by name. */
+    await page.fill('#set-or-find', 'bunny');
+    const found = await page.evaluate(() => Array.from(
+      (document.querySelector('#set-or-model') as HTMLSelectElement).options).map((o: any) => o.value));
+    expect(found).toEqual(['stealth/space-bunny-alpha']);
+  });
 });

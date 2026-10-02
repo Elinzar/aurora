@@ -15,6 +15,13 @@
      tools. A model that cannot call a tool is not a cheaper option, it
      is a dead end discovered mid-conversation.
 
+   · Free counts as a price. OpenRouter documents "0" as *free*, and
+     roughly 20 of the tool-capable models are free — several of them
+     with no ":free" suffix at all, so the suffix is not a test either.
+     Reading 0 as "no price" silently deleted the entire free tier from
+     the picker, which is the one class of model a person evaluating
+     this feature actually wants to run.
+
    · The test is real. "Save" does not tell you whether a model can
      call tools. So saving runs one genuine round-trip with one tool
      declared and checks that the model actually invoked it. That
@@ -27,10 +34,22 @@ const CHAT = 'https://openrouter.ai/api/v1/chat/completions';
 /** What the picker shows when it has nothing to show. Never a list. */
 const NO_MODELS = { ok:false, models: [], live:false, total:0, reason:'no-key' };
 
-/** Prices arrive per token. A menu showing "0.0000002" teaches nobody. */
+/**
+ * Prices arrive per token; a menu showing "0.0000002" teaches nobody.
+ *
+ * Zero is a price, not an absence. OpenRouter's own schema says a value
+ * of "0" means the feature is free, so folding 0 into "unknown" removed
+ * every free model from the picker — including the ones that carry no
+ * ":free" suffix, which is why the suffix cannot stand in for the test
+ * either. Only a missing or unparseable price is unknown.
+ *
+ * @param {any} v
+ * @returns {number|null} dollars per million tokens, or null if unknown
+ */
 function perMillion(v){
+  if(v === null || v === undefined || v === '') return null;
   const n = Number(v);
-  if(!isFinite(n) || n <= 0) return null;
+  if(!isFinite(n) || n < 0) return null;
   return Math.round(n * 1000000 * 100) / 100;
 }
 
@@ -45,20 +64,36 @@ function normalise(json){
     const params = m.supported_parameters || [];
     const tools = params.indexOf('tools') >= 0 || params.indexOf('tool_choice') >= 0;
     if(!tools) continue;
-    const prompt = perMillion(m.pricing && m.pricing.prompt);
-    const completion = perMillion(m.pricing && m.pricing.completion);
-    if(prompt === null) continue;
+    const rawPrompt = m.pricing && m.pricing.prompt;
+    const rawCompletion = m.pricing && m.pricing.completion;
+    /* A router — openrouter/auto, typesafe/jev-router — reports "-1",
+       because the price is decided per request by whichever provider it
+       lands on. That is a *known* price state, not a missing one, and
+       dropping it removed openrouter/auto from the picker: the one entry
+       where you need no opinion about which model to run. It also stopped
+       openrouter/free and openrouter/auto from being the same kind of
+       row, one kept and one deleted by a price sign. */
+    const variable = Number(rawPrompt) < 0 && Number(rawCompletion) < 0;
+    const prompt = variable ? null : perMillion(rawPrompt);
+    /* No price at all is not a model you can show a price for. A price of
+       zero is a model you can run for nothing. */
+    if(prompt === null && !variable) continue;
+    const completion = variable ? null : perMillion(rawCompletion);
     out.push({
       id: m.id,
       name: m.name || m.id,
       context: m.context_length || 0,
       prompt: prompt,
-      completion: completion === null ? 0 : completion,
+      completion: completion,
+      variable: variable,
+      free: prompt === 0 && completion === 0,
       tools: true
     });
   }
-  /* Cheapest first, and a context window nobody can use is not a feature. */
-  return out.sort((a, b) => (a.prompt - b.prompt) || (a.completion - b.completion));
+  /* Cheapest first — so the free tier leads — and a context window nobody
+     can use is not a feature. An unknown price sorts last, never first. */
+  const px = (v) => (v === null ? Infinity : v);
+  return out.sort((a, b) => (px(a.prompt) - px(b.prompt)) || (px(a.completion) - px(b.completion)));
 }
 
 /**
@@ -163,10 +198,19 @@ function search(models, q){
   return models.filter(m => m.id.toLowerCase().indexOf(needle) >= 0 || String(m.name).toLowerCase().indexOf(needle) >= 0);
 }
 
-/** What one line of the picker shows. Prices are per million tokens. */
+/** The price half of a picker line. Per million tokens. */
+function price(m){
+  if(m.variable) return 'precio por request';
+  if(m.free) return 'gratis';
+  const p = (m.prompt === null || m.prompt === undefined) ? '—' : '$' + m.prompt;
+  const c = (m.completion === null || m.completion === undefined) ? '—' : '$' + m.completion;
+  return p + ' / ' + c;
+}
+
+/** What one line of the picker shows. */
 function label(m){
   const ctx = m.context ? Math.round(m.context / 1000) + 'K' : '—';
-  return m.name + ' · ' + ctx + ' · $' + m.prompt + ' / $' + m.completion;
+  return m.name + ' · ' + ctx + ' · ' + price(m);
 }
 
 export { CATALOGUE, CHAT, NO_MODELS, label, normalise, perMillion, search, testConnection, fetchModels };

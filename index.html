@@ -46,9 +46,9 @@
   <!-- ============================ MAIN ============================ -->
   <main class="main" id="main">
 
-    <div class="topbar" id="topbar" data-od-id="topbar">
+    <div class="topbar" id="topbar" data-od-id="topbar" data-od-label="barra superior · periodo · moneda">
       <span class="topbar__title" id="topbar-title">Pulso</span>
-      <button class="srcbtn" type="button" id="btn-extracto" data-od-id="btn-extracto" aria-haspopup="dialog">
+      <button class="srcbtn" type="button" id="btn-extracto" data-od-id="btn-extracto" aria-haspopup="dialog" data-od-label="el extracto cargado · cambiar archivo · demo">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16"/></svg>
         <span id="btn-extracto-lbl">demostración</span>
       </button>
@@ -76,8 +76,8 @@
            are doing; everything else on this screen exists so they can distrust
            the number. Splitting the answer from the only thing they can do about
            it was what made the previous layout not know where to look. -->
-      <div class="answer" id="pulso-verdict" data-od-id="pulso-verdict">
-        <div class="answer__head" id="answer-head" data-od-id="answer-head">
+      <div class="answer" id="pulso-verdict" data-od-id="pulso-verdict" data-od-label="el veredicto · el número grande del período · cuánto gasté">
+        <div class="answer__head" id="answer-head" data-od-id="answer-head" data-od-label="el encabezado del resultado · la fecha y la moneda">
         <div class="answer__top">
           <span class="micro">Tu resultado · <span id="pulso-cur-label">pesos uruguayos</span> · <span id="pulso-days-label">30 días</span></span>
           <span class="answer__state" id="pulso-state" data-tone="neg">—</span>
@@ -93,7 +93,7 @@
         <div class="verdict__mark"></div>
         </div>
 
-        <div class="lever" id="pulso-lever" data-od-id="pulso-lever">
+        <div class="lever" id="pulso-lever" data-od-id="pulso-lever" data-od-label="la palanca del día · palanca · cuánto bajar por día para cerrar en verde">
           <div class="lever__grid">
             <p class="lever__say" id="lever-say">—</p>
             <div>
@@ -101,7 +101,7 @@
                 <span class="micro">La palanca · cuánto bajás por día</span>
                 <span class="num" id="lever-amt" style="font-size:13px">$0</span>
               </div>
-              <input type="range" id="lever-range" min="0" max="1000" value="0" step="1" aria-label="Cuánto bajar por día" data-od-id="lever-range">
+              <input type="range" id="lever-range" min="0" max="1000" value="0" step="1" aria-label="Cuánto bajar por día" data-od-id="lever-range" data-od-label="el control de la palanca · el rango de la palanca">
               <div class="lever__out">
                 <span class="micro">Proyección del período</span>
                 <span class="lever__outval num" id="lever-proj">—</span>
@@ -111,7 +111,7 @@
         </div>
       </div>
 
-      <nav class="order" id="reading-order" data-od-id="reading-order" aria-label="Orden de lectura">
+      <nav class="order" id="reading-order" data-od-id="reading-order" aria-label="Orden de lectura" data-od-label="el orden de lectura · qué mirar después de esto">
         <span class="micro">Después de esto, en orden</span>
         <button type="button" data-goto="pulso-stage"><b>01</b> El flujo diario</button>
         <button type="button" data-goto="pulso-rings"><b>02</b> En qué se va</button>
@@ -119,7 +119,7 @@
         <button type="button" data-goto="reg-tbl"><b>04</b> Cada movimiento</button>
       </nav>
 
-      <div class="stage" id="pulso-stage" data-od-id="pulso-stage" style="margin-top:52px">
+      <div class="stage" id="pulso-stage" data-od-id="pulso-stage" style="margin-top:52px" data-od-label="el flujo diario · la curva del día · los ingresos y egresos por día">
         <div class="stage__cap">
           <span class="micro">Flujo diario</span>
           <span class="stage__hint" id="pulso-stage-hint">arriba el resultado acumulado · abajo el gasto de cada día</span>
@@ -139,15 +139,15 @@
           <div class="stage__cap"><span class="micro">En qué se va</span><span class="stage__hint">ordenado por monto del período</span></div>
           <div id="pulso-drivers"></div>
         </div>
-        <div class="split__b" id="pulso-rings" data-od-id="pulso-rings">
+        <div class="split__b" id="pulso-rings" data-od-id="pulso-rings" data-od-label="la concentración · los anillos · el anillo de las categorías · dónde se va el gasto">
           <div class="stage__cap"><span class="micro">Concentración · gasto acumulado</span><span class="stage__hint" id="rings-hint">anillos del 1.º al 6.º · clic para abrir</span></div>
           <canvas class="gl" id="stage-rings" style="height:252px" role="img" aria-label="Anillos de concentración del gasto por categoría"></canvas>
-          <div class="ring-core" id="rings-core" data-od-id="rings-core"></div>
+          <div class="ring-core" id="rings-core" data-od-id="rings-core" data-od-label="el centro de la concentración · el número de adentro del anillo"></div>
           <div class="pareto">
             <div class="pareto__cap"><span class="micro">Curva de Pareto</span><span class="stage__hint" id="pareto-hint">—</span></div>
             <canvas class="gl" id="stage-pareto" style="height:104px" role="img" aria-label="Curva de Pareto: porcentaje acumulado del gasto por categoría"></canvas>
           </div>
-          <div class="rings-facts" id="pulso-rings-facts" data-od-id="pulso-rings-facts"></div>
+          <div class="rings-facts" id="pulso-rings-facts" data-od-id="pulso-rings-facts" data-od-label="los hechos de la concentración · el 80% del gasto"></div>
         </div>
       </div>
 
@@ -181,7 +181,7 @@
         <div class="verdict__mark"></div>
       </div>
 
-      <div class="stage" style="margin-top:52px" id="orbita-trend" data-od-id="orbita-trend">
+      <div class="stage" style="margin-top:52px" id="orbita-trend" data-od-id="orbita-trend" data-od-label="la evolución mes a mes · los cinco meses · la tendencia · qué mes pesó más">
         <div class="stage__cap"><span class="micro">Evolución</span><span class="stage__hint" id="trend-hint">carga fija por mes</span></div>
         <canvas class="gl" id="stage-trend" style="height:176px" role="img" aria-label="Evolución de la carga fija mensual, mes a mes"></canvas>
       </div>
@@ -201,12 +201,12 @@
         <span class="micro" id="reg-count">—</span>
       </div>
 
-      <div class="stage" id="reg-density" data-od-id="reg-density">
+      <div class="stage" id="reg-density" data-od-id="reg-density" data-od-label="la densidad de gasto · el mapa de calor · en qué días gastaste">
         <div class="stage__cap"><span class="micro">Densidad · 90 días</span><span class="stage__hint" id="reg-rangehint">arrastrá para acotar un rango</span></div>
         <canvas class="gl" id="stage-dens" role="img" aria-label="Histograma diario de movimientos"></canvas>
       </div>
 
-      <div class="filters" id="reg-filters" data-od-id="reg-filters">
+      <div class="filters" id="reg-filters" data-od-id="reg-filters" data-od-label="los filtros · el buscador · filtrar los movimientos">
         <div class="field field--grow">
           <label for="f-q">Buscar</label>
           <input id="f-q" type="search" placeholder="comercio, importe o texto" autocomplete="off">
@@ -222,9 +222,9 @@
         <button class="link" type="button" id="f-clear">Limpiar</button>
       </div>
 
-      <div class="drill" id="reg-drill" hidden data-od-id="reg-drill"></div>
+      <div class="drill" id="reg-drill" hidden data-od-id="reg-drill" data-od-label="el detalle de un movimiento · el desglose"></div>
 
-      <div class="tbl" id="reg-tbl" data-od-id="reg-tbl">
+      <div class="tbl" id="reg-tbl" data-od-id="reg-tbl" data-od-label="la tabla de movimientos · todos los movimientos · el listado">
         <div class="tbl__head"><span>Fecha</span><span>Concepto</span><span>Categoría</span><span>Cuenta</span><span>Importe</span></div>
         <div id="reg-rows"></div>
       </div>
@@ -234,7 +234,7 @@
   </main>
 
   <!-- ============================ AGENTE ============================ -->
-  <aside class="console" id="console" data-od-id="console" aria-label="Agente">
+  <aside class="console" id="console" data-od-id="console" aria-label="Agente" data-od-label="el agente · el chat">
     <div class="console__head">
       <i class="dot" id="agent-dot"></i>
       <span class="micro">Agente</span>
@@ -244,16 +244,16 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg>
       </button>
     </div>
-    <div class="log" id="log" data-od-id="console-log" role="log" aria-live="polite"></div>
+    <div class="log" id="log" data-od-id="console-log" role="log" aria-live="polite" data-od-label="la conversación · lo que dijo el agente"></div>
     <form class="ask" id="ask" autocomplete="off">
-      <div class="ask__box">
+      <div class="ask__box" id="ask-box">
         <span class="micro" style="color:var(--accent)">›</span>
-        <input id="ask-in" type="text" placeholder="Preguntale a tus números" aria-label="Escribile al agente" data-od-id="console-input">
+        <textarea id="ask-in" rows="1" placeholder="Preguntale a tus números" aria-label="Escribile al agente" data-od-id="console-input" data-od-label="el campo para preguntarle al agente · escribirle"></textarea>
         <button class="iconbtn" type="submit" aria-label="Enviar">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15M11 4l6 6-6 6"/></svg>
         </button>
       </div>
-      <div class="ask__sug" id="ask-sug"></div>
+      <div class="ask__sug" id="ask-sug" aria-label="Sugerencias"></div>
     </form>
   </aside>
 </div>
@@ -274,7 +274,7 @@
       <p class="lead" style="margin:0">Leé el archivo que baja tu banco y te devuelvo una sola respuesta: en qué se te va la plata y qué movés esta semana.</p>
 
       <div id="intake-live">
-        <div class="drop" id="umbral-drop" data-od-id="umbral-drop" tabindex="0" role="button" aria-label="Elegir archivo de extracto">
+        <div class="drop" id="umbral-drop" data-od-id="umbral-drop" tabindex="0" role="button" aria-label="Elegir archivo de extracto" data-od-label="dónde cargo el archivo · elegir archivo · subir el extracto · reemplazar archivo">
           <span class="micro">Arrastrá el CSV acá</span>
           <button class="btn btn--primary" type="button" id="btn-file">Elegir archivo</button>
           <span class="note" style="text-align:center;max-width:34ch">CSV o TXT exportado del banco. Detecto columnas y signo por cuenta.</span>
@@ -294,8 +294,8 @@
           <dt>Cobertura</dt><dd id="ro-cover">—</dd>
         </dl>
         <div class="readout__act">
-          <button class="btn btn--primary" type="button" id="btn-open-read" data-od-id="umbral-open">Volver a Pulso</button>
-          <button class="link" type="button" id="btn-replace" data-od-id="umbral-replace">Reemplazar</button>
+          <button class="btn btn--primary" type="button" id="btn-open-read" data-od-id="umbral-open" data-od-label="abrir la ingesta · cargar otro extracto">Volver a Pulso</button>
+          <button class="link" type="button" id="btn-replace" data-od-id="umbral-replace" data-od-label="reemplazar el extracto · cambiar de archivo">Reemplazar</button>
         </div>
       </div>
     </div>
@@ -326,7 +326,7 @@
 
 <canvas id="fx" aria-hidden="true"></canvas>
 <div class="pin" id="pin" aria-hidden="true"></div>
-<div class="spotbar" id="spotbar" data-od-id="spotbar">
+<div class="spotbar" id="spotbar" data-od-id="spotbar" data-od-label="el recorrido guiado · los pasos del agente · la anotación">
   <span id="spotbar-txt">—</span>
   <button class="link link--acc" type="button" id="spot-next">Siguiente ›</button>
   <button class="link" type="button" id="spot-stop">Terminar</button>

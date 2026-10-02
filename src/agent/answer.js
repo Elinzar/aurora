@@ -5,7 +5,7 @@ import { TOURS, findTour, runTour, tourById } from './tours.js';
 import { openIntake, syncPeriod, toast } from '../app/intake.js';
 import { go } from '../app/nav.js';
 
-import { save } from '../app/wire.js';
+import { grow, save } from '../app/wire.js';
 import { analyse, recurrences } from '../data/analytics.js';
 import { TX } from '../data/state.js';
 import { esc } from '../dom/writer.js';
@@ -249,7 +249,7 @@ logEl.addEventListener('click', e => {
   const b = e.target.closest('[data-spot],[data-go],[data-ask],[data-tour],[data-intake],[data-settings]');
   if(!b) return;
   const o = (b.closest('.msg') || {})._o || {};
-  if(b.dataset.ask){ $('#ask-in').value = b.dataset.ask; $('#ask-in').focus(); return; }
+  if(b.dataset.ask){ $('#ask-in').value = b.dataset.ask; grow($('#ask-in')); $('#ask-in').focus(); return; }
   if(b.dataset.go){ go(b.dataset.go); return; }
   if(b.dataset.intake){ openIntake(); return; }
   if(b.dataset.settings){ openSettings(); return; }

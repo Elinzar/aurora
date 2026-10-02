@@ -7,15 +7,24 @@
 
 /* ---- the one AI button in the chat ------------------------ */
 .askc{
-  display: grid; gap: 10px; padding: 14px 0 4px; justify-items: start;
+  display: grid; gap: 8px; padding: 12px 0 2px; justify-items: start;
 }
-.askc[data-on="true"]{ padding-top: 8px; }
 .askc__alt{ font-size: 12px; color: var(--muted); line-height: 1.5; }
+.askc__alt[hidden]{ display: none; }
+/* Connected: one line, the same 10px mono as every other status in the
+   panel, so reading who is answering costs nothing. */
 .askc__who{
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em;
+  display: inline-flex; align-items: baseline; gap: 6px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em;
   text-transform: uppercase; color: var(--muted);
+  max-width: 100%; min-width: 0;
 }
-.askc__who b{ color: var(--fg); font-weight: 500; letter-spacing: .02em; text-transform: none; }
+.askc__who[hidden]{ display: none; }
+.askc__who b{ color: var(--fg); font-weight: 500; letter-spacing: .02em; text-transform: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.askc__dot{ width: 5px; height: 5px; background: var(--accent); flex: none; align-self: center; }
+.askc__swap{ font-size: 10px; letter-spacing: .06em; opacity: .85; }
+.askc__swap:hover{ opacity: 1; }
 
 /* One solid primary in this whole surface. The "OpenRouter" path is a
    text link, not a second button: two filled actions for one intent is

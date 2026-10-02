@@ -1,4 +1,4 @@
-import { GROUPS, TOOLS, tool } from './tools.js';
+import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
 import { host } from './bridge.js';
 import { chat, complete, provider, responses } from './providers.js';
 /* AGENT/SDK/AGENT */
@@ -152,7 +152,13 @@ async function ask(text, hooks){
   const tools = TOOLS.map(t => ({ name:t.name, description:t.desc, params:t.params }));
 
   const used = [];
+  /* Every tool call that came back `ok:false`, kept so that a turn which
+     ends in silence can say WHICH call failed and why. Without this the
+     only honest thing the loop could do was return nothing, and an empty
+     bubble is indistinguishable from a broken app. */
+  const failures = [];
   let final = '';
+  let lastError = null;
   try {
     for(let step = 0; step < MAX_STEPS; step++){
       if(ABORT) break;
@@ -160,7 +166,9 @@ async function ask(text, hooks){
       try {
         turn = await complete(providerId, wireCfg, conv, tools, hooks.fetchImpl);
       } catch (e){
-        return { ok:false, reason:'provider-error', reason_es: 'El modelo no respondió: ' + ((e && e.message) || String(e)), status: e && e.status };
+        lastError = { message: (e && e.message) || String(e), status: e && e.status, provider: providerId };
+        return { ok:false, reason:'provider-error', reason_es: 'El modelo no respondió: ' + lastError.message,
+          status: lastError.status, provider: providerId, steps: used };
       }
       if(turn.text && !turn.calls.length) final += turn.text;
       if(!turn.calls.length) break;
@@ -170,7 +178,17 @@ async function ask(text, hooks){
         if(ABORT) break;
         const t = tool(call.name);
         if(!t){
+          /* A name that is not in the registry is recorded like any other
+             failure. It used to be swallowed with a `continue`, which is how
+             a model hallucinating `analyze_finance` could burn all twelve
+             steps and return an empty answer with nothing in the log to
+             explain it. */
+          failures.push({
+            name: call.name, reason:'no-such-tool',
+            why:'No existe una herramienta con ese nombre.'
+          });
           conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify({ ok:false, reason:'no-such-tool', available: TOOLS.map(x => x.name) }) });
+          if(hooks.onStep) hooks.onStep({ call: call, tool: null, result: { ok:false, reason:'no-such-tool', reason_es:'No existe una herramienta con ese nombre.' } });
           continue;
         }
         /* The gate. A write tool asks the person, through the product, not
@@ -188,6 +206,13 @@ async function ask(text, hooks){
         try { result = await t.run(call.args || {}, { session: hooks.session }); }
         catch (e){ result = { ok:false, reason:'threw', reason_es: (e && e.message) || String(e) }; }
         used.push({ name: call.name, args: call.args, ok: result && result.ok !== false });
+        if(result && result.ok === false){
+          failures.push({
+            name: call.name,
+            reason: result.reason || 'threw',
+            why: result.reason_es || (result.reason ? REASON_ES[result.reason] : '') || ''
+          });
+        }
         if(hooks.onStep) hooks.onStep({ call: call, tool: t, result: result });
         conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify(result === undefined ? null : result) });
       }
@@ -196,7 +221,20 @@ async function ask(text, hooks){
     BUSY = false;
     ABORT = false;
   }
-  return { ok:true, text: final, steps: used, history: conv };
+  /* Silence is a result, and it has to travel as one.
+     A model that spends all twelve steps on tools and never speaks is the
+     single most common way this loop ends badly, and it used to reach the
+     user as an empty Agente bubble with nothing in it: no answer, no
+     reason, no way to tell a broken key from a broken app. */
+  if(!String(final).trim()){
+    return {
+      ok:false,
+      reason:'silent',
+      reason_es: ABORT ? 'Corto antes de que terminara.' : 'El modelo no llegó a una respuesta.',
+      steps: used, failures, exhausted: used.length >= MAX_STEPS
+    };
+  }
+  return { ok:true, text: final, steps: used, failures, history: conv };
 }
 
 export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, ask, chat, config, configure, context, isBusy, load, provider, responses, save, setKey, status, stop, tool };
