@@ -11,7 +11,7 @@ import { drawRings, getRingHover, ringAt, setRingHover } from '../charts/rings.j
 import { demoExtract } from '../data/demo.js';
 import { TX, reindex } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
-import { CAP, DF_L, day0, moneyC, n0, n1 } from '../format.js';
+import { CAP, DF_L, day0, moneyC, n0 } from '../format.js';
 import { Veil } from '../gl/veil.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$, clamp } from '../util/dom.js';
@@ -121,20 +121,9 @@ function wire(){
     const hit = ringAt(AN, r, e.clientX - r.left, e.clientY - r.top);
     if(hit !== getRingHover()){ setRingHover(hit); drawRings(AN); }
     rc.style.cursor = hit >= 0 ? 'pointer' : 'default';
-    if(hit >= 0){
-      const c = AN.cats[hit];
-      const tip = $('#rings-pin');
-      set(tip, '<div><span>Categoría</span><span>' + esc(c.cat) + '</span></div>' +
-        '<div><span>Monto</span><span>' + moneyC(c.v, AN.cur) + '</span></div>' +
-        '<div><span>Del gasto</span><span>' + n1(c.share * 100) + '%</span></div>');
-      tip.dataset.on = 'true';
-      tip.style.left = (e.clientX - r.left) + 'px';
-      tip.style.top = (e.clientY - r.top - 16) + 'px';
-    } else $('#rings-pin').dataset.on = 'false';
   });
   rc.addEventListener('pointerleave', () => {
     if(getRingHover() !== -1){ setRingHover(-1); drawRings(AN); }
-    $('#rings-pin').dataset.on = 'false';
   });
   rc.addEventListener('click', e => {
     if(!AN) return;
@@ -210,12 +199,36 @@ function wire(){
   });
 }
 function openConsole(){ $('#shell').dataset.console = 'open'; $('#btn-console').setAttribute('aria-pressed', 'true'); }
+/* At the overlay width the agent is a drawer, not a column, and the app opens
+   on the instrument — the same reason the intake stopped being a screen. Left
+   to open by itself it covers half a tablet: measured at 820×1180, 400 of the
+   820 pixels, sitting exactly on top of the concentration disc, and the pointer
+   landed on the agent's own log instead of the ring. Asking the agent a
+   question still opens it; booting does not. */
+function openConsoleIfDocked(){
+  const overlay = window.matchMedia && window.matchMedia('(max-width: 980px)').matches;
+  if(overlay) syncConsoleState();
+  else openConsole();
+}
 function toggleConsole(force){
   const s = $('#shell');
   const open = force === undefined ? s.dataset.console !== 'open' : force;
   s.dataset.console = open ? 'open' : 'closed';
   $('#btn-console').setAttribute('aria-pressed', String(open));
   setTimeout(redrawAll, 300);
+}
+/* Below 980 the console is an overlay, so the state that reaches the button has
+   to be the state that is on screen, not the one the markup shipped with: it
+   starts out of the way there, and the toggle says so instead of claiming the
+   panel is open over the content. Watched because crossing the breakpoint
+   changes the truth without anything being pressed. */
+function syncConsoleState(){
+  const btn = $('#btn-console'), s = $('#shell');
+  if(!btn || !s) return;
+  const overlay = window.matchMedia('(max-width: 980px)').matches;
+  const open = overlay ? s.dataset.console === 'open' : s.dataset.console !== 'closed';
+  btn.setAttribute('aria-pressed', String(open));
+  btn.title = open ? 'Ocultar el agente' : 'Mostrar el agente';
 }
 function save(){
   try {
@@ -242,8 +255,17 @@ function init(){
   restore();
   syncPeriod(); syncCur();
   wire();
+  syncConsoleState();
+  /* Crossing into or out of the overlay range changes what the button means,
+     and nothing is pressed to make that happen. */
+  if(window.matchMedia){
+    const mq = window.matchMedia('(max-width: 980px)');
+    const onChange = () => { syncConsoleState(); setTimeout(redrawAll, 60); };
+    if(mq.addEventListener) mq.addEventListener('change', onChange);
+    else if(mq.addListener) mq.addListener(onChange);
+  }
   if(TX.loaded){
-    openConsole();
+    openConsoleIfDocked();
     go(TX.view);
     setTimeout(() => say('Recuperé tu extracto anterior: <b>' + n0(TX.txns.length) + '</b> movimientos. ¿Por dónde empezamos?', { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' }), 300);
   } else {
@@ -251,7 +273,7 @@ function init(){
        generated with a fixed seed and labelled as fiction everywhere it shows. */
     TX.txns = demoExtract(); TX.loaded = true; TX.source = 'extracto de demostración'; TX.demo = true;
     reindex(); save();
-    openConsole();
+    openConsoleIfDocked();
     go('pulso');
     setTimeout(() => {
       say('Cargué <b>' + n0(TX.txns.length) + '</b> movimientos de <b>demostración</b>, generados con semilla fija: la herramienta es real, los números no. Te los marco como ficticios en todas partes. Decime <em>"¿en qué gasté más?"</em> o <em>"señalamé la palanca"</em>.',

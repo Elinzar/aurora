@@ -57,6 +57,55 @@ test.describe('capturas', () => {
     await stage.screenshot({ path: path.join(OUT, '03-flujo-diario.png') });
   });
 
+  test('04b · concentración: la lectura al costado del donut, y del tamaño del anillo', async ({ page }) => {
+    await boot(page);
+    const panel = page.locator('#pulso-rings');
+    await panel.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1400);
+    /* La relación de tamaño se mide, no se supone: la columna de texto tiene
+       que leerse a la distancia a la que se lee el disco, así que el nombre
+       tiene que medir al menos dos veces el grosor del trazo. */
+    const m = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+      const core = document.getElementById('rings-core') as HTMLElement;
+      const g = AV.ringGeom({ width: cv.clientWidth, height: cv.clientHeight });
+      const n = core.querySelector('.ring-core__n') as HTMLElement | null;
+      const s = core.querySelector('.ring-core__s') as HTMLElement | null;
+      const fs = (e: HTMLElement | null) => e ? parseFloat(getComputedStyle(e).fontSize) : 0;
+      return { TH: g.TH, name: fs(n), sub: fs(s), boxH: core.getBoundingClientRect().height, canvasH: cv.clientHeight };
+    });
+    expect(m.name / m.TH, `el nombre mide ${m.name}px contra un trazo de ${m.TH}px`).toBeGreaterThan(2.2);
+    expect(m.sub / m.TH, `el secundario mide ${m.sub}px contra un trazo de ${m.TH}px`).toBeGreaterThan(1.2);
+    expect(m.boxH, 'el bloque de texto no entra en el alto del donut').toBeLessThanOrEqual(m.canvasH);
+    await panel.screenshot({ path: path.join(OUT, '09-concentracion.png') });
+
+    /* El estado de señalamiento cambia la jerarquía —el monto pasa a ser la línea
+       grande— y el monto es, por lejos, lo más ancho que se escribe ahí. Si
+       ese renglón no entra, el arreglo del texto grande no sirve de nada. */
+    const g2 = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      const r = (document.getElementById('stage-rings') as HTMLCanvasElement).getBoundingClientRect();
+      const g = AV.ringGeom({ width: r.width, height: r.height });
+      return { x: r.left + g.cx - (g.R - 3 * g.step), y: r.top + g.cy };
+    });
+    await page.mouse.move(g2.x, g2.y);
+    await page.waitForTimeout(600);
+    const hov = await page.evaluate(() => {
+      const core = document.getElementById('rings-core') as HTMLElement;
+      const v = core.querySelector('.ring-core__v') as HTMLElement | null;
+      return {
+        val: v ? v.textContent : null,
+        lines: v ? v.getClientRects().length : 0,
+        over: v ? v.scrollWidth - core.clientWidth : 0,
+      };
+    });
+    expect(hov.val, 'al señalar un anillo no aparece el monto').toBeTruthy();
+    expect(hov.lines, 'el monto se partió en dos renglones: la columna no lo entra').toBe(1);
+    expect(hov.over, 'el monto se sale de su columna').toBeLessThanOrEqual(1);
+    await panel.screenshot({ path: path.join(OUT, '09b-concentracion-senalada.png') });
+  });
+
   test('04 · evolución con valores por barra', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => (window as any).AV.go('orbita'));

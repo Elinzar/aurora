@@ -1,11 +1,12 @@
 import { answer } from './agent/answer.js';
 import { say } from './agent/places.js';
 import { go } from './app/nav.js';
+import { DENS } from './charts/density.js';
 import { redrawAll } from './app/redraw.js';
 import { SET } from './app/settings.js';
 import { init } from './app/wire.js';
 import { stage } from './charts/anim.js';
-import { DENS } from './charts/density.js';
+import { ringAt, ringGeom } from './charts/rings.js';
 import { analyse, recurrences } from './data/analytics.js';
 import { TX } from './data/state.js';
 import { Halo } from './gl/halo.js';
@@ -45,6 +46,7 @@ window.AV = {
   get INS(){ return INS; },
   FILT, DENS,
   go, answer, say, Spot, Halo, Veil, stage,
+  ringGeom, ringAt,
   analyse, recurrences, redrawAll, openDrill,
   settings: SET,
   registry: null

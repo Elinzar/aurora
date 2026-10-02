@@ -4,18 +4,30 @@
 @media (max-width: 1180px){
   :root{ --console: 320px; --gut: 30px; }
   .lever__grid{ grid-template-columns:1fr; gap: 22px; }
+  /* The split carries words next to a 222px donut, and it needs the width for
+     that: measured at 1024 the rings column was 235px, which leaves the donut
+     its 30px floor — six rings stacked into a thumbnail while the words kept
+     their size. This stack point is where the composition stops fitting, not
+     where a phone starts. */
+  .split{ grid-template-columns: 1fr; gap: 34px; }
+  .split__b{ border-left: 0; border-top: var(--hair) solid var(--border); padding: 30px 0 10px; }
+  .split__a{ padding: 26px 0 10px; }
 }
 @media (max-width: 980px){
   :root{ --rail: 60px; }
-  .intake, .split{ grid-template-columns: 1fr; gap: 34px; }
-  .split__b{ border-left: 0; border-top: var(--hair) solid var(--border); padding: 30px 0 10px; }
-  .split__a{ padding: 26px 0 10px; }
+  .intake{ grid-template-columns: 1fr; gap: 34px; }
   .shell{ grid-template-columns: var(--rail) minmax(0,1fr); }
   .console{
     position: fixed; right: 0; top: 0; bottom: 0; width: min(400px, 88vw); z-index: 40;
     box-shadow: -1px 0 0 var(--border);
   }
-  .shell[data-console="closed"] .console{ transform: translateX(100%); }
+  /* Below 980 there is no column to dock the agent into, so it becomes an
+     overlay — and it was booting open, which meant a tablet spent half its
+     width under a panel nobody asked for. Measured at 820×1180: 400px of the
+     820 covered, sitting exactly on top of the concentration disc. It now
+     starts out of the way here and only takes the screen when it is asked
+     for; the toggle is the same button as on desktop. */
+  .shell:not([data-console="open"]) .console{ transform: translateX(100%); }
   .console{ transition: transform .26s var(--ease), opacity .2s var(--ease); }
   .rec{ grid-template-columns: minmax(0,1.4fr) 96px 118px; }
   .rec__cell--hide{ display:none; }

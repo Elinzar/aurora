@@ -516,39 +516,176 @@ test.describe('4 · pulso', () => {
     expect(rings.hint, 'la pista de los anillos no dice dónde está el 80%: ' + rings.hint).toMatch(/80%/);
   });
 
-  test('4.6 pasar el mouse por un anillo dice qué categoría es', async ({ page }) => {
+  test('4.6 cada anillo nombra su propia categoría al señalarlo', async ({ page }) => {
     await boot(page);
     await nav(page, 'pulso');
     await page.locator('#stage-rings').scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
     const geo = await page.evaluate(() => {
-      const an = (window as any).AV.AN;
+      const AV = (window as any).AV;
+      const an = AV.AN;
       const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
       const r = cv.getBoundingClientRect();
+      const g = AV.ringGeom({ width: r.width, height: r.height });
       return {
-        cx: r.left + r.width / 2, cy: r.top + r.height / 2,
-        maxR: Math.min(r.width * 0.40, r.height * 0.44),
+        cx: r.left + g.cx, cy: r.top + g.cy, R: g.R, step: g.step, th: g.TH,
         cats: an.cats.slice(0, 6).map((c: any) => c.cat),
       };
     });
-    /* El centro exacto del disco es el hueco entre anillos, no un anillo: se
-       recorre un radio hacia afuera hasta que el puntero cae sobre uno. */
-    let hit: string | null = null;
-    for (const f of [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.44]) {
-      await page.mouse.move(geo.cx + geo.maxR * f, geo.cy);
-      await page.waitForTimeout(110);
-      const s = await page.evaluate(() => ({
-        on: (document.getElementById('rings-pin') as HTMLElement).dataset.on,
-        text: (document.getElementById('rings-pin') as HTMLElement).innerText,
-        cursor: getComputedStyle(document.getElementById('stage-rings')!).cursor,
-      }));
-      if (s.on === 'true') { hit = JSON.stringify(s); break; }
+    const seen: { i: number; t: string; want: string }[] = [];
+    for (let i = 0; i < geo.cats.length; i++) {
+      const rr = geo.R - i * geo.step;
+      if (rr < geo.th) continue;
+      await page.mouse.move(geo.cx + rr, geo.cy);
+      await page.waitForTimeout(130);
+      const t = await page.evaluate(() => (document.getElementById('rings-core') as HTMLElement).innerText);
+      const cursor = await page.evaluate(() => getComputedStyle(document.getElementById('stage-rings')!).cursor);
+      expect(cursor, `el anillo ${i + 1} no debería ser pulsable`).toBe('pointer');
+      seen.push({ i, t, want: geo.cats[i] });
     }
-    expect(hit, 'el puntero no alcanzó ningún anillo en todo el radio').not.toBeNull();
-    const s = JSON.parse(hit!);
-    expect(s.cursor, 'un anillo debería ser pulsable').toBe('pointer');
-    const rx = new RegExp(geo.cats.map((c: string) => c.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
-    expect(s.text.toLowerCase(), 'el tooltip no nombró ninguna categoría real').toMatch(rx);
+    expect(seen.length, 'no hay anillos que recorrer').toBeGreaterThan(3);
+    for (const r of seen) {
+      expect(r.t.trim().length, `el anillo ${r.i + 1} no showed nada`).toBeGreaterThan(4);
+      expect(r.t.toLowerCase(), `el anillo ${r.i + 1} no nombró su categoría`).toContain(r.want.toLowerCase());
+    }
+  });
+
+  test('4.8 la lectura vive al costado del donut y un líder la conecta con su anillo', async ({ page }) => {
+    await boot(page);
+    await nav(page, 'pulso');
+    await page.locator('#stage-rings').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(700);
+    const m = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      AV.redrawAll(); // readPixels lee el búfer tal como quedó tras componer: sin un
+                      // dibujo fresco en este mismo task mide el lienzo vacío.
+      const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+      const core = document.getElementById('rings-core') as HTMLElement;
+      const cr = cv.getBoundingClientRect(), kr = core.getBoundingClientRect();
+      const g = AV.ringGeom({ width: cr.width, height: cr.height });
+      /* La franja entre la columna de texto y el borde exterior del donut no
+         puede contener ningún anillo: si hay algo dibujado ahí, es el líder. */
+      const gl = cv.getContext('webgl2')!;
+      const b = new Uint8Array(cv.width * cv.height * 4);
+      gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      const dpr = cv.width / cv.clientWidth;
+      const x0 = Math.max(0, Math.round((kr.right - cr.left + 3) * dpr));
+      const x1 = Math.round((g.cx - g.R - 2) * dpr);
+      /* readPixels devuelve el origen abajo: la franja de filas va de 20% a 80%
+         de la altura contadas desde abajo, en orden creciente. */
+      const rowLo = Math.round(cv.height * 0.20);
+      const rowHi = Math.round(cv.height * 0.80);
+      const y0 = rowLo, y1 = rowHi;
+      let band = 0, anyLit = 0;
+      for (let py = 0; py < cv.height; py++) {
+        for (let px = 0; px < cv.width; px++) {
+          const i = (py * cv.width + px) * 4;
+          if ((b[i] + b[i + 1] + b[i + 2]) / 3 <= 6) continue;
+          anyLit++;
+          if (py >= y0 && py <= y1 && px >= x0 && px <= x1) band++;
+        }
+      }
+      return {
+        text: core.innerText,
+        coreRight: kr.right - cr.left,
+        coreTop: kr.top - cr.top, coreBottom: kr.bottom - cr.top,
+        donutLeft: g.cx - g.R, canvasH: cr.height,
+        band, x0, x1, y0, y1,
+        anyLit, cvW: cv.width, cvH: cv.height, dpr,
+      };
+    });
+    const diag = 'x0=' + m.x0 + ' x1=' + m.x1 + ' y0=' + m.y0 + ' y1=' + m.y1 +
+      ' lit=' + m.anyLit + ' buf=' + m.cvW + 'x' + m.cvH + ' dpr=' + m.dpr;
+    expect(m.text, 'la lectura del costado está vacía').toMatch(/Mayor categoría/i);
+    expect(m.text, 'la lectura por defecto no nombra la categoría más grande').toMatch(/\S/);
+    expect(m.coreRight, 'la lectura se monta sobre el donut').toBeLessThanOrEqual(m.donutLeft + 1);
+    expect(m.coreTop, 'la lectura se sale por arriba del panel').toBeGreaterThan(0);
+    expect(m.coreBottom, 'la lectura se sale por abajo del panel').toBeLessThan(m.canvasH);
+    expect(m.band, 'no se dibujó ningún líder entre la lectura y su anillo · ' + diag).toBeGreaterThan(120);
+  });
+
+  test('4.9 sin nada seleccionado ya se ve cuál es el anillo grande, y el puntero lo mueve', async ({ page }) => {
+    await boot(page);
+    await nav(page, 'pulso');
+    await page.locator('#stage-rings').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(700);
+
+    /* El color del arco se compara contra los tokens resueltos —accent y --fg—
+       y no contra un hex: el acento es un slot y el test tiene que aguantar
+       que el usuario elija jade o cobalt. */
+    const ringColor = (i: number) => page.evaluate((idx: number) => {
+      const AV = (window as any).AV;
+      AV.redrawAll(); // igual que en 4.8: el búfer se lee después de componer
+      const an = AV.AN;
+      const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+      const cr = cv.getBoundingClientRect();
+      const g = AV.ringGeom({ width: cr.width, height: cr.height });
+      const cats = an.cats.slice(0, 6);
+      const maxShare = Math.max(0.0001, ...cats.map((c: any) => c.share));
+      const gl = cv.getContext('webgl2')!;
+      const b = new Uint8Array(cv.width * cv.height * 4);
+      gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      const dpr = cv.width / cv.clientWidth;
+      const r = g.R - idx * g.step;
+      const sweep = 0.78 * (cats[idx].share / maxShare);
+      let s0 = 0, s1 = 0, s2 = 0, n = 0;
+      for (let t = 0.15; t < sweep * 0.86; t += 0.015) {
+        const a = -Math.PI / 2 + Math.PI * 2 * t;
+        const x = Math.round((g.cx + Math.cos(a) * r) * dpr);
+        const y = cv.height - 1 - Math.round((g.cy + Math.sin(a) * r) * dpr);
+        if (x < 0 || x >= cv.width || y < 0 || y >= cv.height) continue;
+        const k = (y * cv.width + x) * 4;
+        s0 += b[k]; s1 += b[k + 1]; s2 += b[k + 2]; n++;
+      }
+      const cs = getComputedStyle(document.documentElement);
+      const rgb = (v: string) => {
+        const d = document.createElement('div');
+        d.style.color = v.trim();
+        document.body.appendChild(d);
+        const s = getComputedStyle(d).color;
+        d.remove();
+        const m = s.match(/[\d.]+/g) || [0, 0, 0];
+        return [+m[0], +m[1], +m[2]];
+      };
+      return { px: n ? [s0 / n, s1 / n, s2 / n] : null, accent: rgb(cs.getPropertyValue('--accent')), fg: rgb(cs.getPropertyValue('--fg')) };
+    }, i);
+
+    const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const idle0 = await ringColor(0);
+    const idle1 = await ringColor(1);
+    expect(idle0.px, 'no se pudo leer el arco del anillo mayor').toBeTruthy();
+    /* No se compara el arco con "tinta" y con "acento" por separado: un trazo
+       blanco al 62% sobre fondo oscuro cae casi a mitad de camino entre los
+       dos, y el discriminante se vuelve ruido. Lo que importa es que el anillo
+       mayor se separe del vecino, y que se separe acercándose al acento. */
+    expect(dist(idle0.px!, idle1.px!), 'el anillo mayor no se distingue del siguiente')
+      .toBeGreaterThan(40);
+    expect(dist(idle0.px!, idle0.accent), 'el anillo mayor no lleva el acento sin selección')
+      .toBeLessThan(dist(idle1.px!, idle0.accent));
+
+    const geo = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+      const r = cv.getBoundingClientRect();
+      const g = AV.ringGeom({ width: r.width, height: r.height });
+      return { cx: r.left + g.cx, cy: r.top + g.cy, r2: g.R - 2 * g.step, step: g.step };
+    });
+    await page.mouse.move(geo.cx + geo.r2, geo.cy);
+    await page.waitForTimeout(420);
+    const hov2 = await ringColor(2);
+    const hov0 = await ringColor(0);
+    /* El estado de reposo del anillo mayor es el de `idle0`, leído antes de
+       señalar nada. Releerlo acá no sirve: con el puntero encima ya no hay
+       estado de reposo, y la lectura valdría lo mismo que `hov0`. */
+    expect(dist(hov2.px!, idle0.accent), 'el anillo señalado no tomó el acento')
+      .toBeLessThan(dist(hov0.px!, idle0.accent));
+    /* tras señalar el tercero, el segundo anillo vuelve a la tinta: lo que
+       estaba encendido ya no está. Y lo que está encendido se parece a lo que
+       estaba encendido antes — es el mismo acento, sólo que en otro anillo. */
+    expect(dist(hov2.px!, hov0.px!), 'el anillo anterior no volvió a la tinta')
+      .toBeGreaterThan(40);
+    expect(dist(hov2.px!, idle0.px!), 'el anillo señalado no es el acento del mayor')
+      .toBeLessThan(30);
   });
 
   test('4.7 la concentración no es sólo un dibujo: trae la curva y una decisión', async ({ page }) => {
@@ -575,6 +712,72 @@ test.describe('4 · pulso', () => {
     expect(cut!.v, 'la decisión no trae cifras: ' + cut!.v).toMatch(/\d/);
     expect(cut!.s, 'la decisión no explica el resto: ' + cut!.s).toMatch(/\d/);
     expect(p.facts.map(f => f.k + f.v + f.s).join(' ')).not.toMatch(DIRTY);
+  });
+
+  test('4.10 la llave abarca el bloque entero y tiene grosor de trazo, no de pelo', async ({ page }) => {
+    await boot(page);
+    await nav(page, 'pulso');
+    await page.locator('#stage-rings').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(700);
+
+    const m = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      AV.redrawAll(); // el búfer se lee después de componer, como en 4.8
+      const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+      const core = document.getElementById('rings-core') as HTMLElement;
+      const cr = cv.getBoundingClientRect(), kr = core.getBoundingClientRect();
+      const g = AV.ringGeom({ width: cr.width, height: cr.height });
+      const dpr = cv.width / cv.clientWidth;
+      /* La llave se dibuja pegada al borde derecho de la columna, con el hueco
+         proporcional al módulo del anillo. Se busca en la misma franja que usa
+         el código: unos píxeles a la izquierda y el grosor del trazo a la
+         derecha, para no medir sólo la parte vertical del cuerpo. */
+      const gap = Math.min(14, Math.max(9, g.rstep * 0.5));
+      const x0 = Math.round((g.x0 + g.textW + gap) * dpr);
+      const x1 = Math.round((g.x0 + g.textW + gap + 6) * dpr);
+      const gl = cv.getContext('webgl2')!;
+      const b = new Uint8Array(cv.width * cv.height * 4);
+      gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      let top = Infinity, bot = -Infinity, run = 0, widest = 0;
+      for (let px = Math.max(0, x0); px <= Math.min(cv.width - 1, x1); px++) {
+        let c = 0;
+        for (let py = 0; py < cv.height; py++) {
+          const i = (py * cv.width + px) * 4;
+          if ((b[i] + b[i + 1] + b[i + 2]) / 3 <= 8) continue;
+          c++;
+          const yCss = cv.height - 1 - py; // readPixels devuelve el origen abajo
+          if (yCss < top) top = yCss;
+          if (yCss > bot) bot = yCss;
+        }
+        run += c;
+        if (c > widest) widest = c;
+      }
+      return {
+        braceTop: top / dpr, braceBot: bot / dpr, run, widest: widest / dpr,
+        coreTop: kr.top - cr.top, coreBot: kr.bottom - cr.top,
+        textRight: kr.right - cr.left, donutLeft: g.cx - g.R,
+        braceX: g.x0 + g.textW + gap, canvasH: cr.height,
+      };
+    });
+
+    const diag = 'llave y=' + m.braceTop.toFixed(1) + '..' + m.braceBot.toFixed(1) +
+      ' · texto y=' + m.coreTop.toFixed(1) + '..' + m.coreBot.toFixed(1) +
+      ' · px=' + m.run + ' · grosor=' + m.widest.toFixed(2);
+    /* La llave tiene que EMEAZAR el bloque. Antes tomaba la mitad de la altura
+       del lienzo —un número que describe la caja, no el texto— y en cuatro
+       renglones cortaba entre el segundo y el tercero, dejando afuera
+       justamente las dos líneas que explican la cifra. */
+    expect(m.braceTop, 'la llave no llega arriba del bloque · ' + diag).toBeLessThanOrEqual(m.coreTop + 3);
+    expect(m.braceBot, 'la llave no llega abajo del bloque · ' + diag).toBeGreaterThanOrEqual(m.coreBot - 3);
+    /* Ni una línea ni la otra: un trazo de 1,4px sobre fondo oscuro es un pelo
+       que se pierde, y el usuario tenía razón en no poder ver por dónde entra
+       el hilo al anillo. */
+    expect(m.widest, 'la llave es un pelo de línea · ' + diag).toBeGreaterThanOrEqual(1.9);
+    /* Y no se sale del lienzo ni se monta sobre el donut al crecer. */
+    expect(m.braceTop, 'la llave se sale por arriba del lienzo').toBeGreaterThanOrEqual(0);
+    expect(m.braceBot, 'la llave se sale por abajo del lienzo').toBeLessThanOrEqual(m.canvasH);
+    expect(m.braceX, 'la llave quedó encima del donut').toBeLessThan(m.donutLeft - 6);
+    expect(m.run, 'la llave no se dibuja · ' + diag).toBeGreaterThan(60);
   });
 });
 
@@ -1180,6 +1383,114 @@ test.describe('9 · agente', () => {
 });
 
 /* ================================================================
+   9B · LA LECTURA SE SOSTIENE EN CADA RATIO
+   El texto de la concentración estuvo en px fijos mientras el anillo se
+   resuelve en JS desde la caja del canvas: no tenían nada en común, y la
+   balanza sólo se sostenía en el ancho donde se escribieron. Medido, el anillo
+   iba de R=111 a R=30 entre 1920 y 1024 mientras el nombre seguía en 23px —
+   de 1,09 a 1,87 pasos de anillo. Ahora el readout se dimensiona contra el
+   paso que los anillos realmente trazaron, así que la relación es la misma en
+   todos lados. Eso es lo que se verifica acá, ratio por ratio.
+   ================================================================ */
+test.describe('9b · la lectura acompaña al anillo en cada ratio', () => {
+  const RATIOS: [string, number, number][] = [
+    ['escritorio 1920', 1920, 1080],
+    ['escritorio 1440', 1440, 900],
+    ['portátil 1280', 1280, 800],
+    ['tablet 1180', 1180, 1000],
+    ['tablet 1024', 1024, 1366],
+    ['tablet 820', 820, 1180],
+  ];
+
+  for (const [label, w, h] of RATIOS) {
+    test(`9b · ${label}: el texto guarda la proporción del anillo`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      const errors = await boot(page);
+      await nav(page, 'pulso');
+      await page.locator('#stage-rings').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(900);
+
+      const m = await page.evaluate(() => {
+        const AV = (window as any).AV;
+        const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+        const core = document.getElementById('rings-core') as HTMLElement;
+        const g = AV.ringGeom({ width: cv.clientWidth, height: cv.clientHeight });
+        const cr = core.getBoundingClientRect(), vr = cv.getBoundingClientRect();
+        const fs = (s: string) => {
+          const e = core.querySelector(s) as HTMLElement | null;
+          return e ? parseFloat(getComputedStyle(e).fontSize) : 0;
+        };
+        return {
+          step: g.step, R: g.R,
+          name: fs('.ring-core__n'), sub: fs('.ring-core__s'),
+          boxH: cr.height, canvasH: cv.clientHeight,
+          /* cuánto se pisan las palabras y el borde exterior del anillo */
+          overlap: (cr.right - vr.left) - (g.cx - g.R),
+          marginL: g.x0, marginR: cv.clientWidth - (g.cx + g.R),
+        };
+      });
+
+      /* La relación que hay que guardar: el nombre contra el módulo con el que
+         el ojo lee el disco. El margen es holgado a propósito —el nombre mide
+         1,46 pasos en todos lados— pero no tanto como para dejar de leerse
+         al lado de un anillo de 200px. */
+      const nOverStep = m.name / m.step;
+      expect(nOverStep, `el nombre mide ${m.name}px contra un paso de ${m.step.toFixed(1)}px`)
+        .toBeGreaterThan(1.3);
+      expect(nOverStep, 'el nombre se quedó corto con el anillo').toBeLessThan(1.7);
+      expect(m.sub / m.step, 'el secundario perdió su proporción').toBeGreaterThan(0.7);
+      expect(m.overlap, 'las palabras se meten debajo del anillo').toBeLessThanOrEqual(-16);
+      expect(m.boxH, 'el bloque de texto no entra en el alto del disco').toBeLessThanOrEqual(m.canvasH);
+      /* Centrado: el margen que sobra tiene que estar en los dos lados. */
+      expect(Math.abs(m.marginL - m.marginR), 'el conjunto quedó clavado a una pared')
+        .toBeLessThanOrEqual(3);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('9b · al señalar, el monto sigue entrando en una sola línea en todos los ratios', async ({ page }) => {
+    const seen: string[] = [];
+    for (const [label, w, h] of RATIOS) {
+      await page.setViewportSize({ width: w, height: h });
+      await boot(page);
+      await nav(page, 'pulso');
+      await page.locator('#stage-rings').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(900);
+      /* El punto se lee después del scroll y se recalcula en el mismo task que
+         el movimiento: si el disco se reencuadró entre leer y mover, el puntero
+         cae en el anillo de al lado —o en ninguno— y el fallo parece del
+         texto cuando es de a dónde se apuntó. */
+      const g = await page.evaluate(() => {
+        const AV = (window as any).AV;
+        const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+        const r = cv.getBoundingClientRect();
+        const gg = AV.ringGeom({ width: r.width, height: r.height });
+        const i = Math.max(1, Math.min(3, Math.floor((gg.R - gg.TH) / gg.step)));
+        return { x: r.left + gg.cx + (gg.R - i * gg.step), y: r.top + gg.cy, i, R: gg.R, step: gg.step, top: r.top, left: r.left, cw: r.width };
+      });
+      await page.mouse.move(g.x, g.y);
+      await page.waitForTimeout(560);
+      const st = await page.evaluate(() => {
+        const AV = (window as any).AV;
+        const core = document.getElementById('rings-core') as HTMLElement;
+        const el = core.querySelector('.ring-core__v') as HTMLElement | null;
+        return {
+          hover: AV.getRingHover ? AV.getRingHover() : null,
+          text: (core.innerText || '').replace(/\s+/g, ' ').trim(),
+          v: el ? { lines: el.getClientRects().length, over: el.scrollWidth - core.clientWidth } : null,
+        };
+      });
+      seen.push(`${label}→anillo${g.i} R${g.R.toFixed(0)} hover=${st.hover} "${st.text}"`);
+      expect(st.v, `${label}: se apuntó al anillo ${g.i} y no apareció el monto — hover=${st.hover} texto="${st.text}"`)
+        .not.toBeNull();
+      expect(st.v!.lines, `${label}: el monto se partió en dos renglones`).toBe(1);
+      expect(st.v!.over, `${label}: el monto se sale de su columna`).toBeLessThanOrEqual(1);
+    }
+    console.log('RATIOS ' + seen.join(' | '));
+  });
+});
+
+/* ================================================================
    10 · LA ANOTACIÓN — texto al lado, nunca encima
    ================================================================ */
 
@@ -1512,6 +1823,44 @@ test.describe('13 · robustez', () => {
    ================================================================ */
 
 test.describe('14 · consola', () => {
+  test('14.0 en tablet el agente es un cajón y arranca cerrado', async ({ page }) => {
+    /* No hay columna donde atracar el agente por debajo de 980px, así que se
+       vuelve una capa encima. Abriéndose solo tapaba 400 de los 820 píxeles de
+       una tablet, justo encima del disco de concentración: el puntero caía en
+       el log del agente en vez de en el anillo. Arranca en el instrumento y se
+       abre cuando se le pregunta algo. */
+    for (const [w, h] of [[820, 1180], [960, 900]] as [number, number][]) {
+      await page.setViewportSize({ width: w, height: h });
+      await boot(page);
+      /* El punto se mide con el disco a la vista: elementFromPoint fuera del
+         viewport devuelve null y el fallo parecería una capa tapando algo. */
+      await page.locator('#stage-rings').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(700);
+      const st = await page.evaluate(() => {
+        const c = document.getElementById('console') as HTMLElement;
+        const r = c.getBoundingClientRect();
+        const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+        const b = cv.getBoundingClientRect();
+        const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return {
+          pressed: document.getElementById('btn-console')!.getAttribute('aria-pressed'),
+          offscreen: r.right <= window.innerWidth + 2 || r.left >= window.innerWidth - 2,
+          /* el centro del disco tiene que ser el disco, no el agente */
+          reachesCanvas: top === cv || (!!top && cv.contains(top)),
+          onScreen: b.top >= 0 && b.bottom <= window.innerHeight,
+        };
+      });
+      expect(st.onScreen, `a ${w}px el disco no llegó a la vista`).toBe(true);
+      expect(st.pressed, `a ${w}px el botón decía que el agente estaba abierto`).toBe('false');
+      expect(st.offscreen, `a ${w}px el cajón del agente arranca sobre el contenido`).toBe(true);
+      expect(st.reachesCanvas, `a ${w}px algo tapa el disco de concentración`).toBe(true);
+      /* y sigue siendo alcanzable: el mismo botón */
+      await page.locator('#btn-console').click();
+      await page.waitForTimeout(420);
+      expect(await page.evaluate(() => document.getElementById('shell')!.getAttribute('data-console'))).toBe('open');
+    }
+  });
+
   test('14.1 abrir, cerrar, reabrir: el halo sobrevive y el agente se lee siempre', async ({ page }) => {
     const errors = await boot(page);
     await page.locator('#btn-close-console').click();

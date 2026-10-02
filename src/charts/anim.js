@@ -31,20 +31,6 @@ function axisRow(afterCanvas, labels){
     row.appendChild(s);
   });
 }
-function coreLabel(host, cv){
-  let el = host.querySelector('[data-core]');
-  if(!el){
-    el = document.createElement('div');
-    el.setAttribute('data-core', '');
-    el.style.cssText = "position:absolute;transform:translate(-50%,-50%);text-align:center;pointer-events:none;";
-    host.appendChild(el);
-  }
-  const r = cv.getBoundingClientRect(), hr = host.getBoundingClientRect();
-  el.style.left = (r.left - hr.left + r.width / 2) + 'px';
-  el.style.top  = (r.top  - hr.top  + r.height / 2) + 'px';
-  return el;
-}
-
 /* ---- one clock for every chart ----
    Bars grow from the baseline, arcs sweep, the line draws itself in. Data that
    arrives has a direction; a chart that pops in flat does not. */
@@ -98,4 +84,4 @@ function countTo(el, val, cur, fmt){
   })();
 }
 /* ---- daily flow: two honest bands, one scale each ---- */
-export { DOMLBL, DOMROW, S, animateChart, axisRow, chartRuns, choreograph, coreLabel, countT, countTo, easeOut, seg, stage };
+export { DOMLBL, DOMROW, S, animateChart, axisRow, chartRuns, choreograph, countT, countTo, easeOut, seg, stage };
