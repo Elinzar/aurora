@@ -33,7 +33,11 @@ const MIME = {
   ".wasm": "application/wasm",
 };
 
-const ROOT = new URL("../", import.meta.url);
+/* serve.js lives in host/lib/, so the project root is two levels up. `../`
+   resolved to host/ itself: the server started, answered, and 404'd every
+   real asset — index.html, the modules, the demo CSV. Nothing about the
+   response said "wrong directory", it just looked like an empty package. */
+const ROOT = new URL("../../", import.meta.url);
 
 /** @param {string} p */
 function mimeOf(p) {

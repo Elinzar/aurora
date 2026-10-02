@@ -32,34 +32,43 @@ const addr = /** @type {{hostname?: string, port: number}} */ (
 );
 const origin = `http://${addr.hostname || "127.0.0.1"}:${addr.port}`;
 
-/* The first BrowserWindow constructed adopts the window the runtime opened
-   and navigates it at our handler. Constructing a second one opens a new
-   window, so this is written once and never in a loop. */
-const win = new Deno.BrowserWindow({
-  title: "Aurora Veil",
-  width: 1440,
-  height: 940,
-  /* No minimum is set because Deno 2.9.7's BrowserWindowOptions has no
-     minimum-size field — every candidate name (minWidth, minInnerWidth,
-     minSize, minimumSize, minWindowWidth) is rejected by `deno check`. The
-     window is therefore free to be dragged narrow, and the app's own
-     responsive rules are what have to hold at the bottom of that range. */
-});
+/* `Deno.BrowserWindow` exists only under `deno desktop`. Under plain
+   `deno run` (which is what `deno task app` is) it is `undefined`, and
+   constructing it unconditionally threw an uncaught TypeError that killed
+   the process one tick after it had started listening — so the headless
+   server served nothing. Feature-detect instead of branching on a flag. */
+const hasWindow = typeof Deno.BrowserWindow === "function";
 
-bindAll(win);
+if (hasWindow) {
+  /* The first BrowserWindow constructed adopts the window the runtime opened
+     and navigates it at our handler. Constructing a second one opens a new
+     window, so this is written once and never in a loop. */
+  const win = new Deno.BrowserWindow({
+    title: "Aurora Veil",
+    width: 1440,
+    height: 940,
+    /* No minimum is set because Deno 2.9.7's BrowserWindowOptions has no
+       minimum-size field — every candidate name (minWidth, minInnerWidth,
+       minSize, minimumSize, minWindowWidth) is rejected by `deno check`. The
+       window is therefore free to be dragged narrow, and the app's own
+       responsive rules are what have to hold at the bottom of that range. */
+  });
 
-/* The window may already be up and pointed at whatever the runtime's default
-   page was. Navigating is idempotent here and guarantees the instrument is
-   what the user sees even if the runtime's placeholder is still showing. */
-win.addEventListener("load", () => {
-  try {
-    const at = /** @type {any} */ (win).webContents?.getURL?.();
-    if (!at || !at.startsWith(origin)) win.navigate(`${origin}/index.html`);
-  } catch {
-    win.navigate(`${origin}/index.html`);
-  }
-});
+  bindAll(win);
+
+  /* The window may already be up and pointed at whatever the runtime's default
+     page was. Navigating is idempotent here and guarantees the instrument is
+     what the user sees even if the runtime's placeholder is still showing. */
+  win.addEventListener("load", () => {
+    try {
+      const at = /** @type {any} */ (win).webContents?.getURL?.();
+      if (!at || !at.startsWith(origin)) win.navigate(`${origin}/index.html`);
+    } catch {
+      win.navigate(`${origin}/index.html`);
+    }
+  });
+}
 
 if (import.meta.main) {
-  console.log(`Aurora Veil en ${origin}`);
+  console.log(`Aurora Veil en ${origin}${hasWindow ? "" : "  (headless)"}`);
 }
