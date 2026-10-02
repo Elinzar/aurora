@@ -1,0 +1,117 @@
+/* ============================================================
+   Shell
+   ============================================================ */
+.shell{
+  position: relative; z-index: 2;
+  display: grid; grid-template-columns: var(--rail) minmax(0,1fr) var(--console);
+  height: 100dvh;
+}
+.shell[data-console="closed"]{ grid-template-columns: var(--rail) minmax(0,1fr) 0px; }
+.shell[data-console="closed"] .console{ opacity:0; pointer-events:none; }
+
+/* ---- rail ---- */
+.rail{
+  grid-column:1; border-right: var(--hair) solid var(--border);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 18px 0 16px; gap: 2px; background: color-mix(in oklch, var(--bg) 55%, transparent);
+  backdrop-filter: blur(14px);
+}
+.rail__mark{
+  width: 34px; height: 34px; display: grid; place-items: center; margin-bottom: 26px;
+  border: var(--hair) solid var(--border); color: var(--fg);
+  font-family: var(--font-mono); font-size: 12px; letter-spacing:.04em;
+  clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
+}
+.rail__btn{
+  width: 46px; height: 46px; display: grid; place-items: center; position: relative;
+  background: none; border: 0; cursor: pointer; color: var(--muted);
+  transition: color .18s var(--ease), background-color .18s var(--ease);
+}
+.rail__btn svg{ width: 19px; height: 19px; fill:none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: square; }
+.rail__btn:hover{ color: var(--fg); background: color-mix(in oklch, var(--fg) 7%, transparent); }
+.rail__btn[aria-current="true"]{ color: var(--accent); }
+.rail__btn[aria-current="true"]::before{
+  content:""; position:absolute; left:0; top:50%; transform: translateY(-50%);
+  width: 2px; height: 20px; background: var(--accent);
+}
+.rail__spacer{ flex:1; }
+.rail__idx{ font-family: var(--font-mono); font-size: 9px; color: var(--muted); letter-spacing:.08em; writing-mode: vertical-rl; }
+
+/* ---- main column ---- */
+.main{ grid-column:2; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.topbar{
+  position: sticky; top:0; z-index: 30; display:flex; align-items:center; gap:20px;
+  height: 54px; padding: 0 var(--gut);
+  border-bottom: var(--hair) solid var(--border);
+  background: color-mix(in oklch, var(--bg) 72%, transparent);
+  backdrop-filter: blur(18px);
+}
+.topbar__title{ font-family: var(--font-mono); font-size: 10px; letter-spacing:.18em; text-transform:uppercase; color: var(--muted); }
+.topbar__spacer{ flex:1; }
+
+/* segmented period control */
+.seg{ display:flex; border: var(--hair) solid var(--border); }
+.seg button{
+  appearance:none; background:none; border:0; cursor:pointer; padding: 0 12px; height: 30px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing:.12em; color: var(--muted);
+  border-right: var(--hair) solid var(--border);
+  transition: color .16s var(--ease), background-color .16s var(--ease);
+}
+.seg button:last-child{ border-right:0; }
+.seg button:hover{ color: var(--fg); background: color-mix(in oklch, var(--fg) 8%, transparent); }
+.seg button[aria-pressed="true"]{ color: var(--bg); background: var(--fg); }
+
+.curtoggle{ display:flex; align-items:center; gap:8px; }
+.curtoggle button{
+  appearance:none; background:none; border:0; cursor:pointer; padding:5px 9px; min-height:30px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing:.1em; color: var(--muted);
+  border: var(--hair) solid transparent;
+  transition: color .16s var(--ease), border-color .16s var(--ease);
+}
+.curtoggle button:hover{ color: var(--fg); border-color: var(--border); }
+.curtoggle button[aria-pressed="true"]{ color: var(--fg); border-color: color-mix(in oklch, var(--fg) 46%, transparent); }
+
+/* ---- views ---- */
+.view{ display:none; padding: 54px var(--gut) 132px; max-width: 1360px; }
+.view[data-active="true"]{ display:block; }
+/* Arriving somewhere should feel like arriving: content lifts in on a short
+   stagger rather than blinking into existence. It is deliberately quicker than
+   the chart choreography that follows it — the frame settles first, then the
+   data draws, and the two motions never read as one confused movement. */
+.view[data-enter="true"] > *{ animation: riseIn .26s var(--ease) both; }
+.view[data-enter="true"] > *:nth-child(1){ animation-delay: .01s; }
+.view[data-enter="true"] > *:nth-child(2){ animation-delay: .03s; }
+.view[data-enter="true"] > *:nth-child(3){ animation-delay: .05s; }
+.view[data-enter="true"] > *:nth-child(4){ animation-delay: .07s; }
+.view[data-enter="true"] > *:nth-child(n+5){ animation-delay: .09s; }
+@keyframes riseIn{ from{ opacity:0; transform: translateY(7px); } to{ opacity:1; transform:none; } }
+.view__head{ display:flex; align-items:baseline; gap:18px; margin-bottom: 40px; }
+.view__n{ font-family: var(--font-mono); font-size: 10px; letter-spacing:.18em; color: var(--muted); }
+.rule{ height:1px; background: var(--border); border:0; margin:0; }
+
+/* ---- buttons ---- */
+.btn{
+  appearance:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  min-height: 46px; padding: 0 24px; border: var(--hair) solid var(--border); background: none;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing:.16em; text-transform: uppercase;
+  color: var(--fg);
+  transition: background-color .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease);
+}
+.btn:hover{ background: color-mix(in oklch, var(--fg) 9%, transparent); border-color: color-mix(in oklch, var(--fg) 34%, var(--border)); }
+.btn--primary{
+  background: var(--accent); color: oklch(16% 0.02 84); border-color: var(--accent);
+  --chamfer: 9px;
+  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.btn--primary:hover{ background: oklch(89% 0.145 84); color: oklch(14% 0.02 84); }
+.btn--primary:active{ background: oklch(78% 0.155 84); }
+.link{
+  appearance:none; background:none; border:0; cursor:pointer; padding: 6px 0;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing:.1em; color: var(--muted);
+  border-bottom: var(--hair) solid transparent;
+  transition: color .18s var(--ease), border-color .18s var(--ease);
+}
+.link:hover{ color: var(--fg); border-bottom-color: color-mix(in oklch, var(--fg) 45%, transparent); }
+.link--acc{ color: var(--accent); }
+.link--acc:hover{ color: oklch(91% 0.14 84); border-bottom-color: oklch(91% 0.14 84); }

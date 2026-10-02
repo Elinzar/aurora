@@ -1,0 +1,39 @@
+/* ============================================================
+   Console — the agent
+   ============================================================ */
+.console{
+  grid-column:3; border-left: var(--hair) solid var(--border); display:flex; flex-direction:column;
+  min-height: 0; background: color-mix(in oklch, var(--bg) 62%, transparent); backdrop-filter: blur(16px);
+  transition: opacity .22s var(--ease);
+}
+.console__head{ display:flex; align-items:center; gap:12px; height: 54px; padding: 0 20px; border-bottom: var(--hair) solid var(--border); flex: none; }
+.dot{ width:6px; height:6px; background: var(--accent); flex:none; }
+.dot[data-busy="true"]{ animation: pulse 1.1s infinite var(--ease); }
+@keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.25; } }
+.console__spacer{ flex:1; }
+.iconbtn{
+  width: 44px; height: 44px; display:grid; place-items:center; background:none; border:0; cursor:pointer; color: var(--muted);
+  transition: color .16s var(--ease), background-color .16s var(--ease);
+}
+.iconbtn svg{ width:17px; height:17px; fill:none; stroke: currentColor; stroke-width:1.4; }
+.iconbtn:hover{ color: var(--fg); background: color-mix(in oklch, var(--fg) 8%, transparent); }
+
+.log{ flex:1; overflow-y:auto; padding: 24px 20px 12px; display:flex; flex-direction:column; gap: 22px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.msg__t{ font-family: var(--font-mono); font-size: 9px; letter-spacing:.14em; color: var(--muted); text-transform:uppercase; }
+.msg__b{ margin-top: 8px; }
+.msg--u .msg__b{ font-size: 14px; color: var(--fg); }
+.msg--a .msg__b{ font-family: var(--font-voice); font-size: 15.5px; line-height:1.6; color: color-mix(in oklch, var(--fg) 92%, transparent); }
+.msg--a .msg__b em{ font-style: normal; color: var(--accent); }
+.msg--a .msg__b b{ font-weight: 600; }
+.msg__act{ display:flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
+.msg--sys .msg__b{ font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing:.02em; }
+
+.ask{ flex:none; border-top: var(--hair) solid var(--border); padding: 14px 20px 18px; }
+.ask__box{ display:flex; align-items:center; gap:10px; border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 55%, transparent); padding-left: 14px; }
+.ask__box:focus-within{ border-color: var(--accent); }
+.ask__box input{ flex:1; background:none; border:0; height: 46px; font-family: var(--font-mono); font-size: 13px; min-width:0; }
+.ask__box input:focus{ outline:none; }
+.ask__box input::placeholder{ color: color-mix(in oklch, var(--muted) 70%, transparent); }
+.ask__sug{ display:flex; flex-wrap:wrap; gap: 6px 18px; margin-top: 12px; }
+.ask__sug button{ background:none; border:0; padding: 9px 0; cursor:pointer; font-family: var(--font-mono); font-size: 10px; letter-spacing:.06em; color: var(--muted); text-align:left; transition: color .16s var(--ease); }
+.ask__sug button:hover{ color: var(--fg); }

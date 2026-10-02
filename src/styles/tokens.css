@@ -1,0 +1,173 @@
+/* ============================================================
+   AURORA VEIL — DESIGN SYSTEM · tokens
+   ------------------------------------------------------------
+   One accent owns agency: the CTA, the agent's channel, the
+   lever, the halo. Everything else is ink on a field. Functional
+   state colours are data encoding, never decoration.
+
+   Contract, in order:
+     1 · SURFACE   bg / surface / border — the field and its hairlines
+     2 · INK       fg / muted — the only two text weights in the product
+     3 · ACCENT    accent / on-accent — the agent's channel
+     4 · DATA      pos / neg / out — money arrived / money lost / money left
+     5 · SUBSTRATE veil-* — the WebGL field, read back by the shaders
+     6 · GEOMETRY  rail / gut / chamfer / density
+
+   Every value is OKLch. Nothing downstream hardcodes a hex.
+   A theme is a complete re-statement of slots 1-5, never a patch:
+   the WebGL layers read these same variables, so switching a theme
+   recolours the charts and the halo in the same frame as the DOM.
+   ============================================================ */
+:root{
+  /* ---- 1 · SURFACE ---- */
+  --bg:      oklch(13.5% 0.013 258);
+  --surface: oklch(17.6% 0.014 258);
+  --fg:      oklch(96%   0.004 258);
+  --muted:   oklch(66%   0.015 258);
+  --border:  oklch(30%   0.019 258);
+  /* Control borders are a separate slot from decorative hairlines. A table
+     rule may whisper; the outline of something you can operate has to be
+     findable, so it is held at a measurable contrast and no lighter.
+     Measured against --bg: 3.25:1 in light, 3.01:1 in dark. */
+  --edge:    oklch(48%   0.022 258);
+
+  /* ---- 2 · ACCENT ---- */
+  --accent:  oklch(83% 0.152 84);
+  --on-accent: oklch(16% 0.020 84);
+
+  /* ---- 3 · DATA ---- */
+  --pos:     oklch(76% 0.132 168);
+  --neg:     oklch(68% 0.180 25);
+  /* Outflow gets its own hue. Money leaving is not the same fact as money
+     lost — a $90k supermarket run and a $90k rent both draw down the account,
+     and the chart has to be able to say so without painting both red. */
+  --out:     oklch(71% 0.115 232);
+
+  /* ---- 4 · DEPTH — only four things in this product genuinely float ---- */
+  --scrim:   oklch(8% 0.01 258 / .58);
+  --shadow:  0 30px 70px oklch(4% 0.01 258 / .55);
+  --shadow-soft: 0 10px 30px oklch(4% 0.01 258 / .38);
+
+  /* ---- 5 · SUBSTRATE — read back by veil.js through cssTok() ---- */
+  --veil-deep: oklch( 9.0% 0.011 258);
+  --veil-cool: oklch(30.0% 0.090 232);
+  --veil-warm: oklch(38.0% 0.080  74);
+  --veil-lift: oklch(30.0% 0.055 250);
+  --veil-mode: 0;
+
+  /* ---- 6 · GEOMETRY ---- */
+  --font-display: "Fira Sans", "Fira Sans Compressed", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --font-ui:      "Fira Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --font-mono:    "Fira Sans Mono", "FiraCode Nerd Font", "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  --font-voice:   "Charter", "Bitstream Vera Serif", "Iowan Old Style", Georgia, "Times New Roman", serif;
+
+  --rail: 70px;
+  --console: 380px;
+  --gut: 44px;
+  --row: 15px;
+  --hair: 1px;
+  --chamfer: 12px;
+  --ease: cubic-bezier(.22,.61,.36,1);
+}
+
+/* ============================================================
+   THEMES
+   A theme restates every colour slot. The light theme is not the
+   dark one inverted: gold at 83% lightness is invisible on paper,
+   so the accent drops to a bronze that still clears 4.5:1 as text
+   on the field it sits on, and the substrate becomes paper with a
+   tint instead of a night with an aurora.
+   ============================================================ */
+:root[data-theme="light"]{
+  --bg:      oklch(97.6% 0.005 258);
+  --surface: oklch(99.3% 0.002 258);
+  --fg:      oklch(21%   0.012 258);
+  --muted:   oklch(46%   0.016 258);
+  --border:  oklch(84%   0.010 258);
+  --edge:    oklch(63%   0.014 258);
+
+  --accent:    oklch(52% 0.115 84);
+  --on-accent: oklch(98.5% 0.010 84);
+
+  --pos: oklch(46% 0.110 168);
+  --neg: oklch(52% 0.185 25);
+  --out: oklch(51% 0.120 232);
+
+  --scrim: oklch(30% 0.02 258 / .30);
+  --shadow: 0 30px 70px oklch(40% 0.03 258 / .22);
+  --shadow-soft: 0 10px 30px oklch(40% 0.03 258 / .16);
+
+  --veil-deep: oklch(97.4% 0.006 258);
+  --veil-cool: oklch(86.0% 0.060 232);
+  --veil-warm: oklch(89.0% 0.055  74);
+  --veil-lift: oklch(83.0% 0.045 250);
+  --veil-mode: 1;
+}
+
+/* ============================================================
+   ACCENT SLOTS
+   The accent is a slot, not a constant. Each option restates the
+   accent and the ink that sits on it, so the primary button, the
+   agent's channel and the halo never disagree about what "colour"
+   means. Gold is the default; the other two exist because the
+   product is read at 7am and at midnight, and gold at 83%
+   lightness is a lamp, not an ink.
+   ============================================================ */
+:root[data-accent="jade"]{
+  --accent:    oklch(80% 0.128 168);
+  --on-accent: oklch(15% 0.020 168);
+}
+:root[data-theme="light"][data-accent="jade"]{
+  --accent:    oklch(46% 0.105 168);
+  --on-accent: oklch(98.5% 0.010 168);
+}
+:root[data-accent="cobalt"]{
+  --accent:    oklch(74% 0.135 246);
+  --on-accent: oklch(14% 0.024 246);
+}
+:root[data-theme="light"][data-accent="cobalt"]{
+  --accent:    oklch(48% 0.140 246);
+  --on-accent: oklch(98.5% 0.010 246);
+}
+
+/* ============================================================
+   DENSITY
+   Density is a spacing decision, never a type decision: the
+   display sizes are tuned per breakpoint and shrinking them is how
+   a dense view turns into a small one.
+   ============================================================ */
+:root[data-density="compact"]{
+  --gut: 30px;
+  --row: 9px;
+}
+
+/* ============================================================ */
+
+*,*::before,*::after{ box-sizing:border-box; }
+html,body{ height:100%; }
+body{
+  margin:0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+h1,h2,h3,h4{ font-family: var(--font-display); font-weight: 250; margin:0; letter-spacing:-.022em; line-height:1.04; }
+p{ margin:0; text-wrap: pretty; }
+a{ color: inherit; text-decoration:none; }
+button,input,select{ font: inherit; color: inherit; }
+::selection{ background: color-mix(in oklch, var(--accent) 30%, transparent); color: var(--fg); }
+:focus-visible{ outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.num{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings:"tnum" 1; letter-spacing:-.01em; }
+.micro{
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  letter-spacing: .17em; text-transform: uppercase; color: var(--muted);
+}
+.chamfer{ clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer)); }
+/* A theme change is a colour swap; letting it cross-fade turns a switch into
+   a smear, and the charts would lag the text by one repaint. */
+body, .topbar, .rail, .console, .drawer, .btn, .field, .seg button, .view{ transition: background-color .18s var(--ease), border-color .18s var(--ease); }

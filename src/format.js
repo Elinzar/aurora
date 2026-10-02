@@ -1,0 +1,58 @@
+/* FORMAT */
+/* ================================================================
+   5 · FORMAT
+   ================================================================ */
+const CURNAME = { UYU:'pesos uruguayos', USD:'dólares' };
+const NF = {
+  UYU: new Intl.NumberFormat('es-UY', { style:'currency', currency:'UYU', maximumFractionDigits:0, currencyDisplay:'narrowSymbol' }),
+  USD: new Intl.NumberFormat('es-UY', { style:'currency', currency:'USD', maximumFractionDigits:2, currencyDisplay:'narrowSymbol' })
+};
+const NFC = {
+  UYU: new Intl.NumberFormat('es-UY', { style:'currency', currency:'UYU', notation:'compact', maximumFractionDigits:2, currencyDisplay:'narrowSymbol' }),
+  USD: new Intl.NumberFormat('es-UY', { style:'currency', currency:'USD', notation:'compact', maximumFractionDigits:1, currencyDisplay:'narrowSymbol' })
+};
+const NI = new Intl.NumberFormat('es-UY', { maximumFractionDigits:0 });
+const ND = new Intl.NumberFormat('es-UY', { maximumFractionDigits:0 });
+const DF_S = new Intl.DateTimeFormat('es-UY', { day:'2-digit', month:'2-digit' });
+/* Contexto 2D aparte, sólo para medir texto. Los canvas de los gráficos son
+   WebGL: pedirles un 2D devuelve null y el que lo pide revienta la vista
+   entera. Un lienzo scratch es lo único que puede medir sin样子. */
+const LBL_MEASURE = (() => {
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  return s => c.measureText(s).width;
+})();
+const DF_L = new Intl.DateTimeFormat('es-UY', { weekday:'long', day:'numeric', month:'long' });
+const DF_M = new Intl.DateTimeFormat('es-UY', { month:'short' });
+const nospace = s => s.replace(/[\s\u00a0\u202f]/g, '');
+const money = (v, c) => nospace(NF[c].format(Math.round(v)));
+const moneyC = (v, c) => nospace(NFC[c].format(Math.round(v)));
+const n0 = v => NI.format(Math.round(v));
+const n1 = v => new Intl.NumberFormat('es-UY', { minimumFractionDigits:1, maximumFractionDigits:1 }).format(v);
+const day0 = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
+const dkey = d => day0(d).getTime();
+const CAP = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+const sum = a => a.reduce((x, y) => x + y, 0);
+/* Cómo se nombra cada ventana, en sus dos formas: la larga para una frase
+   ("en los últimos cinco meses") y la corta para el sujeto ("los cinco meses
+   cierran en rojo"). Centralizado porque el mismo ternario estaba copiado en
+   cuatro lugares y con cinco meses los cuatro decían "el trimestre". */
+const PER = {
+  7:   ['la última semana',       'la semana'],
+  30:  ['los últimos 30 días',     'el mes'],
+  90:  ['los últimos 90 días',     'el trimestre'],
+  150: ['los últimos cinco meses', 'los cinco meses']
+};
+const perLong  = n => (PER[n] || [n + ' días', n + ' días'])[0];
+const perShort = n => (PER[n] || [n + ' días', n + ' días'])[1];
+const CAPU = s => s.charAt(0).toUpperCase() + s.slice(1);
+function median(a){ if(!a.length) return 0; const s = a.slice().sort((x,y)=>x-y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; }
+function norm(s){
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function merchant(desc){
+  const t = norm(desc).split(' ').filter(w => w.length > 2 && !/^(sa|srl|srls|sas|sa$|the|debito|credito|compra|pago|transf)/.test(w));
+  return t.slice(0, 3).join(' ');
+}
+export { CAP, CAPU, CURNAME, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, dkey, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, sum };

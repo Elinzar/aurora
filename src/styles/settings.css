@@ -1,0 +1,127 @@
+/* ============================================================
+   SETTINGS
+   One dialog, four groups. Each row states what the control does in
+   one line and puts the control on the right: the setting is a
+   fact about the product, not a mystery, so the copy sits at the
+   same optical weight as the label.
+   ============================================================ */
+.settings{
+  position: fixed; inset: 0; z-index: 200; display: none;
+  align-items: center; justify-content: center; padding: 32px;
+}
+.settings[data-open="true"]{ display: flex; }
+.settings__scrim{
+  position: absolute; inset: 0; background: var(--scrim);
+  animation: fadeIn .2s var(--ease) both;
+}
+@keyframes fadeIn{ from{ opacity:0; } to{ opacity:1; } }
+.settings__panel{
+  position: relative; width: min(760px, 100%); max-height: min(86dvh, 900px);
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border: var(--hair) solid var(--edge);
+  box-shadow: var(--shadow); padding: 30px clamp(24px, 3.2vw, 40px) 34px;
+  --chamfer: 14px;
+  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
+  animation: panelIn .26s var(--ease) both;
+}
+@keyframes panelIn{ from{ opacity:0; transform: translateY(10px) scale(.994); } to{ opacity:1; transform:none; } }
+
+.settings__head{ display: flex; align-items: baseline; gap: 18px; padding-bottom: 18px; border-bottom: var(--hair) solid var(--border); }
+.settings__head h2{ font-size: clamp(22px, 2.2vw, 28px); letter-spacing: -.025em; }
+.settings__ver{ margin-left: auto; }
+
+.sgroup{ margin-top: 30px; }
+.sgroup__k{ display: flex; align-items: baseline; gap: 14px; }
+.sgroup__k .micro{ flex: none; }
+.sgroup__k hr{ flex: 1; }
+
+.srow{
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 34px;
+  align-items: center; padding: 17px 0; border-bottom: var(--hair) solid var(--border);
+}
+.srow:last-child{ border-bottom: 0; }
+.srow__l{ font-size: 14.5px; color: var(--fg); }
+.srow__d{ grid-column: 1; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.65; color: var(--muted); letter-spacing: .01em; max-width: 52ch; margin-top: 4px; }
+.srow__c{ grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end; }
+
+/* segmented — the same control as the top bar, at the same rhythm */
+.sseg{ display: flex; border: var(--hair) solid var(--edge); }
+.sseg button{
+  appearance: none; background: none; border: 0; cursor: pointer; min-height: 38px; padding: 0 14px;
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+  border-right: var(--hair) solid var(--border);
+  transition: color .16s var(--ease), background-color .16s var(--ease);
+}
+.sseg button:last-child{ border-right: 0; }
+.sseg button:hover{ color: var(--fg); background: color-mix(in oklch, var(--fg) 9%, transparent); }
+.sseg button[aria-pressed="true"]{ color: var(--fg); background: color-mix(in oklch, var(--fg) 14%, transparent); }
+.sseg button i{ width: 10px; height: 10px; flex: none; background: currentColor; }
+.sseg button[data-v="gold"] i{ background: var(--accent); }
+
+/* switch — a real checkbox, so the keyboard and the screen reader get it free */
+.sswitch{ position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.sswitch input{ position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.sswitch i{
+  width: 50px; height: 28px; flex: none; border: var(--hair) solid var(--edge);
+  background: color-mix(in oklch, var(--fg) 6%, transparent); position: relative;
+  transition: background-color .18s var(--ease), border-color .18s var(--ease);
+}
+.sswitch i::after{
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+  background: var(--muted); transition: transform .18s var(--ease), background-color .18s var(--ease);
+}
+.sswitch:hover i{ border-color: color-mix(in oklch, var(--fg) 46%, var(--edge)); }
+.sswitch input:checked + i{ background: color-mix(in oklch, var(--accent) 26%, transparent); border-color: var(--accent); }
+.sswitch input:checked + i::after{ transform: translateX(24px); background: var(--accent); }
+.sswitch input:focus-visible + i{ outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.sbtn{
+  appearance: none; cursor: pointer; min-height: 40px; padding: 0 16px;
+  background: none; border: var(--hair) solid var(--edge); color: var(--fg);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+  transition: background-color .16s var(--ease), border-color .16s var(--ease);
+}
+.sbtn:hover{ background: color-mix(in oklch, var(--fg) 10%, transparent); border-color: color-mix(in oklch, var(--fg) 42%, var(--edge)); }
+.sbtn--danger{ color: var(--neg); border-color: color-mix(in oklch, var(--neg) 42%, var(--edge)); }
+.sbtn--danger:hover{ background: color-mix(in oklch, var(--neg) 13%, transparent); border-color: var(--neg); color: var(--neg); }
+.sbtnrow{ display: flex; gap: 10px; align-items: center; }
+
+/* the data block: what the app actually holds right now */
+.sdata{ margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1px; background: var(--border); border: var(--hair) solid var(--border); }
+.sdata div{ background: var(--surface); padding: 15px 16px; }
+.sdata dt, .sdata .k{ font-family: var(--font-mono); font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.sdata .v{ font-family: var(--font-mono); font-size: 13px; margin-top: 7px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* keyboard map — the shortcuts are real, so they belong on the record */
+.keys{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 30px; padding-top: 16px; }
+.keys div{ display: flex; align-items: center; gap: 12px; }
+.keys kbd{
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em; color: var(--fg);
+  border: var(--hair) solid var(--edge); background: color-mix(in oklch, var(--fg) 6%, transparent);
+  padding: 5px 8px; min-width: 26px; text-align: center;
+}
+.keys span{ font-size: 13px; color: var(--muted); }
+
+.settings__foot{
+  margin-top: 28px; padding-top: 20px; border-top: var(--hair) solid var(--border);
+  display: flex; gap: 24px; align-items: baseline; flex-wrap: wrap;
+}
+.settings__foot .note{ font-size: 10.5px; }
+
+@media (max-width: 700px){
+  .settings{ padding: 0; align-items: flex-end; }
+  .settings__panel{ width: 100%; max-height: 92dvh; --chamfer: 0; clip-path: none; }
+  .srow{ grid-template-columns: minmax(0,1fr); }
+  .srow__c{ grid-column: 1; grid-row: auto; justify-self: start; margin-top: 12px; }
+}
+@media (pointer: coarse){
+  .sseg button{ min-height: 44px; }
+  .sbtn{ min-height: 46px; }
+  .sswitch i{ width: 58px; height: 34px; }
+  .sswitch i::after{ width: 26px; height: 26px; }
+  .sswitch input:checked + i::after{ transform: translateX(24px); }
+}
+@media (prefers-reduced-motion: reduce){
+  .settings__panel, .settings__scrim{ animation: none; }
+}

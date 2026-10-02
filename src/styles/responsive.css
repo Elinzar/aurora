@@ -1,0 +1,55 @@
+/* ============================================================
+   Responsive — collapse before anything can overflow
+   ============================================================ */
+@media (max-width: 1180px){
+  :root{ --console: 320px; --gut: 30px; }
+  .lever__grid{ grid-template-columns:1fr; gap: 22px; }
+}
+@media (max-width: 980px){
+  :root{ --rail: 60px; }
+  .intake, .split{ grid-template-columns: 1fr; gap: 34px; }
+  .split__b{ border-left: 0; border-top: var(--hair) solid var(--border); padding: 30px 0 10px; }
+  .split__a{ padding: 26px 0 10px; }
+  .shell{ grid-template-columns: var(--rail) minmax(0,1fr); }
+  .console{
+    position: fixed; right: 0; top: 0; bottom: 0; width: min(400px, 88vw); z-index: 40;
+    box-shadow: -1px 0 0 var(--border);
+  }
+  .shell[data-console="closed"] .console{ transform: translateX(100%); }
+  .console{ transition: transform .26s var(--ease), opacity .2s var(--ease); }
+  .rec{ grid-template-columns: minmax(0,1.4fr) 96px 118px; }
+  .rec__cell--hide{ display:none; }
+  .tbl__head, .tx{ grid-template-columns: 82px minmax(0,1fr) 112px; }
+  .tbl__head span:nth-child(3), .tx__c, .tx__a{ display:none; }
+}
+@media (max-width: 700px){
+  :root{ --gut: 20px; }
+  .verdict__fig{ font-size: clamp(40px, 13vw, 66px); }
+  .topbar{ gap: 10px; padding: 0 20px; }
+  .topbar__title{ display:none; }
+  .ins__row{ grid-template-columns: 26px minmax(0,1fr); }
+  .ins__act{ grid-column: 2; margin-top: 10px; }
+  .answer__top{ gap: 10px; }
+  .answer__state{ margin-left: 0; max-width: none; text-align: left; font-size: 20px; }
+  .order{ gap: 6px; }
+  .order .micro{ width: 100%; margin: 0 0 2px; }
+  .order button{ flex: 1 1 auto; justify-content: flex-start; padding: 0 14px; }
+  .srcbtn{ max-width: 18ch; }
+  .drawer{ width: 100vw; }
+  .legend{ gap: 6px 18px; }
+}
+@media (max-width: 470px){
+  .srcbtn span{ display:none; }
+  .srcbtn{ padding: 0 10px; }
+}
+@media (pointer: coarse){
+  .rail__btn{ width: 52px; height: 52px; }
+  .seg button{ height: 40px; }
+  .iconbtn{ width: 48px; height: 48px; }
+  .pin__nav button, .pin__close{ width: 40px; }
+  .srcbtn{ min-height: 44px; }
+  .drawer__x{ width: 48px; height: 48px; }
+}
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

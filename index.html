@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="es" data-theme="dark" data-accent="gold" data-density="roomy" data-motion="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Veil &mdash; instrumento de finanzas</title>
+<meta name="description" content="Instrumento de lectura de extractos bancarios. Un agente que explica tus numeros, los senala en pantalla y puede cambiar el estilo de la aplicacion.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0d10">
+<link rel="stylesheet" href="src/styles/tokens.css">
+<link rel="stylesheet" href="src/styles/substrate.css">
+<link rel="stylesheet" href="src/styles/shell.css">
+<link rel="stylesheet" href="src/styles/intake.css">
+<link rel="stylesheet" href="src/styles/views.css">
+<link rel="stylesheet" href="src/styles/console.css">
+<link rel="stylesheet" href="src/styles/halo.css">
+<link rel="stylesheet" href="src/styles/settings.css">
+<link rel="stylesheet" href="src/styles/responsive.css">
+</head>
+<body>
+<canvas id="veil" aria-hidden="true"></canvas>
+
+<div class="shell" id="shell">
+  <!-- ============================ RAIL ============================ -->
+  <nav class="rail" aria-label="Secciones">
+    <div class="rail__mark" aria-hidden="true">AV</div>
+    <button class="rail__btn" type="button" data-nav="pulso" title="Pulso — la lectura" aria-label="Pulso" aria-current="true">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 10.5h4l2.5-6 3.5 12 2.5-6H19"/></svg>
+    </button>
+    <button class="rail__btn" type="button" data-nav="orbita" title="Órbita — cargos recurrentes" aria-label="Órbita">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="2.4"/></svg>
+    </button>
+    <button class="rail__btn" type="button" data-nav="registro" title="Registro — cada movimiento" aria-label="Registro">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h11M2 15h14"/></svg>
+    </button>
+    <div class="rail__spacer"></div>
+    <button class="rail__btn" type="button" id="btn-console" title="Agente" aria-label="Mostrar u ocultar el agente" aria-pressed="true">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.6"/><circle cx="10" cy="10" r="1.1"/><path d="M10 .6v3.2M10 16.2v3.2M.6 10h3.2M16.2 10h3.2"/></svg>
+    </button>
+    <button class="rail__btn" type="button" id="btn-settings" data-od-id="btn-settings" title="Ajustes" aria-label="Ajustes" aria-haspopup="dialog">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h4.5M11 6h7M2 14h7.5M14 14h4"/><rect x="8" y="3.6" width="3.4" height="4.8"/><rect x="11.5" y="11.6" width="3.4" height="4.8"/></svg>
+    </button>
+  </nav>
+
+  <!-- ============================ MAIN ============================ -->
+  <main class="main" id="main">
+
+    <div class="topbar" id="topbar" data-od-id="topbar">
+      <span class="topbar__title" id="topbar-title">Pulso</span>
+      <button class="srcbtn" type="button" id="btn-extracto" data-od-id="btn-extracto" aria-haspopup="dialog">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16"/></svg>
+        <span id="btn-extracto-lbl">demostración</span>
+      </button>
+      <div class="topbar__spacer"></div>
+      <div class="seg" role="group" aria-label="Período" id="seg-period">
+        <button type="button" data-days="7">7 D</button>
+        <button type="button" data-days="30" aria-pressed="true">30 D</button>
+        <button type="button" data-days="90">90 D</button>
+        <button type="button" data-days="150">5 M</button>
+      </div>
+      <div class="curtoggle" role="group" aria-label="Moneda" id="seg-cur">
+        <button type="button" data-cur="UYU" aria-pressed="true">UYU</button>
+        <button type="button" data-cur="USD">USD</button>
+      </div>
+    </div>
+
+    <!-- ========================= 02 / PULSO ========================= -->
+    <section class="view" id="view-pulso" data-od-id="view-pulso" data-active="true" aria-label="Pulso">
+      <div class="view__head">
+        <span class="view__n">01 / PULSO</span><hr class="rule" style="flex:1">
+        <span class="micro" id="pulso-period-label">últimos 30 días</span>
+      </div>
+
+      <!-- One object. The client opens this app once a day to find out how they
+           are doing; everything else on this screen exists so they can distrust
+           the number. Splitting the answer from the only thing they can do about
+           it was what made the previous layout not know where to look. -->
+      <div class="answer" id="pulso-verdict" data-od-id="pulso-verdict">
+        <div class="answer__head" id="answer-head" data-od-id="answer-head">
+        <div class="answer__top">
+          <span class="micro">Tu resultado · <span id="pulso-cur-label">pesos uruguayos</span> · <span id="pulso-days-label">30 días</span></span>
+          <span class="answer__state" id="pulso-state" data-tone="neg">—</span>
+        </div>
+        <div class="verdict__fig"><span id="pulso-net">—</span><span class="verdict__cur" id="pulso-netcur">UYU</span></div>
+        <p class="answer__say" id="answer-say">—</p>
+        <div class="verdict__line">
+          <div><span class="micro">Entradas</span><span class="num" id="pulso-in">—</span></div>
+          <div><span class="micro">Salidas</span><span class="num" id="pulso-out">—</span></div>
+          <div><span class="micro">Gasto diario</span><span class="num" id="pulso-burn">—</span></div>
+          <div><span class="micro">Movimientos</span><span class="num" id="pulso-movs">—</span></div>
+        </div>
+        <div class="verdict__mark"></div>
+        </div>
+
+        <div class="lever" id="pulso-lever" data-od-id="pulso-lever">
+          <div class="lever__grid">
+            <p class="lever__say" id="lever-say">—</p>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline">
+                <span class="micro">La palanca · cuánto bajás por día</span>
+                <span class="num" id="lever-amt" style="font-size:13px">$0</span>
+              </div>
+              <input type="range" id="lever-range" min="0" max="1000" value="0" step="1" aria-label="Cuánto bajar por día" data-od-id="lever-range">
+              <div class="lever__out">
+                <span class="micro">Proyección del período</span>
+                <span class="lever__outval num" id="lever-proj">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="order" id="reading-order" data-od-id="reading-order" aria-label="Orden de lectura">
+        <span class="micro">Después de esto, en orden</span>
+        <button type="button" data-goto="pulso-stage"><b>01</b> El flujo diario</button>
+        <button type="button" data-goto="pulso-rings"><b>02</b> En qué se va</button>
+        <button type="button" data-goto="orbita-fixed"><b>03</b> Lo que se va solo</button>
+        <button type="button" data-goto="reg-tbl"><b>04</b> Cada movimiento</button>
+      </nav>
+
+      <div class="stage" id="pulso-stage" data-od-id="pulso-stage" style="margin-top:52px">
+        <div class="stage__cap">
+          <span class="micro">Flujo diario</span>
+          <span class="stage__hint" id="pulso-stage-hint">arriba el resultado acumulado · abajo el gasto de cada día</span>
+        </div>
+        <div class="legend" id="pulso-legend">
+          <span class="legend__i" data-k="bal">Resultado acumulado<i></i> cierra <b class="num" id="lg-in">—</b></span>
+          <span class="legend__i" data-k="hi">Tu media diaria<i></i> <b class="num" id="lg-out">—</b></span>
+          <span class="legend__i" data-k="lo">Salidas bajo la media<i></i></span>
+          <span class="legend__i" data-k="ma">Media móvil 7 días</span>
+        </div>
+        <canvas class="gl" id="stage-pulso" role="img" aria-label="Flujo diario de ingresos y salidas"></canvas>
+        <div class="readout-pin" id="pulso-pin"></div>
+      </div>
+
+      <div class="split">
+        <div class="split__a">
+          <div class="stage__cap"><span class="micro">En qué se va</span><span class="stage__hint">ordenado por monto del período</span></div>
+          <div id="pulso-drivers"></div>
+        </div>
+        <div class="split__b" id="pulso-rings" data-od-id="pulso-rings">
+          <div class="stage__cap"><span class="micro">Concentración · gasto acumulado</span><span class="stage__hint" id="rings-hint">anillos del 1.º al 6.º · clic para abrir</span></div>
+          <canvas class="gl" id="stage-rings" style="height:252px" role="img" aria-label="Anillos de concentración del gasto por categoría"></canvas>
+          <div class="readout-pin" id="rings-pin"></div>
+          <div class="pareto">
+            <div class="pareto__cap"><span class="micro">Curva de Pareto</span><span class="stage__hint" id="pareto-hint">—</span></div>
+            <canvas class="gl" id="stage-pareto" style="height:104px" role="img" aria-label="Curva de Pareto: porcentaje acumulado del gasto por categoría"></canvas>
+          </div>
+          <div class="rings-facts" id="pulso-rings-facts" data-od-id="pulso-rings-facts"></div>
+        </div>
+      </div>
+
+      <div class="ins" id="pulso-insights">
+        <div style="padding:22px 0 6px"><span class="micro">Lo que cambió</span></div>
+        <div id="ins-list"></div>
+      </div>
+
+      <div class="foot">
+        <p class="note" id="pulso-note">—</p>
+      </div>
+    </section>
+
+    <!-- ========================= 03 / ÓRBITA ========================= -->
+    <section class="view" id="view-orbita" data-od-id="view-orbita" aria-label="Órbita">
+      <div class="view__head">
+        <span class="view__n">02 / ÓRBITA</span><hr class="rule" style="flex:1">
+        <span class="micro" id="orbita-sum">—</span>
+      </div>
+
+      <div class="verdict">
+        <span class="micro">Carga fija mensual · <span id="orbita-cur-label">pesos uruguayos</span></span>
+        <div class="verdict__fig"><span id="orbita-fixed">—</span><span class="verdict__cur" id="orbita-fixedcur">UYU</span></div>
+        <div class="verdict__state" id="orbita-state" data-tone="neg">—</div>
+        <div class="verdict__line">
+          <div><span class="micro">Cargos</span><span class="num" id="orbita-count">—</span></div>
+          <div><span class="micro">% de tu gasto mensual</span><span class="num" id="orbita-share">—</span></div>
+          <div><span class="micro">Mediana</span><span class="num" id="orbita-median">—</span></div>
+          <div><span class="micro">Recientes</span><span class="num" id="orbita-new">—</span></div>
+        </div>
+        <div class="verdict__mark"></div>
+      </div>
+
+      <div class="stage" style="margin-top:52px" id="orbita-trend" data-od-id="orbita-trend">
+        <div class="stage__cap"><span class="micro">Evolución</span><span class="stage__hint" id="trend-hint">carga fija por mes</span></div>
+        <canvas class="gl" id="stage-trend" style="height:176px" role="img" aria-label="Evolución de la carga fija mensual, mes a mes"></canvas>
+      </div>
+
+      <div style="margin-top:52px">
+        <div class="stage__cap"><span class="micro">Cargos recurrentes</span><span class="stage__hint">detectados por repetición en tus propios movimientos</span></div>
+        <div id="orbita-list"></div>
+      </div>
+
+      <div class="foot"><p class="note" id="orbita-note">—</p></div>
+    </section>
+
+    <!-- ========================= 04 / REGISTRO ========================= -->
+    <section class="view" id="view-registro" data-od-id="view-registro" aria-label="Registro">
+      <div class="view__head">
+        <span class="view__n">03 / REGISTRO</span><hr class="rule" style="flex:1">
+        <span class="micro" id="reg-count">—</span>
+      </div>
+
+      <div class="stage" id="reg-density" data-od-id="reg-density">
+        <div class="stage__cap"><span class="micro">Densidad · 90 días</span><span class="stage__hint" id="reg-rangehint">arrastrá para acotar un rango</span></div>
+        <canvas class="gl" id="stage-dens" role="img" aria-label="Histograma diario de movimientos"></canvas>
+      </div>
+
+      <div class="filters" id="reg-filters" data-od-id="reg-filters">
+        <div class="field field--grow">
+          <label for="f-q">Buscar</label>
+          <input id="f-q" type="search" placeholder="comercio, importe o texto" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="f-cat">Categoría</label>
+          <select id="f-cat"><option value="">todas</option></select><i class="caret"></i>
+        </div>
+        <div class="field">
+          <label for="f-acct">Cuenta</label>
+          <select id="f-acct"><option value="">todas</option></select><i class="caret"></i>
+        </div>
+        <button class="link" type="button" id="f-clear">Limpiar</button>
+      </div>
+
+      <div class="drill" id="reg-drill" hidden data-od-id="reg-drill"></div>
+
+      <div class="tbl" id="reg-tbl" data-od-id="reg-tbl">
+        <div class="tbl__head"><span>Fecha</span><span>Concepto</span><span>Categoría</span><span>Cuenta</span><span>Importe</span></div>
+        <div id="reg-rows"></div>
+      </div>
+
+      <div class="foot"><p class="note" id="reg-note">—</p></div>
+    </section>
+  </main>
+
+  <!-- ============================ AGENTE ============================ -->
+  <aside class="console" id="console" data-od-id="console" aria-label="Agente">
+    <div class="console__head">
+      <i class="dot" id="agent-dot"></i>
+      <span class="micro">Agente</span>
+      <div class="console__spacer"></div>
+      <span class="micro" id="agent-state" style="letter-spacing:.1em">esperando</span>
+      <button class="iconbtn" type="button" id="btn-close-console" aria-label="Cerrar el agente">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg>
+      </button>
+    </div>
+    <div class="log" id="log" data-od-id="console-log" role="log" aria-live="polite"></div>
+    <form class="ask" id="ask" autocomplete="off">
+      <div class="ask__box">
+        <span class="micro" style="color:var(--accent)">›</span>
+        <input id="ask-in" type="text" placeholder="Preguntale a tus números" aria-label="Escribile al agente" data-od-id="console-input">
+        <button class="iconbtn" type="submit" aria-label="Enviar">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15M11 4l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="ask__sug" id="ask-sug"></div>
+    </form>
+  </aside>
+</div>
+
+<div class="drawer__scrim" id="intake-scrim"></div>
+
+<!-- ============================ INGESTA ============================ -->
+<!-- Not a screen. The app opens on the answer; the extract is one click away,
+     on any screen, and the whole window accepts a dropped file. -->
+<div class="drawer" id="intake" data-od-id="intake" role="dialog" aria-modal="true" aria-label="Tu extracto" data-open="false">
+  <div class="drawer__head">
+    <h2>Tu extracto</h2>
+    <span class="micro" id="umbral-src">sin extracto cargado</span>
+    <button class="drawer__x" type="button" id="intake-close" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="intake">
+    <div>
+      <p class="lead" style="margin:0">Leé el archivo que baja tu banco y te devuelvo una sola respuesta: en qué se te va la plata y qué movés esta semana.</p>
+
+      <div id="intake-live">
+        <div class="drop" id="umbral-drop" data-od-id="umbral-drop" tabindex="0" role="button" aria-label="Elegir archivo de extracto">
+          <span class="micro">Arrastrá el CSV acá</span>
+          <button class="btn btn--primary" type="button" id="btn-file">Elegir archivo</button>
+          <span class="note" style="text-align:center;max-width:34ch">CSV o TXT exportado del banco. Detecto columnas y signo por cuenta.</span>
+        </div>
+        <div class="stack" style="margin-top:16px;align-items:flex-start">
+          <button class="link" type="button" id="btn-demo">Cargar un extracto de demostración</button>
+          <span class="note">Los números de ejemplo se generan con una semilla fija: son ficticios y están marcados como tales.</span>
+        </div>
+      </div>
+
+      <div class="readout" id="umbral-readout" hidden>
+        <dl>
+          <dt>Movimientos</dt><dd id="ro-movs">—</dd>
+          <dt>Cuentas</dt><dd id="ro-accts">—</dd>
+          <dt>Monedas</dt><dd id="ro-curs">—</dd>
+          <dt>Periodo</dt><dd id="ro-range">—</dd>
+          <dt>Cobertura</dt><dd id="ro-cover">—</dd>
+        </dl>
+        <div class="readout__act">
+          <button class="btn btn--primary" type="button" id="btn-open-read" data-od-id="umbral-open">Volver a Pulso</button>
+          <button class="link" type="button" id="btn-replace" data-od-id="umbral-replace">Reemplazar</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="umbral-spec">
+      <span class="micro" style="display:block;margin-bottom:6px">Qué hago con el archivo</span>
+      <hr class="rule">
+      <div style="padding:20px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:30px 1fr;gap:18px">
+        <span class="num" style="font-size:11px;color:var(--muted)">01</span>
+        <p style="font-size:14px">Leo el CSV tal cual lo baja tu banco: sniffeo las columnas, no te pido que renombres nada.</p>
+      </div>
+      <div style="padding:20px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:30px 1fr;gap:18px">
+        <span class="num" style="font-size:11px;color:var(--muted)">02</span>
+        <p style="font-size:14px">No invento cotización. Si tu extracto trae pesos y dólares, los mantengo separados y te lo digo.</p>
+      </div>
+      <div style="padding:20px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:30px 1fr;gap:18px">
+        <span class="num" style="font-size:11px;color:var(--muted)">03</span>
+        <p style="font-size:14px">Calculo tu punto de equilibrio diario y cuánto tendrías que bajar para cerrar el mes en verde.</p>
+      </div>
+      <div style="padding:20px 0;display:grid;grid-template-columns:30px 1fr;gap:18px">
+        <span class="num" style="font-size:11px;color:var(--muted)">04</span>
+        <p style="font-size:14px">Respondo y después encuadro en pantalla exactamente dónde está el número del que estoy hablando.</p>
+      </div>
+      <p class="note" style="margin-top:22px">El archivo se procesa entero en tu navegador. No se sube a ningún servidor.</p>
+    </div>
+  </div>
+</div>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="pin" id="pin" aria-hidden="true"></div>
+<div class="spotbar" id="spotbar" data-od-id="spotbar">
+  <span id="spotbar-txt">—</span>
+  <button class="link link--acc" type="button" id="spot-next">Siguiente ›</button>
+  <button class="link" type="button" id="spot-stop">Terminar</button>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+<div class="settings" id="settings" data-od-id="settings" data-open="false" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="settings__scrim" id="set-scrim"></div>
+  <div class="settings__panel">
+    <div class="settings__head">
+      <h2 id="settings-title">Ajustes</h2>
+      <span class="micro settings__ver">Aurora Veil &middot; v1.0</span>
+      <button class="drawer__x" type="button" id="set-close" aria-label="Cerrar ajustes">&#10005;</button>
+    </div>
+    <div id="set-body"></div>
+    <div class="settings__foot">
+      <p class="note">El extracto se procesa entero en tu navegador. Ning&uacute;n archivo sale de este dispositivo.</p>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

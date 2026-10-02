@@ -1,0 +1,9 @@
+/* ============================================================
+   Substrate — the WebGL veil sits behind everything
+   ============================================================ */
+#veil{ position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+#veil::after{ content:""; }
+body::before{
+  content:""; position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in oklch, var(--bg) 62%, transparent) 0%, transparent 15%, transparent 76%, color-mix(in oklch, var(--bg) 68%, transparent) 100%);
+}

@@ -1,0 +1,56 @@
+import { VIEWS, VLAB } from '../agent/places.js';
+import { redrawAll } from './redraw.js';
+import { save } from './wire.js';
+import { TX } from '../data/state.js';
+import { fitCanvas } from '../gl/core.js';
+import { Spot } from '../spot/spot.js';
+import { $, $$ } from '../util/dom.js';
+import { renderOrbita } from '../views/orbita.js';
+import { renderPulso } from '../views/pulso.js';
+import { renderRegistro } from '../views/registro.js';
+/* APP/NAV */
+
+
+
+
+
+
+
+
+
+
+
+/* ================================================================
+   18 · WIRING
+   ================================================================ */
+function go(view, o){
+  o = o || {};
+  if(VIEWS.indexOf(view) < 0) return;
+  const same = TX.view === view;
+  TX.view = view;
+  VIEWS.forEach(v => {
+    const el = $('#view-' + v);
+    el.dataset.active = String(v === view);
+    if(v === view){ delete el.dataset.enter; void el.offsetWidth; el.dataset.enter = 'true'; }
+    else delete el.dataset.enter;
+  });
+  $$('.rail__btn[data-nav]').forEach(b => {
+    if(b.dataset.nav === view) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+  $('#topbar-title').textContent = VLAB[view];
+  save();
+  /* Arrive at the top of the new screen, every time — landing mid-paragraph
+     is the fastest way to make navigation feel broken. */
+  if(!same || o.top) $('#main').scrollTo({ top: 0, left: 0, behavior: o.silent ? 'auto' : 'smooth' });
+  if(view === 'pulso') renderPulso();
+  else if(view === 'orbita') renderOrbita();
+  else renderRegistro();
+  /* A halo pointing into the screen you just left has nothing left to encircle. */
+  if(Spot.live && !Spot.anyVisible()) Spot.stop();
+  requestAnimationFrame(() => { fitCanvas($('#veil')); redrawAll(); });
+  setTimeout(() => Spot.sync(), 60);
+}
+/* La ingesta es un cajón, no una pantalla: la app abre en Pulso y el extracto
+   está a un clic desde cualquier lado. También se acepta soltar el archivo en
+   cualquier punto de la ventana. */
+export { go };

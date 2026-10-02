@@ -1,0 +1,8 @@
+node_modules/
+test-results/
+playwright-report/
+.pi/
+.file-versions/
+.od-skills/
+*.artifact.json
+.DS_Store

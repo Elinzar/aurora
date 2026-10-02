@@ -1,0 +1,232 @@
+import { push } from '../agent/places.js';
+import { P } from './prefs.js';
+import { redrawAll } from './redraw.js';
+import { TX } from '../data/state.js';
+import { esc, set } from '../dom/writer.js';
+import { day0, n0 } from '../format.js';
+import { Veil } from '../gl/veil.js';
+import { Spot } from '../spot/spot.js';
+import { $, $$, readTokens, setMotion } from '../util/dom.js';
+/* ================================================================
+   SETTINGS
+   ------------------------------------------------------------
+   A setting here is not decoration: every row in this dialog
+   changes something the app actually does, and the two that reach
+   into WebGL go through readTokens() so the DOM and the charts
+   change in the same frame.
+   ================================================================ */
+
+
+
+
+
+
+
+
+
+
+
+
+
+const KEY = 'av.settings';
+const SCHEMA = {
+  theme:    { def:'dark',   opts:['auto','dark','light'] },
+  accent:   { def:'gold',   opts:['gold','jade','cobalt'] },
+  density:  { def:'roomy',  opts:['roomy','compact'] },
+  motion:   { def:'full',   opts:['full','calm'] },
+  notes:    { def:true,     opts:[true,false] },
+  autoPoint:{ def:false,    opts:[true,false] }
+};
+const SET = {};
+let onChange = () => {};
+let media = null;
+
+function load(){
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { d = {}; }
+  for(const k in SCHEMA){
+    const o = SCHEMA[k].opts;
+    SET[k] = o.indexOf(d[k]) >= 0 ? d[k] : SCHEMA[k].def;
+  }
+}
+function persist(){
+  try { localStorage.setItem(KEY, JSON.stringify(SET)); } catch { /* private mode */ }
+}
+function resolvedTheme(){ return SET.theme === 'auto' ? (media && media.matches ? 'light' : 'dark') : SET.theme; }
+
+/* ---------------------------------------------------------------
+   Apply — one entry point. Anything that changes how the product
+   looks runs readTokens() once here, then repaints the field and the
+   visible charts. Doing it per-setting would mean three code paths
+   to keep honest.
+   --------------------------------------------------------------- */
+function apply(repaint){
+  const root = document.documentElement;
+  root.dataset.theme = resolvedTheme();
+  root.dataset.accent = SET.accent;
+  root.dataset.density = SET.density;
+  root.dataset.motion = SET.motion;
+  /* The OS preference is a floor: "full" here never overrides a system that
+     already asked for less movement. The rule lives in setMotion(). */
+  setMotion(SET.motion);
+  /* Publish the two facts the agent and the spotlight read. */
+  P.notes = SET.notes; P.autoPoint = SET.autoPoint;
+  readTokens();
+  if(repaint !== false){ Veil.theme(); redrawAll(); }
+}
+function set_(key, val){
+  if(SET[key] === val) return;
+  SET[key] = val; persist(); apply(); sync(); onChange(key);
+}
+
+/* ---------------------------------------------------------------
+   Data: what the app is actually holding. The settings dialog is
+   also the only honest place to say what is stored on the device.
+   --------------------------------------------------------------- */
+function dataBlock(){
+  const ds = TX.txns.length ? TX.txns.map(t => t.date.getTime()) : [Date.now()];
+  const lo = DF_S_SHORT.format(new Date(Math.min.apply(null, ds)));
+  const hi = DF_S_SHORT.format(new Date(Math.max.apply(null, ds)));
+  return '<div class="sdata">' +
+    '<div><div class="k">Movimientos</div><div class="v">' + n0(TX.txns.length) + '</div></div>' +
+    '<div><div class="k">Cuentas</div><div class="v">' + esc(TX.accounts.join(' · ') || '—') + '</div></div>' +
+    '<div><div class="k">Monedas</div><div class="v">' + esc(TX.currencies.join(' + ') || '—') + '</div></div>' +
+    '<div><div class="k">Periodo</div><div class="v">' + lo + ' → ' + hi + '</div></div>' +
+    '<div><div class="k">Origen</div><div class="v">' + esc(TX.source || '—') + '</div></div>' +
+    '</div>';
+}
+const DF_S_SHORT = new Intl.DateTimeFormat('es-UY', { day:'2-digit', month:'2-digit', year:'2-digit' });
+
+function exportCsv(){
+  const head = 'fecha;concepto;categoria;cuenta;moneda;importe';
+  const rows = TX.txns.map(t => [DF_S_ISO.format(day0(t.date)), t.desc, t.cat, t.acct, t.cur, String(Math.round(t.amt))]
+    .map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';'));
+  const blob = new Blob(['﻿' + [head].concat(rows).join('\r\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (TX.demo ? 'aurora-demo' : 'aurora-extracto') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const DF_S_ISO = new Intl.DateTimeFormat('en-CA', { year:'numeric', month:'2-digit', day:'2-digit' });
+
+function resetData(){
+  try { localStorage.removeItem('av.v1'); } catch { /* nothing to clear */ }
+  TX.txns = []; TX.loaded = false; TX.source = ''; TX.demo = false;
+  close();
+  location.reload();
+}
+
+/* ---------------------------------------------------------------
+   The panel
+   --------------------------------------------------------------- */
+/* `srow`, no `row`: un helper genérico llamado row choca con la variable
+   local que usan los módulos de gráficos para el nodo que insertan, y el
+   conflicto se descubre en runtime, no al compilar. */
+function srow(label, desc, control){
+  return '<div class="srow"><div class="srow__l">' + esc(label) + '</div>' +
+         '<div class="srow__d">' + desc + '</div>' +
+         '<div class="srow__c">' + control + '</div></div>';
+}
+function segCtl(key, labels){
+  return '<div class="sseg" role="group" data-set="' + key + '">' + labels.map(([v, t, dot]) =>
+    '<button type="button" data-v="' + v + '" aria-pressed="' + (SET[key] === v) + '">' +
+    (dot ? '<i aria-hidden="true"></i>' : '') + t + '</button>').join('') + '</div>';
+}
+function sw(key, label){
+  return '<label class="sswitch"><input type="checkbox" data-sw="' + key + '"' + (SET[key] ? ' checked' : '') +
+    ' aria-label="' + esc(label) + '"><i aria-hidden="true"></i></label>';
+}
+function render(){
+  set($('#set-body'),
+    '<div class="sgroup"><div class="sgroup__k"><span class="micro">Apariencia</span><hr class="rule"></div>' +
+    srow('Tema', 'El campo, los gráficos y el halo cambian juntos. <b>Automático</b> sigue al sistema.',
+      segCtl('theme', [['auto','Auto'],['dark','Oscuro'],['light','Claro']])) +
+    srow('Acento', 'Un solo color con agencia: la acción principal, la palanca y el canal del agente. Cambiarlo recolorea todo lo que el agente señala.',
+      segCtl('accent', [['gold','Oro',1],['jade','Jade',1],['cobalt','Cobalto',1]])) +
+    srow('Densidad', 'Compacta junta las filas del registro y los cargos recurrentes. No toca los tamaños de texto: la jerarquía se mide en pixeles, no en densidad.',
+      segCtl('density', [['roomy','Cómoda'],['compact','Compacta']])) +
+    '</div>' +
+
+    '<div class="sgroup"><div class="sgroup__k"><span class="micro">Agente</span><hr class="rule"></div>' +
+    srow('Anotaciones', 'La explicación que escribe al lado de lo que señala. Apagada, el halo sigue encerrando y sólo queda el marco.',
+      sw('notes', 'Mostrar anotaciones al señalar')) +
+    srow('Señalar sin pedirlo', 'Cuando está activa, toda respuesta del agente que tenga una región en pantalla la encircla de inmediato, sin que tengas que tocar el botón.',
+      sw('autoPoint', 'Señalar automáticamente')) +
+    '</div>' +
+
+    '<div class="sgroup"><div class="sgroup__k"><span class="micro">Datos</span><hr class="rule"></div>' +
+    '<div class="srow"><div class="srow__l">Lo que hay en este dispositivo</div>' +
+    '<div class="srow__c"><div class="sbtnrow">' +
+    '<button class="sbtn" type="button" id="set-export">Descargar CSV</button>' +
+    '<button class="sbtn sbtn--danger" type="button" id="set-reset">Borrar</button>' +
+    '</div></div>' + dataBlock() +
+    '<div class="srow__d" style="grid-column:1/-1;margin-top:14px">El extracto se procesa entero en el navegador y queda guardado en este dispositivo. No se sube a ningún servidor, y <b>Borrar</b> lo elimina junto con la sesión.</div>' +
+    '</div>' +
+
+    '<div class="sgroup"><div class="sgroup__k"><span class="micro">Atajos</span><hr class="rule"></div>' +
+    '<div class="keys">' +
+    '<div><kbd>⌘K</kbd><span>abrir el agente</span></div>' +
+    '<div><kbd>⌘,</kbd><span>abrir ajustes</span></div>' +
+    '<div><kbd>← →</kbd><span>recorrido, paso a paso</span></div>' +
+    '<div><kbd>Esc</kbd><span>terminar el recorrido</span></div>' +
+    '</div></div>');
+
+  $('#set-body').addEventListener('click', e => {
+    const b = e.target.closest('.sseg button'); if(!b) return;
+    set_(b.closest('.sseg').dataset.set, b.dataset.v);
+  });
+  $('#set-body').addEventListener('change', e => {
+    const i = e.target.closest('[data-sw]'); if(!i) return;
+    set_(i.dataset.sw, i.checked);
+  });
+  const ex = $('#set-export'); if(ex) ex.addEventListener('click', exportCsv);
+  const rs = $('#set-reset'); if(rs) rs.addEventListener('click', resetData);
+}
+function sync(){
+  $$('#set-body .sseg').forEach(g => $$('button', g).forEach(b => b.setAttribute('aria-pressed', String(SET[g.dataset.set] === b.dataset.v))));
+  $$('#set-body [data-sw]').forEach(i => { i.checked = !!SET[i.dataset.sw]; });
+}
+
+let open_ = false;
+function open(){
+  if(open_) return;
+  open_ = true;
+  Spot.stop();
+  render();
+  $('#settings').dataset.open = 'true';
+  setTimeout(() => { const f = $('#set-body button, #set-body input'); if(f) f.focus({ preventScroll: true }); }, 40);
+}
+function close(){ open_ = false; $('#settings').dataset.open = 'false'; }
+function toggle(){ if(open_) close(); else open(); }
+function isOpen(){ return open_; }
+
+function wireSettings(){
+  media = window.matchMedia('(prefers-color-scheme: light)');
+  if(media.addEventListener) media.addEventListener('change', () => { if(SET.theme === 'auto'){ apply(); } });
+  load(); apply(false);
+  $('#btn-settings').addEventListener('click', toggle);
+  $('#set-close').addEventListener('click', close);
+  $('#set-scrim').addEventListener('click', close);
+  /* Esc cierra el diálogo y devuelve el foco al botón que lo abrió: un panel
+     modal que se cierra y te deja el foco en el <body> es un panel del que
+     hay que salir con el mouse. */
+  window.addEventListener('keydown', e => {
+    if(e.key !== 'Escape' || !open_) return;
+    close();
+    const b = $('#btn-settings'); if(b) b.focus();
+  });
+  /* An accent or a theme change is worth saying out loud: the agent is the
+     product's narrator, and silently restyling the screen it just explained
+     is exactly the kind of thing that erodes trust in the numbers. */
+  onChange = key => {
+    if(key === 'theme' || key === 'accent'){
+      push('msg--sys', 'Sistema', 'Estilo actualizado: <b>' + esc(themeLabel()) + '</b>. Los gráficos se repintaron con los mismos valores.');
+    }
+  };
+}
+function themeLabel(){
+  return (SET.theme === 'auto' ? 'automático · ' + resolvedTheme() : SET.theme === 'dark' ? 'oscuro' : 'claro') +
+    ' · acento ' + SET.accent;
+}
+export { DF_S_ISO, DF_S_SHORT, SET, apply, close, exportCsv, isOpen, load, open, resetData, segCtl, set_, srow, toggle, wireSettings };

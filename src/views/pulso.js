@@ -1,0 +1,188 @@
+import { say } from '../agent/places.js';
+import { renderIntake } from '../app/intake.js';
+import { choreograph, countTo } from '../charts/anim.js';
+import { drawFlow } from '../charts/flow.js';
+import { drawPareto, drawRings, renderRingFacts } from '../charts/rings.js';
+import { analyse, recurrences, slice } from '../data/analytics.js';
+import { TX } from '../data/state.js';
+import { esc, set } from '../dom/writer.js';
+import { CAPU, CURNAME, DF_S, money, moneyC, n0, n1, perLong, perShort, sum } from '../format.js';
+import { $ } from '../util/dom.js';
+/* VIEWS/PULSO */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ================================================================
+   12 · PULSO
+   ================================================================ */
+let AN = null, REC = null;
+/* AN y REC son estado de ESTA vista, no de quien los lee. El agente y Órbita
+   necesitan actualizarlos, y en el archivo único eso era trivial porque eran
+   globales de script; entre módulos, escribir la的名字 de otro módulo no es
+   una operación. Por eso las dos actualizaciones pasan por acá: el dueño del
+   estado decide cómo cambia, y todos los demás leen el binding en vivo. */
+function setAnalysis(an){ AN = an; return AN; }
+function setRecurrences(rec){ REC = rec; return REC; }
+/* Cuántos cargos recurrentes se dibujan. El resolutor del agente tiene que
+   respetar el mismo tope: un `rec-24` que la lista nunca pintó es un objetivo
+   inexistente, y señalarlo no falla — cae al recorrido completo y termina
+   encircling otra cosa. */
+const REC_TOP = 18;
+function renderPulso(){
+  AN = analyse(TX.days, TX.cur);
+  REC = recurrences();
+  const an = AN, cur = an.cur;
+  $('#pulso-cur-label').textContent = CURNAME[cur] || cur;
+  $('#pulso-days-label').textContent = perLong(an.days);
+  $('#pulso-period-label').textContent = an.last >= an.first ? DF_S.format(an.first) + ' → ' + DF_S.format(an.last) : '';
+  $('#pulso-netcur').textContent = cur;
+  $('#pulso-in').textContent  = moneyC(an.income, cur);
+  $('#pulso-out').textContent = moneyC(an.spend, cur);
+  $('#pulso-burn').textContent = money(an.burn, cur);
+  $('#pulso-movs').textContent = n0(an.n);
+  const net = $('#pulso-net'), stt = $('#pulso-state');
+  const per  = perShort(an.days);
+  const perL = perLong(an.days);
+  const cierra = an.days === 7 ? 'cerrás' : 'cierra';
+  if(an.income === 0 && an.spend === 0){ net.dataset.v = '0'; net.textContent = '—'; }
+  else countTo(net, an.net, cur);
+  if(an.income === 0){
+    stt.dataset.tone = 'flat';
+    stt.textContent = 'Tu extracto no registra entradas en ' + (CURNAME[cur] || cur) + ' en este período.';
+  } else if(an.net < 0){
+    stt.dataset.tone = 'neg';
+    stt.textContent = CAPU(per) + ' ' + cierra + ' en rojo.';
+  } else {
+    stt.dataset.tone = 'pos';
+    stt.textContent = CAPU(per) + ' ' + cierra + ' en verde.';
+  }
+  renderLever(an);
+  if(an.income === 0){
+    set($('#answer-say'), 'No veo <b>entradas</b> en ' + (CURNAME[cur] || cur) + ' en este período, así que no puedo decirte cómo cerrás: sólo que gastaste <b>' + money(an.burn, cur) + '</b> por día.');
+  } else if(an.net < 0){
+    set($('#answer-say'), 'Si el resto de ' + perL + ' fuera igual, entrá <b>' + moneyC(an.income, cur) + '</b> y salís con <b>' + moneyC(an.spend, cur) + '</b>. Te faltan <b>' + moneyC(-an.net, cur) + '</b> y el problema no es de un movimiento suelto: son <b>' + money(an.burn, cur) + '</b> por día contra un equilibrio de ' + money(an.eq, cur) + '.');
+  } else {
+    set($('#answer-say'), 'Entrá <b>' + moneyC(an.income, cur) + '</b> y salís con <b>' + moneyC(an.spend, cur) + '</b>: te sobran <b>' + moneyC(an.net, cur) + '</b>. El margen diario es de <b>' + money(an.eq - an.burn, cur) + '</b>, así que el margen real depende de que ' + per + ' no se corte a mitad de camino.');
+  }
+  renderIntake();
+  const maxV = Math.max(1, ...an.cats.map(c => c.v));
+  set($('#pulso-drivers'), an.cats.slice(0, 7).map((c, i) => {
+    const times = an.rows.filter(r => r.amt < 0 && r.cat === c.cat).length;
+    return '<button class="drv" type="button" data-drill="' + esc(c.cat) + '" data-od-id="driver-' + i + '" id="driver-' + i + '">' +
+      '<div class="drv__top"><span class="drv__rank">' + String(i + 1).padStart(2, '0') + '</span>' +
+      '<span class="drv__name">' + esc(c.cat) + '</span>' +
+      '<span class="drv__amt">' + moneyC(c.v, cur) + '</span>' +
+      '<span class="drv__pct">' + n1(c.share * 100) + '%</span></div>' +
+      '<div class="drv__meter"><i style="width:' + (c.v / maxV * 100).toFixed(1) + '%"></i></div>' +
+      '<div class="drv__sub">' + times + ' movimiento' + (times === 1 ? '' : 's') + '</div></button>';
+  }).join('') || '<div class="empty">Sin salidas en esta moneda durante el período.</div>');
+  choreograph($('#view-pulso'), [
+    { at:   0, ms: 640, draw: e => drawFlow(an, e) },
+    { at: 130, ms: 560, draw: e => drawRings(an, e) },
+    { at: 260, ms: 470, draw: e => drawPareto(an, e) }
+  ]);
+  renderRingFacts(an);
+  renderInsights(an);
+  const other = TX.currencies.filter(c => c !== cur);
+  set($('#pulso-note'), TX.currencies.length > 1
+    ? '<b style="color:var(--fg);font-weight:500">Dos monedas, dos lecturas.</b> Tu extracto trae ' +
+      TX.currencies.map(c => c + ' (' + n0(slice(an.days).filter(t => t.cur === c).length) + ' movimientos)').join(' y ') +
+      '. No las sumo: el archivo no trae tipo de cambio y cualquiera que yo invente sería mentira' +
+      (other.length ? '. Cambiá de moneda arriba para ver la otra.' : '.') +
+      ' Cuando quieras comparar, pasame la cotización del día y lo hago explícito.'
+    : 'Leí ' + n0(an.n) + ' movimientos en esta moneda. La línea del gráfico es tu media móvil de 7 días de salidas: si cae por debajo de la barra, es un día atípicamente barato — no una tendencia todavía.');
+}
+function renderLever(an){
+  const cur = an.cur, say = $('#lever-say'), rng = $('#lever-range');
+  const cap = Math.max(1, Math.round(an.excess * 1.8));
+  rng.max = String(cap); rng.step = String(Math.max(1, Math.round(cap / 400)));
+  if(+rng.value > cap) rng.value = String(Math.round(cap * 0.7));
+  if(an.income === 0){
+    set(say, 'Sin ingresos de <b>' + esc(cur) + '</b> en el período no hay punto de equilibrio que calcular. Mirá <b>sólo las salidas</b>: ' +
+      '<span class="lever__num">' + money(an.burn, cur) + '</span> por día.');
+  } else if(an.excess > 0){
+    set(say, 'Tu equilibrio diario es <span class="lever__num">' + money(an.eq, cur) + '</span>. Estás <b>' +
+      money(an.excess, cur) + '</b> por día por encima: bajalos y el período cierra en verde.');
+  } else {
+    set(say, 'Hoy estás <b>' + money(-an.excess, cur) + '</b> por día <i>por debajo</i> de tu equilibrio de <span class="lever__num">' +
+      money(an.eq, cur) + '</span>. Tenés margen antes de quedarte sin margen.');
+  }
+  leverSync();
+}
+function leverSync(){
+  const an = AN; if(!an) return;
+  const cut = +$('#lever-range').value;
+  /* El signo va hacia arriba: `cut` es lo que bajás por día, así que la
+     proyección MEJORA. Con el signo invertido la palanca hundía el resultado
+     mientras el texto de al lado decía que lo subía. */
+  const proj = an.net + cut * an.days;
+  $('#lever-amt').textContent = (cut > 0 ? '−' : '') + money(cut, an.cur) + ' / día';
+  const el = $('#lever-proj');
+  el.textContent = money(proj, an.cur);
+  el.style.color = proj >= 0 ? 'var(--pos)' : 'var(--neg)';
+}
+function renderInsights(an){
+  const rows = [];
+  const top = an.cats[0];
+  if(top){
+    const times = an.rows.filter(r => r.amt < 0 && r.cat === top.cat).length;
+    const biggest = an.rows.filter(r => r.amt < 0 && r.cat === top.cat).sort((a, b) => a.amt - b.amt)[0];
+    rows.push({
+      claim: '<b>' + top.cat + '</b> se lleva el <b>' + n1(top.share * 100) + '%</b> de lo que gastás: ' + money(top.v, an.cur) + ' en ' + an.days + ' días.',
+      cause: times + ' movimientos · el más caro fue «' + esc(biggest.desc) + '», ' + DF_S.format(biggest.date) + ', ' + money(-biggest.amt, an.cur) + '.',
+      label: 'Reparto del gasto', group: true, stepper: true,
+      targets: an.cats.slice(0, 7).map((_, i) => 'driver-' + i)
+    });
+  }
+  const rec = REC.filter(r => r.cur === an.cur);
+  if(rec.length){
+    const fixed = sum(rec.map(r => r.monthly));
+    rows.push({
+      claim: 'Tu carga fija mensual es <b>' + money(fixed, an.cur) + '</b> en <b>' + rec.length + '</b> cargos. No baja solo.',
+      cause: esc(rec.slice(0, 3).map(r => r.desc.split(' ').slice(0, 2).join(' ')).join(' · ')) + (rec.length > 3 ? ' y ' + (rec.length - 3) + ' más' : '') + '.',
+      label: 'Cargos recurrentes', view: 'orbita',
+      targets: ['orbita-list', 'orbita-fixed']
+    });
+  }
+  const h = Math.floor(an.byDay.length / 2);
+  if(h > 2){
+    const a = sum(an.byDay.slice(0, h).map(d => d.out)), b = sum(an.byDay.slice(h).map(d => d.out));
+    if(a > 0){
+      const d = (b - a) / a;
+      rows.push({
+        claim: d >= 0
+          ? 'En la segunda mitad gastaste <b>' + n1(d * 100) + '% más</b> que en la primera: ' + money(b, an.cur) + ' contra ' + money(a, an.cur) + '.'
+          : 'En la segunda mitad gastaste <b>' + n1(-d * 100) + '% menos</b> que en la primera: ' + money(b, an.cur) + ' contra ' + money(a, an.cur) + '.',
+        cause: 'Promedio diario ' + money(a / h, an.cur) + ' → ' + money(b / (an.byDay.length - h), an.cur) + '. El ritmo cambió, no el nivel.',
+        label: 'Flujo diario', targets: ['pulso-stage']
+      });
+    }
+  }
+  if(TX.currencies.length > 1){
+    rows.push({
+      claim: 'El extracto trae <b>dos monedas</b> y no las sumo. Tu CSV no trae cotización.',
+      cause: 'Inventar un tipo de cambio haría que cada número de esta pantalla dejara de ser real.',
+      label: 'Moneda', targets: ['seg-cur'], view: null
+    });
+  }
+  set($('#ins-list'), rows.map((r, i) =>
+    '<div class="ins__row" id="ins-' + i + '" data-od-id="insight-' + i + '">' +
+      '<span class="ins__n">' + String(i + 1).padStart(2, '0') + '</span>' +
+      '<div><p class="ins__claim">' + r.claim + '</p><p class="ins__cause">' + r.cause + '</p></div>' +
+      '<div class="ins__act"><button class="link link--acc" type="button" data-ins="' + i + '">Señalar ›</button></div></div>'
+  ).join(''));
+  INS = rows;
+}
+let INS = [];
+export { AN, INS, REC, REC_TOP, leverSync, renderInsights, renderLever, renderPulso, setAnalysis, setRecurrences };

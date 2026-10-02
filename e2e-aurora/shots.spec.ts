@@ -1,0 +1,213 @@
+import { test, expect, type Page } from '@playwright/test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Capturas de los cuatro arreglos. No afirma nada sobre el diseño: sólo deja
+ * una imagen por cambio, porque "está más contrastado" no es un argumento que
+ * se pueda leer.
+ */
+const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'capturas');
+const URL_APP = 'http://localhost:4321/index.html';
+
+const boot = async (page: Page) => {
+  await page.goto(URL_APP, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.removeItem('av.v1'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!((window as any).AV && (window as any).AV.AN && (window as any).AV.AN.n > 0), null, { timeout: 20000 });
+  await page.waitForTimeout(2200);          // deja terminar la coreografía
+};
+
+test.describe('capturas', () => {
+
+  test('01 · la app abre en la respuesta, no en un formulario', async ({ page }) => {
+    await boot(page);
+    await expect(page.locator('#view-pulso')).toHaveAttribute('data-active', 'true');
+    await expect(page.locator('#view-umbral')).toHaveCount(0);
+    await expect(page.locator('#answer-say')).not.toHaveText('—');
+    await expect(page.locator('#reading-order button')).toHaveCount(4);
+    await page.screenshot({ path: path.join(OUT, '01-apertura.png') });
+  });
+
+  test('02 · UYU / USD, y nada de ARS', async ({ page }) => {
+    await boot(page);
+    const txt = await page.locator('#shell').innerText();
+    expect(txt).not.toMatch(/\bARS\b/);
+    expect(txt).not.toMatch(/pesos argentinos/i);
+    await expect(page.locator('#pulso-cur-label')).toHaveText('pesos uruguayos');
+    await page.screenshot({ path: path.join(OUT, '02-uyu-usd.png') });
+    await page.locator('#seg-cur button[data-cur="USD"]').click();
+    await page.waitForTimeout(1400);
+    await expect(page.locator('#pulso-cur-label')).toHaveText('dólares');
+    await page.screenshot({ path: path.join(OUT, '02b-usd.png') });
+  });
+
+  test('03 · flujo diario: resultado acumulado arriba, gasto diario abajo', async ({ page }) => {
+    await boot(page);
+    await expect(page.locator('#lg-in')).not.toHaveText('—');
+    await expect(page.locator('#lg-out')).not.toHaveText('—');
+    /* The legend has to declare the encoding: a coloured column is only
+       information if the reader is told what the colour means. */
+    await expect(page.locator('#pulso-legend .legend__i[data-k="hi"]')).toBeVisible();
+    await expect(page.locator('#pulso-legend .legend__i[data-k="lo"]')).toBeVisible();
+    await expect(page.locator('#pulso-stage-hint')).toContainText('cruzó el cero');
+    const stage = page.locator('#pulso-stage');
+    await stage.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    await stage.screenshot({ path: path.join(OUT, '03-flujo-diario.png') });
+  });
+
+  test('04 · evolución con valores por barra', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => (window as any).AV.go('orbita'));
+    await page.waitForTimeout(1800);
+    const vals = page.locator('#stage-trend').locator('xpath=..').locator('[data-vals] span');
+    const n = await vals.count();
+    expect(n, 'la evolución tiene que dibujar los meses que cubre el extracto').toBeGreaterThanOrEqual(3);
+    /* Un mes en cero significa que el archivo no llega hasta ahí, no que no
+       gastaste: si el gráfico los dibuja, la herramienta está mintiendo. */
+    const texts = await vals.allInnerTexts();
+    expect(texts.filter(t => /\$0\b/.test(t)), 'meses sin cobertura dibujados como $0').toEqual([]);
+    /* El reclamo fue "no hay contraste". Se mide: una columna de cuatro meses
+       no puede dejar el 99% del lienzo por debajo del suelo de contraste. */
+    const hist = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      AV.redrawAll();
+      const cv = document.getElementById('stage-trend') as HTMLCanvasElement;
+      const c = document.createElement('canvas');
+      c.width = cv.width; c.height = cv.height;
+      const x = c.getContext('2d')!;
+      x.drawImage(cv, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      const lin = (v: number) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+      let lit = 0;
+      const N = d.length / 4;
+      for (let i = 0; i < d.length; i += 4) {
+        const L = (lin(d[i]) + lin(d[i + 1]) + lin(d[i + 2])) / 3;
+        if (L > 0.09) lit++;
+      }
+      return +((lit / N) * 100).toFixed(1);
+    });
+    expect(hist, 'la evolución sigue sin contraste legible (% del lienzo por encima del suelo)').toBeGreaterThan(7);
+    await page.locator('#orbita-trend').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(700);
+    await page.locator('#orbita-trend').screenshot({ path: path.join(OUT, '04-evolucion.png') });
+  });
+
+  test('05 · la ingesta es un cajón, alcanzable desde cualquier pantalla', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => (window as any).AV.go('registro'));
+    await page.waitForTimeout(700);
+    await page.locator('#btn-extracto').click();
+    await page.waitForTimeout(700);
+    await expect(page.locator('#intake')).toHaveAttribute('data-open', 'true');
+    await page.screenshot({ path: path.join(OUT, '05-ingesta.png') });
+  });
+
+  test('06 · el agente señala dentro del cajón sin taparlo', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => (window as any).AV.answer('señalamé dónde cargo el archivo'));
+    await page.waitForTimeout(1600);
+    const st = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      const steps: any[] = AV.Spot.steps || [];
+      const ids: string[] = steps[AV.Spot.index]?.targets || [];
+      /* Con un extracto ya cargado el drop no existe: el resolver tiene que
+         caer al alternate, que es el botón de reemplazar. */
+      const id = ids[0];
+      const el = id ? document.getElementById(id) : null;
+      const r = el ? el.getBoundingClientRect() : null;
+      const note = document.querySelector('.pin__note') as HTMLElement | null;
+      const nr = note && !note.hidden ? note.getBoundingClientRect() : null;
+      const overlaps = nr && r ? !(nr.right < r.left || nr.left > r.right || nr.bottom < r.top || nr.top > r.bottom) : false;
+      return {
+        drawer: document.getElementById('intake')!.dataset.open,
+        live: AV.Spot.live, halo: AV.Halo.active(), id,
+        /* El fallo que Provocaba el tour entero: una sola pregunta, un solo paso. */
+        steps: steps.length,
+        insideDrawer: !!(el && el.closest('#intake')),
+        targetVisible: !!r && r.width > 2 && r.height > 2 && r.top >= 0 && r.bottom <= window.innerHeight + 2,
+        noteOnScreen: !!nr && nr.left >= 0 && nr.right <= window.innerWidth,
+        overlaps: overlaps,
+      };
+    });
+    expect(st.drawer, 'al preguntar por la carga del archivo tiene que abrirse la ingesta').toBe('true');
+    expect(st.live && st.halo, 'el halo tiene que estar encendido').toBe(true);
+    expect(st.id, 'el agente tiene que resolver una región a la que señalar').toBeTruthy();
+    /* Si cae al recorrido completo es porque no resolvió la pregunta: el tour
+      enciende lo primero que encuentra, que casi nunca es lo que se preguntó. */
+    expect(st.steps, 'no puede contestar una pregunta con un recorrido de 5 pasos').toBe(1);
+    expect(st.insideDrawer, 'tiene que señalar algo que esté dentro del cajón, no una fila del gráfico').toBe(true);
+    expect(st.targetVisible, 'el objetivo tiene que estar a la vista').toBe(true);
+    expect(st.noteOnScreen, 'la anotación tiene que entrar en pantalla').toBe(true);
+    expect(st.overlaps, 'la anotación no puede tapar lo que señala').toBe(false);
+    await page.screenshot({ path: path.join(OUT, '06-senalar-en-la-ingesta.png') });
+  });
+
+  test('07 · cinco meses, en pesos', async ({ page }) => {
+    await boot(page);
+    await page.locator('#seg-period button[data-days="150"]').click();
+    await page.waitForTimeout(1800);
+    const st = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      /* innerText en minúsculas: los rótulos de la app van en mayúsculas por
+         CSS, y lo que se comprueba es lo que el usuario ve, no el fuente. */
+      const txt = (document.getElementById('view-pulso') as HTMLElement).innerText.toLowerCase();
+      return {
+        days: AV.TX.days, cur: AV.TX.cur, ing: AV.AN.income, egr: AV.AN.spend,
+        entradas: txt.includes('entradas'), salidas: txt.includes('salidas'),
+        periodo: (document.getElementById('pulso-days-label') as HTMLElement).textContent,
+      };
+    });
+    expect(st.days).toBe(150);
+    expect(st.ing, 'cinco meses sin ingresos').toBeGreaterThan(0);
+    expect(st.egr, 'cinco meses sin egresos').toBeGreaterThan(0);
+    expect(st.entradas, 'la pantalla de cinco meses no muestra los ingresos').toBe(true);
+    expect(st.salidas, 'la pantalla de cinco meses no muestra los egresos').toBe(true);
+    /* Y tiene que decirlo con palabras de meses, no con un número de días:
+       "150 días" no es lo que el botón promete. */
+    expect(st.periodo, 'el rótulo del período no dice cinco meses').toMatch(/cinco meses/i);
+    /* Y el eje tiene que ser legible: cinco meses son 155 días, y 155 rótulos
+       de fecha sobre 900 píxeles son un borrón. Se mide el solapamiento real
+       entre rótulos vecinos en vez de confiar en el ojo. */
+    const axis = await page.evaluate(() => {
+      const spans = Array.from(document.querySelectorAll('[data-axis] span')) as HTMLElement[];
+      const rects = spans.filter(s => (s.textContent || '').trim()).map(s => s.getBoundingClientRect());
+      let worst = 1e9;
+      for (let i = 1; i < rects.length; i++) worst = Math.min(worst, rects[i].left - rects[i - 1].right);
+      return { n: rects.length, worst };
+    });
+    expect(axis.n, 'el eje no tiene rótulos').toBeGreaterThan(1);
+    expect(axis.n, 'cinco meses no pueden rotularse día por día').toBeLessThanOrEqual(8);
+    expect(axis.worst, 'los rótulos del eje se encimaron').toBeGreaterThan(0);
+    await page.locator('#stage-pulso').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(OUT, '07-cinco-meses-uyu.png') });
+  });
+
+  test('08 · cinco meses, en dólares', async ({ page }) => {
+    await boot(page);
+    await page.locator('#seg-period button[data-days="150"]').click();
+    await page.waitForTimeout(1000);
+    await page.locator('#seg-cur button[data-cur="USD"]').click();
+    await page.waitForTimeout(1800);
+    const st = await page.evaluate(() => {
+      const AV = (window as any).AV;
+      return {
+        cur: AV.TX.cur, ing: AV.AN.income, egr: AV.AN.spend,
+        /* textContent y no innerText: el rótulo va en mayúsculas por CSS y
+           innerText devuelve lo pintado, no lo escrito. */
+        lbl: (document.getElementById('pulso-cur-label') as HTMLElement).textContent,
+      };
+    });
+    expect(st.cur).toBe('USD');
+    expect((st.lbl || '').toLowerCase()).toBe('dólares');
+    /* El selector de moneda no puede dejar a nadie con una pantalla vacía. */
+    expect(st.ing, 'la ventana de cinco meses en USD no tiene ingresos').toBeGreaterThan(0);
+    expect(st.egr, 'la ventana de cinco meses en USD no tiene egresos').toBeGreaterThan(0);
+    await page.locator('#stage-pulso').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(OUT, '08-cinco-meses-usd.png') });
+  });
+
+});
