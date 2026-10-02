@@ -144,7 +144,7 @@ const PROBE = {
  * answer a tool-bearing request with plain prose, which means the agent
  * would run with no tools and quietly answer everything from memory.
  *
- * @param {{apiKey: string, model: string, fetchImpl?: typeof fetch}} opts
+ * @param {any} opts  `{apiKey, model, fetchImpl}`
  */
 async function testConnection(opts){
   opts = opts || {};

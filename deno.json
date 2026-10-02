@@ -8,13 +8,9 @@
     "build": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys -o aurora-veil host/main.js",
     "check": "deno check host/main.js"
   },
-  "imports": {
-    "xlsx": "npm:xlsx@0.18.5",
-    "pdfjs": "npm:pdfjs-dist@4.7.76/legacy/build/pdf.mjs",
-    "canvas": "npm:@napi-rs/canvas@0.1.60",
-    "tesseract": "npm:tesseract.js@5.1.1"
-  },
+  "imports": {},
   "nodeModulesDir": "none",
+  "vendor": false,
   "compilerOptions": {
     "lib": ["deno.ns", "deno.window", "deno.desktop", "dom", "dom.iterable", "esnext"],
     "strict": true,

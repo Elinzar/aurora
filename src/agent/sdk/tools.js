@@ -2,7 +2,9 @@ import { openConsole } from '../../app/wire.js';
 import { clearData, exportCsv } from '../../app/settings.js';
 import { TX, reindex } from '../../data/state.js';
 import { n0 } from '../../format.js';
-import { host } from './bridge.js';
+import { ocr, pdfItems, pdfPng, workbook } from './decode.js';
+import { nativeDialog } from './bridge.js';
+import { forgetFiles, pick, stage, staged, take } from './picker.js';
 import { describe_settings, describe_target, find_targets, highlight, navigate, set_currency, set_range, set_setting } from './screen.js';
 import { banks, committed, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
 import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
@@ -43,62 +45,94 @@ import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
 
 const NO_TXNS = 'No hay ningn extracto cargado todavía.';
 const REASON_ES = {
-  'no-host': 'Esta herramienta necesita la aplicación instalada.',
   'missing-currency': 'Tu extracto no tiene esa moneda.',
   'unknown-range': 'Ese período no existe.',
   'unknown-view': 'Esa pantalla no existe.',
   'unknown-setting': 'Ese ajuste no existe.',
   'bad-value': 'Ese valor no es una opción de ese ajuste.',
-  'not-found': 'No encontré ese elemento en la pantalla.'
+  'not-found': 'No encontré ese elemento en la pantalla.',
+  'no-such-file': 'No tengo ese archivo. Volvé a elegirlo con pick_statements.',
+  'unsupported-format': 'No sé leer ese formato. Necesito un PDF, una hoja de cálculo o un texto separado por comas.'
 };
 const say = (r, fallback) => (r && (r.reason_es || REASON_ES[r.reason])) || fallback || 'No pude hacerlo.';
 
 /* ---------------------------------------------------------------
    A · acquiring statements
+
+   The agent does not ask the user to paste a CSV. It asks for the
+   file, opens the platform's own chooser — or, where there is no
+   platform under it, an `<input type="file">`, which opens the same
+   chooser — and hands back a short `file_id`.
+
+   The bytes never cross the wire into the conversation. A 90 KB
+   workbook is 90,000 numbers, which would be a context-window
+   catastrophe and would let a language model paraphrase somebody's
+   bank statement before a parser has seen a single cell of it.
    --------------------------------------------------------------- */
 const pick_statements = {
-  name: 'pick_statements', group: 'acquire', host: true,
-  desc: 'Abrir el diálogo nativo y elegir uno o varios extractos bancarios (CSV, TXT, TSV, PDF, XLSX, XLS, ODS). Devuelve la lista de archivos con su nombre y tamaño; no los lee todavía. Usá import_paths para leerlos por ruta, o parse_delimited / parse_pdf / parse_workbook según el formato.',
+  name: 'pick_statements', group: 'acquire', opensDialog: true,
+  desc: 'Pedirle a la persona que elija sus extractos bancarios: PDF, XLSX, XLS, ODS, CSV, TSV o TXT. Se le abre el diálogo de archivos del sistema. Devuelve un file_id por archivo y el nombre; no los lee todavía. Con el file_id, llamá a parse_workbook, parse_pdf o parse_delimited según el formato (kind). Escribile a la persona una frase pidiendo el archivo ANTES de llamar esta herramienta, para que sepa que se le va a abrir una ventana.',
   params: { type:'object', properties:{}, additionalProperties:false },
   run: async () => {
-    const r = await host('pick_statements');
-    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
-    if(r.cancelled) return { ok:true, cancelled:true, files:[] };
-    return { ok:r.ok !== false, files: r.files || [], reason:r.reason };
+    const r = await pick({ multiple: true });
+    if(r.ok === false) return { ok:false, reason: r.reason, reason_es: r.reason_es || say(r) };
+    if(r.cancelled) return { ok:true, cancelled:true, files:[], note:'La persona cerró el diálogo sin elegir nada.' };
+    return {
+      ok:true, files: r.files,
+      /* The next step, named. A model that has to infer the chain from six
+         tool descriptions wastes a step per link, and the wasted step is
+         usually the one where it guesses a tool name that does not exist. */
+      next: r.files.map(f => f.kind === 'pdf'
+        ? 'parse_pdf({file_id:"' + f.file_id + '"})'
+        : (f.kind === 'csv' || f.kind === 'tsv' || f.kind === 'txt'
+          ? 'parse_delimited({file_id:"' + f.file_id + '"})'
+          : 'parse_workbook({file_id:"' + f.file_id + '"})')).join('  ·  ')
+    };
   }
 };
 
 const import_paths = {
-  name: 'import_paths', group: 'acquire', host: true,
-  desc: 'Leer archivos de una lista de rutas exactas. Devuelve el contenido: texto para CSV/TXT y bytes para PDF y hojas de cálculo. Preferí pick_statements cuando el usuario no tiene una ruta en mente.',
+  name: 'import_paths', group: 'acquire', opensDialog: true,
+  desc: 'Leer archivos de una lista de rutas exactas del disco, cuando la persona ya te dio una ruta o querés volver a leer un archivo anterior. Devuelve un file_id por archivo. Solo funciona si Aurora está corriendo como aplicación; si no, usá pick_statements, que siempre está disponible.',
   params: {
     type:'object',
     properties:{ paths:{ type:'array', items:{ type:'string' }, description:'Rutas absolutas de los archivos.' } },
     required:['paths']
   },
   run: async (args) => {
-    const r = await host('read_statements', { paths: args.paths });
-    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
-    const files = (r.files || []).map(f => ({
-      path: f.path, name: f.name, ok: f.ok, size: f.size, reason: f.reason,
-      /* CSV and friends travel as text; PDFs and workbooks stay bytes and go
-         to the decoder that understands them. Decoding a PDF as UTF-8 is the
-         one approach guaranteed to produce a plausible-looking wrong answer. */
-      text: f.ok && /\.(csv|txt|tsv)$/i.test(f.name) ? new TextDecoder('utf-8').decode(f.bytes) : undefined,
-      bytes: f.ok && !/\.(csv|txt|tsv)$/i.test(f.name) ? Array.from(f.bytes) : undefined
-    }));
-    return { ok:r.ok !== false, files: files, reason:r.reason };
+    const r = await nativeDialog('read_statements', { paths: args.paths });
+    if(!r){
+      return { ok:false, reason:'no-paths-here', reason_es:
+        'No tengo acceso a rutas del disco. Pedile el archivo con pick_statements y te lo abro con el diálogo del sistema.' };
+    }
+    if(r.ok === false) return { ok:false, reason: r.reason, reason_es: say(r) };
+    const files = [];
+    for(const f of r.files || []){
+      if(!f.ok){ files.push({ name: f.name, ok: false, reason: f.reason }); continue; }
+      const bin = typeof f.bytes === 'string' ? atob(f.bytes) : '';
+      const bytes = new Uint8Array(bin.length);
+      for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      /* Staged through the same registry as the picker, so a path-imported
+         file and a dialog-chosen file are indistinguishable downstream. */
+      const s = stage(f.name, bytes);
+      files.push(s.ok ? Object.assign(s, { path: f.path }) : { name: f.name, ok: false, reason: s.reason_es });
+    }
+    return { ok:true, files: files.filter(f => f.ok !== false), unreadable: files.filter(f => f.ok === false) };
   }
 };
 
 const list_extracts = {
   name: 'list_extracts', group: 'acquire',
-  desc: 'Qué extractos se han cargado en esta instalación y qué bancos ya tienen su formato mapeado. Un banco con mapping se decodifica sin preguntas la próxima vez.',
+  desc: 'Qué hay cargado ahora, qué archivos están esperando a ser leídos, qué extractos se han cargado antes y qué bancos ya tienen su formato mapeado. Un banco con mapping se decodifica sin preguntas la próxima vez. Llamala si no sabés qué archivo tenés delante.',
   params: { type:'object', properties:{}, additionalProperties:false },
   run: async () => ({
     current: TX.loaded
       ? { source: TX.source, demo: TX.demo, rows: TX.txns.length, currencies: TX.currencies.slice(), accounts: TX.accounts.slice() }
       : null,
+    /* Files staged but not yet decoded. Without this the model has no way to
+       recover the `file_id` of a file the person chose a moment ago, and the
+       only visible symptom is it asking for the same file twice. */
+    staged: staged(),
     history: history().map(h => ({ id:h.id, name:h.name, rows:h.rows, at:h.at })),
     banks: banks().map(b => ({ bank:b, savedAt: (mappingOf(b) || {}).at }))
   })
@@ -106,9 +140,41 @@ const list_extracts = {
 
 /* ---------------------------------------------------------------
    B · decoding
+
+   Every one of these runs in the page, from `vendor/`. None of them
+   asks what runtime it is in, because there is no longer a question to
+   ask: the decoder is the same code in the installed app, under
+   `deno task app`, and in a plain browser tab, which is what finally
+   makes "leé este Excel" something the agent can simply do.
    --------------------------------------------------------------- */
+
+/**
+ * The bytes for a decode call.
+ *
+ * `file_id` is the normal route: `pick_statements` staged the file and named
+ * it. `bytes` is still accepted so a caller that already holds the buffer
+ * does not have to make a pointless round trip through the registry.
+ *
+ * @param {any} args
+ */
+function sourceOf(args){
+  if(args.file_id){
+    const f = take(args.file_id);
+    if(!f.ok) return f;
+    return { ok:true, name: f.name, bytes: f.bytes, text: f.text, file_id: args.file_id };
+  }
+  if(args.bytes){
+    return { ok:true, name: args.name || 'archivo', bytes: Uint8Array.from(args.bytes) };
+  }
+  return {
+    ok:false, reason:'no-file',
+    reason_es:'Necesito el file_id que te dio pick_statements, o el texto del archivo.'
+  };
+}
+
 function finishHold(name, source, grid, extra){
-  if(!grid || grid.length < 2) return { ok:false, reason:'empty-grid', rows: grid ? grid.length : 0 };
+  if(!grid || grid.length < 2) return { ok:false, reason:'empty-grid', rows: grid ? grid.length : 0,
+    reason_es:'Del archivo no salieron filas con datos. ¿Es un extracto o es una carátula?' };
   const x = hold({ name:name, source:source, grid: grid });
   return Object.assign({
     ok:true, extract_id: x.id, name: x.name, rows: grid.length,
@@ -121,25 +187,31 @@ function finishHold(name, source, grid, extra){
 
 const parse_delimited = {
   name: 'parse_delimited', group: 'decode',
-  desc: 'Leer texto CSV, TSV o TXT como tabla, detectando delimitador, fila de encabezado y si el signo va en la columna o en un par débito/crédito. NO modifica nada: guarda el resultado a la espera de que lo valides.',
+  desc: 'Leer un CSV, TSV o TXT como tabla, detectando delimitador, fila de encabezado y si el signo va en la columna o en un par débito/crédito. Acepta el file_id de pick_statements, o `text` si la persona te pegó el contenido. NO modifica nada: guarda el resultado a la espera de que lo valides.',
   params: {
     type:'object',
     properties:{
-      text:{ type:'string', description:'El contenido completo del archivo.' },
-      name:{ type:'string', description:'Nombre del archivo, para identificarlo después.' }
-    },
-    required:['text']
+      file_id:{ type:'string', description:'El archivo que te dio pick_statements.' },
+      text:{ type:'string', description:'El contenido completo, si te lo pegaron en el chat.' }
+    }
   },
   run: async (args) => {
+    const src = args.text
+      ? { ok:true, name: args.name || 'texto', text: String(args.text) }
+      : sourceOf(args);
+    if(!src.ok) return src;
+    const text = src.text !== undefined
+      ? src.text
+      : new TextDecoder('utf-8').decode(src.bytes);
     const grid = [];
     try {
       const mod = await import('../../data/ingest.js');
-      const g = mod.parseDelimited(args.text);
+      const g = mod.parseDelimited(text);
       for(const r of g.rows){
         grid.push(r);
         if(grid.length > 20000) break;
       }
-      return finishHold((args.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'texto', grid, { delimiter: g.delim });
+      return finishHold((src.name || 'extracto').replace(/\.[^.]+$/, ''), src.name || 'texto', grid, { delimiter: g.delim });
     } catch (e){
       return { ok:false, reason:'unreadable', reason_es: (e && e.message) || String(e) };
     }
@@ -147,23 +219,26 @@ const parse_delimited = {
 };
 
 const parse_workbook = {
-  name: 'parse_workbook', group: 'decode', host: true,
-  desc: 'Leer una hoja de cálculo (XLSX, XLS, ODS o CSV) y quedarse con la hoja que parece un extracto. Devuelve también el ranking de hojas, para que puedas decir cuál eligió y por qué.',
+  name: 'parse_workbook', group: 'decode',
+  desc: 'Leer una hoja de cálculo (XLSX, XLS u ODS) y quedarse con la hoja que parece un extracto. Devuelve también el ranking de hojas, para que puedas decir cuál eligió y por qué. Necesita el file_id de pick_statements.',
   params: {
     type:'object',
     properties:{
-      bytes:{ type:'array', items:{ type:'number' }, description:'Los bytes del archivo.' },
+      file_id:{ type:'string', description:'El archivo que te dio pick_statements.' },
       name:{ type:'string' },
       sheet:{ type:'string', description:'Forzar una hoja concreta en lugar de elegirla.' }
-    },
-    required:['bytes']
+    }
   },
   run: async (args) => {
-    const r = await host('workbook_sheets', { bytes: Uint8Array.from(args.bytes || []) });
-    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
-    if(!r.ok) return { ok:false, reason:'unreadable', reason_es: r.reason };
+    const src = sourceOf(args);
+    if(!src.ok) return src;
+    let r;
+    try { r = await workbook(src.bytes); }
+    catch (e){ return { ok:false, reason:'unreadable', reason_es: (e && e.message) || String(e) }; }
+    if(!r.ok) return { ok:false, reason: r.reason || 'unreadable',
+      reason_es: r.reason_es || ('No pude abrir el archivo: ' + (r.detail || 'formato desconocido')) };
     const sheets = r.sheets || [];
-    if(!sheets.length) return { ok:false, reason:'no-sheets', reason_es:'El archivo no tiene hojas legibles.' };
+    if(!sheets.length) return { ok:false, reason:'no-sheets', reason_es:'El archivo se abrió pero no tiene hojas con datos.' };
     const chosen = args.sheet ? sheets.find(s => s.name === args.sheet) : null;
     const pick = chosen || pickSheet(sheets);
     if(!pick.name) return { ok:false, reason:'no-statement-sheet', reason_es:'Ninguna hoja parece un extracto: ' + pick.why, ranked: pick.ranked };
@@ -178,48 +253,52 @@ const parse_workbook = {
 };
 
 const parse_pdf = {
-  name: 'parse_pdf', group: 'decode', host: true,
-  desc: 'Leer un PDF digital devolviendo texto con coordenadas y reconstruir la tabla por posición. Si devuelve empty:true es un PDF escaneado: usá ocr_pdf en su lugar.',
+  name: 'parse_pdf', group: 'decode',
+  desc: 'Leer un PDF digital devolviendo el texto con sus coordenadas y reconstruir la tabla por posición. Necesita el file_id de pick_statements. Si dice que es un PDF escaneado, usá ocr_pdf en su lugar.',
   params: {
     type:'object',
     properties:{
-      bytes:{ type:'array', items:{ type:'number' } },
+      file_id:{ type:'string', description:'El archivo que te dio pick_statements.' },
       name:{ type:'string' },
       maxPages:{ type:'number', description:'Máximo de páginas a reconstruir. Por defecto, todas.' }
-    },
-    required:['bytes']
+    }
   },
   run: async (args) => {
-    const r = await host('pdf_items', { bytes: Uint8Array.from(args.bytes || []) });
-    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
-    if(!r.ok) return { ok:false, reason:'unreadable', reason_es: r.reason };
-    if(r.empty){
+    const src = sourceOf(args);
+    if(!src.ok) return src;
+    const r = await pdfItems(src.bytes);
+    if(!r.ok) return { ok:false, reason:'unreadable',
+      reason_es:'No pude abrir el PDF: ' + (r.detail || 'puede estar dañado o protegido con contraseña') };
+    if(!r.items.length){
       return { ok:false, reason:'scanned', pages:r.pages,
-        reason_es:'Este PDF no tiene texto: es una imagen escaneada. Usá ocr_pdf, o pdf_pages_as_images si el modelo tiene visión.' };
+        reason_es:'Este PDF no tiene texto: es una imagen escaneada. Usá ocr_pdf, o pdf_pages_as_images si tenés visión.' };
     }
     const built = pdfToGrid(r.items, { maxPages: args.maxPages });
-    return finishHold((args.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'PDF', built.grid, {
+    return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || src.name || 'PDF', built.grid, {
       pages: built.pages, columns: built.columns, items: r.items.length
     });
   }
 };
 
 const ocr_pdf = {
-  name: 'ocr_pdf', group: 'decode', host: true,
-  desc: 'Leer un PDF escaneado con reconocimiento óptico. Devuelve las filas con una confianza por página. Si la confianza es baja, decilo antes de ingerir: un dígito mal leído en un escaneo es indistinguible de uno bien leído.',
+  name: 'ocr_pdf', group: 'decode',
+  desc: 'Leer un PDF escaneado o una foto de un estado de cuenta con reconocimiento óptico. Tarda: es una lectura real de la imagen. Devuelve las filas con una confianza por página. Si la confianza es baja, decilo antes de ingerir: un dígito mal leído en un escaneo es indistinguible de uno bien leído.',
   params: {
     type:'object',
     properties:{
-      bytes:{ type:'array', items:{ type:'number' } },
+      file_id:{ type:'string', description:'El archivo que te dio pick_statements.' },
       pages:{ type:'array', items:{ type:'number' }, description:'Páginas 1-based. Por defecto sólo la primera.' },
+      dpi:{ type:'number', description:'150 a 300. Por defecto 200.' },
       name:{ type:'string' }
-    },
-    required:['bytes']
+    }
   },
   run: async (args) => {
-    const r = await host('ocr_pdf', { bytes: Uint8Array.from(args.bytes || []), pages: args.pages, dpi: args.dpi });
-    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
-    if(!r.ok) return { ok:false, reason:'ocr-unavailable', reason_es: r.reason, missing: r.missing };
+    const src = sourceOf(args);
+    if(!src.ok) return src;
+    const r = await ocr(src.bytes, args.pages, args.dpi);
+    if(!r.ok) return { ok:false, reason: r.reason || 'ocr-unavailable',
+      reason_es: r.reason_es || ('No pude correr el OCR: ' + (r.detail || 'motivo desconocido')),
+      missing: r.missing };
     /* The row assembly lives in tables.js with the rest of the geometry, so
        the scanned path and the digital path agree on what a cell is. */
     const flat = [];
@@ -228,36 +307,32 @@ const ocr_pdf = {
     if(!built.grid.length){
       return { ok:false, reason:'empty', reason_es:'El OCR no encontró ninguna fila con dos columnas. Probá con pdf_pages_as_images.' };
     }
-    const res = finishHold((args.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'PDF escaneado', built.grid, {
+    return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'PDF escaneado', built.grid, {
       columns: built.columns, meanConf: r.meanConf, ocr: true,
       caution: (built.meanConf || 0) < 80
         ? 'La confianza del OCR es ' + built.meanConf + '%. Decile al usuario que este archivo fue leído a imagen y puede tener errores.'
         : null
     });
-    return res;
   }
 };
 
 const pdf_pages_as_images = {
-  name: 'pdf_pages_as_images', group: 'decode', host: true,
-  desc: 'Renderizar páginas de un PDF como imágenes PNG, para pasárselas a un modelo con visión. Usarlo sólo si ocr_pdf no alcanza: sellos, celdas combinadas o bloques rotados.',
+  name: 'pdf_pages_as_images', group: 'decode',
+  desc: 'Convertir páginas de un PDF o de una foto en imágenes PNG, para pasárselas a un modelo con visión. Usarlo sólo si ocr_pdf no alcanza: sellos, celdas combinadas o bloques rotados.',
   params: {
     type:'object',
     properties:{
-      bytes:{ type:'array', items:{ type:'number' } },
+      file_id:{ type:'string', description:'El archivo que te dio pick_statements.' },
       pages:{ type:'array', items:{ type:'number' } },
       dpi:{ type:'number', description:'150 por defecto; hasta 300.' }
-    },
-    required:['bytes']
+    }
   },
   run: async (args) => {
-    const r = await host('pdf_png', {
-      bytes: Uint8Array.from(args.bytes || []),
-      pages: args.pages && args.pages.length ? args.pages : [1],
-      dpi: args.dpi || 150
-    });
-    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
-    if(!r.ok) return { ok:false, reason:'unreadable', reason_es: r.reason };
+    const src = sourceOf(args);
+    if(!src.ok) return src;
+    const r = await pdfPng(src.bytes, args.pages && args.pages.length ? args.pages : [1], args.dpi || 150);
+    if(!r.ok) return { ok:false, reason:'unreadable',
+      reason_es:'No pude convertir la página en imagen: ' + (r.reason_es || r.detail || 'motivo desconocido') };
     return {
       ok:true,
       images: (r.images || []).map(i => ({
@@ -423,7 +498,10 @@ const commit_extract = {
     if(!facts.rows) return { ok:false, reason:'empty', reason_es:'No hay movimientos para escribir.' };
     TX.txns = x.rows;
     TX.loaded = true;
-    TX.source = x.name;
+    /* `source` is the file the person recognises; `name` is the extract's
+       label with the extension stripped. Showing "arrastrado" when they
+       dropped "arrastrado.xlsx" is a small loss of confidence for no gain. */
+    TX.source = x.source || x.name;
     TX.demo = !!args.asDemo;
     reindex();
     try { localStorage.setItem('av.v1', JSON.stringify({
@@ -431,6 +509,11 @@ const commit_extract = {
       txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
     })); } catch { /* private mode; the extract still lives for this session */ }
     committed(x.id, x.name, x.rows.length);
+    /* The source file has done its job. Its bytes are somebody's bank
+       statement and there is no reason for them to stay in memory after
+       the rows they produced are committed — nor, in a long session, for a
+       dozen of them to accumulate. */
+    forgetFiles(args.file_id);
     /* Navigate by hand rather than through `go`: importing nav.js here would
        make the tool layer part of the render path, and the redraw has to
        happen after the section is actually visible to have a size. */
@@ -470,6 +553,9 @@ const clear_extract = {
   run: async () => {
     const had = TX.txns.length;
     clearData(false);
+    /* Staged files go with the extract. "Borrar el extracto" that leaves the
+       PDF on disk in memory, still readable by the agent, is not a deletion. */
+    forgetFiles();
     return { ok:true, cleared: had, note:'El extracto se borró. La pantalla quedó en vacío.' };
   }
 };
@@ -595,6 +681,53 @@ const T_set_setting = screenTool(set_setting, {
 /* ---------------------------------------------------------------
    The registry
    --------------------------------------------------------------- */
+  /**
+ * Decode → profile → validate, for a file that is already staged.
+ *
+ * This is the chain the agent walks one tool call at a time, because it has
+ * to narrate each step and because `commit_extract` is gated on a person
+ * saying yes. It is also what the window itself runs when somebody drops an
+ * Excel on it — through the SAME four tools, in the same order, so that a
+ * file read by drag-and-drop and the same file read by the agent produce the
+ * same rows, the same warnings and the same verdict.
+ *
+ * It existed as two code paths before, and the other one only handled CSV:
+ * `readFile()` did `FileReader.readAsText` and toasted "No pude leer el
+ * archivo" for anything else. So the app could not open an Excel that its own
+ * agent had just promised it could open.
+ *
+ * @param {string} file_id
+ */
+async function ingestById(file_id){
+  const src = take(file_id);
+  if(!src.ok) return src;
+
+  const kind = (src.name.split('.').pop() || '').toLowerCase();
+  const decoder = (kind === 'pdf')
+    ? parse_pdf
+    : ((kind === 'xlsx' || kind === 'xls' || kind === 'ods') ? parse_workbook : parse_delimited);
+
+  const read = await decoder.run({ file_id, name: src.name });
+  if(read.ok === false) return Object.assign({ stage:'decode' }, read);
+  const profile = await profile_table.run({ extract_id: read.extract_id });
+  const verdict = await validate_extract.run({ extract_id: read.extract_id });
+  return {
+    ok:true, extract_id: read.extract_id, name: src.name, kind,
+    rows: read.rows, columns: read.columns,
+    profile: profile.ok ? profile.roles : null,
+    verdict: verdict.ok ? verdict.verdict : 'no',
+    verdict_es: verdict.ok ? verdict.verdict_es : (verdict.reason_es || 'No pude verificar el archivo.'),
+    issues: verdict.ok ? verdict.issues : [],
+    caution: read.caution || null,
+    next: 'commit_extract'
+  };
+}
+
+/** Commit what `ingestById` verified. The last step of the same chain. */
+async function commitById(extract_id, opts){
+  return await commit_extract.run(Object.assign({ extract_id }, opts || {}));
+}
+
 const DATA_TOOLS = [
   pick_statements, import_paths, list_extracts,
   parse_delimited, parse_workbook, parse_pdf, ocr_pdf, pdf_pages_as_images,
@@ -626,7 +759,7 @@ function inventoryOf(){
   return GROUPS.map(([g, label]) => ({
     group: g, label,
     tools: TOOLS.filter(t => t.group === g).map(t => ({
-      name: t.name, write: !!t.write, needsApp: !!t.host,
+      name: t.name, write: !!t.write,
       desc: t.desc.split('.')[0] + '.'
     }))
   }));
@@ -641,5 +774,5 @@ function settingsCatalogue(){
 
 export {
   BY_NAME, DATA_TOOLS, GROUPS, REASON_ES, SCREEN_TOOLS, TOOLS,
-  inventoryOf, say, settingsCatalogue, tool
+  commitById, ingestById, inventoryOf, say, settingsCatalogue, tool
 };

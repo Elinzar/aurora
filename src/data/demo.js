@@ -25,6 +25,7 @@ function demoExtract(){
   const out = [];
   const DAYS = 400;
 
+  /** @type {any[][]} */
   const UYU_ACCTS = [
     ['BROU · 4821', .27], ['Itaú · 9034', .23], ['Scotiabank · 2210', .17],
     ['Santander · 6678', .14], ['Cajaví · 3312', .12], ['COOP. AHORRO · 5508', .07]
@@ -92,15 +93,18 @@ function demoExtract(){
      gastos. La banda está elegida para que el mes cierre apenas en rojo la
      mayoría de las veces: si el extracto sale siempre en verde no hay nada que
      descubrir, y si sale siempre en rojo es una familia que no cierra. */
+  /** @type {any[][]} */
   const HABERES = [
     [ 4, 'BHU REMUNERACIONES', [2280000, 2440000], 0]
   ];
   /* Un segundo ingreso, mensual y con horario. El detector de recurrentes
      hasta ahora sólo tenía gastos con los que trabajar: sin un ingreso fijo
      al otro lado, la mitad de la casa —la que entra— no se podía leer. */
+  /** @type {any[][]} */
   const HABERES_B = [
     [20, 'ESTUDIO AURORA HONORARIOS', [186000, 318000], 0]
   ];
+  /** @type {any[][]} */
   const BILLS = [
     [ 2, 'ALQUILER INMOBILIARIA SUR', -420000, 0],
     [ 3, 'COMUNIDAD DE PROPIETARIOS TORRE DEL PARQUE', [96000, 99500], 0],
@@ -119,6 +123,7 @@ function demoExtract(){
     [ 6, 'ANTEL TELEFONO FIJO', -1450, 240],
     [16, 'CLUB DE NATACION OLIMPO', -6800, 300]
   ];
+  /** @type {any[][]} */
   const USD_SUBS = [
     [14, 'SPOTIFY ABONO', -11.99, 0],
     [15, 'NETFLIX.COM', -15.49, 0],

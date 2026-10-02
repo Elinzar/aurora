@@ -173,8 +173,8 @@ async function complete(id, cfg, conv, tools, fetchImpl){
     const detail = (json && json.error && (json.error.message || json.error.code)) ||
       (json && json.message) || ('HTTP ' + res.status);
     const err = new Error(detail);
-    err.status = res.status;
-    err.provider = id;
+    /** @type {any} */ (err).status = res.status;
+    /** @type {any} */ (err).provider = id;
     throw err;
   }
   return p.parse(json);

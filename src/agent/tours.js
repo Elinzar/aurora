@@ -44,6 +44,7 @@ const TOURS = [
     open: () => 'Te llevo a Órbita y te señalo lo que se descuenta solo.',
     steps: () => {
       const rec = (REC || []).filter(r => r.cur === TX.cur).slice(0, 5);
+      /** @type {any[]} */
       const st = [{ targets:['orbita-fixed'], label:'La carga fija', view:'orbita',
         note: () => { const f = (REC || []).filter(r => r.cur === TX.cur); const t = f.reduce((a, r) => a + r.monthly, 0);
           return f.length ? 'Son <b>' + money(t, TX.cur) + '</b> por mes en ' + f.length + ' cargos. No baja solo salvo que vos lo bajes.' : 'No detecté cargos mensuales repetidos en ' + TX.cur + '.'; } }];

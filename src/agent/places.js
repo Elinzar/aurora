@@ -47,7 +47,7 @@ function say(text, o){
   if(o.intake) acts += '<button class="link" type="button" data-intake="1">Abrir la ingesta ›</button>';
   if(o.settings) acts += '<button class="link" type="button" data-settings="1">Abrir ajustes ›</button>';
   const w = push('msg--a', 'Agente', text + (acts ? '<div class="msg__act">' + acts + '</div>' : ''));
-  w._o = o;
+  /** @type {any} */ (w)._o = o;
   /* La preferencia "señalar sin pedirlo". Se agenda para el siguiente turno:
      casi todas las respuestas del agente ya llaman a Spot.start() apenas
      terminan de hablar, y como eso es síncrono, ganar la carrera evita

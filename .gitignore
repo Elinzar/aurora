@@ -6,3 +6,5 @@ playwright-report/
 .od-skills/
 *.artifact.json
 .DS_Store
+.devserver.pid
+.devserver.log

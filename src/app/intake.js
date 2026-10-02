@@ -35,7 +35,7 @@ function renderIntake(){
 }
 function syncPeriod(){ $$('#seg-period button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.days === TX.days))); }
 function syncCur(){ $$('#seg-cur button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cur === TX.cur))); }
-let tT = 0;
+/** @type {any} */ let tT = 0;
 function toast(msg){
   const t = $('#toast');
   t.textContent = msg; t.dataset.on = 'true';

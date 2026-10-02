@@ -194,6 +194,7 @@ function describe_target(args){
  *
  * @param {{ids: string[], mode?: string, note?: string, label?: string, steps?: any[], view?: string, alt?: string[]}} args
  */
+/** @param {any} args */
 function highlight(args){
   args = args || {};
   const mode = String(args.mode || 'single');

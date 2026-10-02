@@ -1,12 +1,12 @@
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
-import { mountConnect, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
+import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
 import { readFile } from './files.js';
 import { closeIntake, intakeOpen, openIntake, renderIntake, syncCur, syncPeriod, toast } from './intake.js';
 import { go } from './nav.js';
 import { redrawAll } from './redraw.js';
-import { extend, wireSettings } from './settings.js';
+import { extend, toggle as toggleSettings, wireSettings } from './settings.js';
 import { DENS, drawDens } from '../charts/density.js';
 import { drawFlow, getFlowHover, setFlowHover } from '../charts/flow.js';
 import { drawRings, getRingHover, ringAt, setRingHover } from '../charts/rings.js';
@@ -71,6 +71,12 @@ function wire(){
   });
   $('#btn-console').addEventListener('click', () => toggleConsole());
   $('#btn-close-console').addEventListener('click', () => toggleConsole(false));
+  /* "Empezar de nuevo" wipes the transcript in BOTH places — the loop's
+     memory and the log on screen — because a cleared conversation that is
+     still on screen is the thing that makes an agent look like it forgot
+     on purpose. */
+  const newChat = $('#btn-clear-console');
+  if(newChat) newChat.addEventListener('click', () => { forgetThread(); $('#ask-in').focus(); });
   $('#btn-file').addEventListener('click', () => $('#file').click());
   $('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('#umbral-drop');
@@ -317,6 +323,11 @@ function init(){
   syncPeriod(); syncCur();
   wire();
   syncConsoleState();
+  /* The conversation comes back with the window. It is restored BEFORE the
+     greeting below, because the greeting is only true on a first run — an
+     agent that reloads and then says "cargué una demostración, preguntame"
+     into the middle of an existing conversation is announcing it forgot. */
+  const resumed = restoreThread();
   /* Crossing into or out of the overlay range changes what the button means,
      and nothing is pressed to make that happen. */
   if(window.matchMedia){
@@ -328,7 +339,9 @@ function init(){
   if(TX.loaded){
     openConsoleIfDocked();
     go(TX.view);
-    setTimeout(() => say('Recuperé tu extracto anterior: <b>' + n0(TX.txns.length) + '</b> movimientos. ¿Por dónde empezamos?', { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' }), 300);
+    if(!resumed){
+      setTimeout(() => say('Recuperé tu extracto anterior: <b>' + n0(TX.txns.length) + '</b> movimientos. ¿Por dónde empezamos?', { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' }), 300);
+    }
   } else {
     /* First run: open on the instrument, not on an empty form. The sample is
        generated with a fixed seed and labelled as fiction everywhere it shows. */
@@ -336,10 +349,12 @@ function init(){
     reindex(); save();
     openConsoleIfDocked();
     go('pulso');
-    setTimeout(() => {
-      say('Cargué <b>' + n0(TX.txns.length) + '</b> movimientos de <b>demostración</b>, generados con semilla fija: la herramienta es real, los números no. Te los marco como ficticios en todas partes. Decime <em>"¿en qué gasté más?"</em> o <em>"señalamé la palanca"</em>.',
-        { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' });
-    }, 340);
+    if(!resumed){
+      setTimeout(() => {
+        say('Cargué <b>' + n0(TX.txns.length) + '</b> movimientos de <b>demostración</b>, generados con semilla fija: la herramienta es real, los números no. Te los marco como ficticios en todas partes. Decime <em>"¿en qué gasté más?"</em> o <em>"señalamé la palanca"</em>.',
+          { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' });
+      }, 340);
+    }
   }
 }
 /* A single handle for end-to-end tests: every part of the app is reachable

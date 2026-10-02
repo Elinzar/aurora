@@ -49,6 +49,7 @@ function saveMaps(){
  *
  * @param {{name?: string, source?: string, grid: string[][]}} input
  */
+/** @param {any} input */
 function hold(input){
   const id = nextId('x');
   const grid = input.grid;

@@ -1,10 +1,12 @@
 import { push } from '../agent/places.js';
 import { P } from './prefs.js';
 import { redrawAll } from './redraw.js';
-import { TX } from '../data/state.js';
+import { TX, reindex } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
 import { day0, n0 } from '../format.js';
 import { Veil } from '../gl/veil.js';
+import { go } from './nav.js';
+import { renderIntake } from './intake.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$, readTokens, setMotion } from '../util/dom.js';
 /* ================================================================
@@ -38,6 +40,8 @@ const SCHEMA = {
   autoPoint:{ def:false,    opts:[true,false] }
 };
 const SET = {};
+/** The agent narrates a setting change; the dialog owns the key.
+ *  @type {(key?: any) => void} */
 let onChange = () => {};
 let media = null;
 
@@ -241,7 +245,7 @@ function wireSettings(){
   /* An accent or a theme change is worth saying out loud: the agent is the
      product's narrator, and silently restyling the screen it just explained
      is exactly the kind of thing that erodes trust in the numbers. */
-  onChange = key => {
+  onChange = (key) => {
     if(key === 'theme' || key === 'accent'){
       push('msg--sys', 'Sistema', 'Estilo actualizado: <b>' + esc(themeLabel()) + '</b>. Los gráficos se repintaron con los mismos valores.');
     }

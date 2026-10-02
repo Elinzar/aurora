@@ -14,9 +14,14 @@
    cannot trust with a bank statement.
    ================================================================ */
 
-export { ask, available, config, configure, context, isBusy, load, status, stop } from './agent.js';
-export { BY_NAME, GROUPS, TOOLS, inventoryOf, settingsCatalogue, tool } from './tools.js';
-export { haveHost, host, hostInfo, resetHostProbe } from './bridge.js';
+export {
+  ask, available, clearMemory, config, configure, context, isBusy, load,
+  memory, restore, status, stop
+} from './agent.js';
+export { BY_NAME, GROUPS, TOOLS, commitById, ingestById, inventoryOf, settingsCatalogue, tool } from './tools.js';
+export { bindings, haveHost, host, hostInfo, nativeDialog, resetHostProbe } from './bridge.js';
+export { ACCEPT, forgetFiles, pick, stage, staged, take } from './picker.js';
+export { ocr, pdfItems, pdfPng, sheetjs, workbook } from './decode.js';
 export { chat, complete, provider, responses } from './providers.js';
 export { fetchModels, label, normalise, search, testConnection } from './openrouter.js';
 export {

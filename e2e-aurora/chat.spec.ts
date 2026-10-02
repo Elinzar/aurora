@@ -367,22 +367,30 @@ test.describe('El chat', () => {
     const r = await page.evaluate(async () => {
       const S = (window as any).AV.sdk;
       const menu = await S.available();
-      const advertised: string[] = menu.map((t: any) => t.name);
-      const hostOnly: string[] = S.TOOLS.filter((t: any) => t.host).map((t: any) => t.name);
-      return { advertised, hostOnly, total: S.TOOLS.length };
+      return { advertised: menu.map((t: any) => t.name), total: S.TOOLS.length };
     });
-    expect(r.hostOnly.length).toBeGreaterThan(0);
-    expect(r.advertised.filter(n => r.hostOnly.includes(n))).toEqual([]);
-    /* Six dropped, nothing else: a filter that quietly removed a tool the
-       browser could have run would be its own silent breakage. */
-    expect(r.advertised.length + r.hostOnly.length).toBe(r.total);
+    /* This test used to assert the opposite. It required at least one tool
+       to be withheld from the model, that the withheld ones were exactly the
+       host-only ones, and that the prompt said "navegador". All three were
+       true, and all three are why a person offering the agent an Excel was
+       told it needed the installed app: the catalogue shrank, the prompt
+       said why, and the model repeated it faithfully.
 
-    /* And the prompt says what is missing rather than pretending. */
-    const prompt = await page.evaluate(() => {
-      const S = (window as any).AV.sdk;
-      return S.context(S.TOOLS);
-    });
-    expect(prompt).toContain('navegador');
+       So the invariant is now the opposite one. Nothing is ever withheld,
+       and there is no flag left that a future change could filter on. */
+    expect(r.advertised.length).toBe(r.total);
+    expect(r.advertised.sort()).toEqual((await page.evaluate(() =>
+      (window as any).AV.sdk.TOOLS.map((t: any) => t.name))).sort());
+    const flagged = await page.evaluate(() =>
+      (window as any).AV.sdk.TOOLS.filter((t: any) => t.host).map((t: any) => t.name));
+    expect(flagged).toEqual([]);
+
+    /* And the prompt no longer reports on where it is running. A model that
+       knows it is in a browser starts explaining the difference instead of
+       doing the job. */
+    const prompt = await page.evaluate(() => (window as any).AV.sdk.context());
+    expect(prompt).not.toContain('navegador');
+    expect(prompt).not.toContain('instalada');
   });
 
   /* --------------------------------------------------------------
@@ -420,15 +428,19 @@ test.describe('El chat', () => {
       Array.from(document.querySelectorAll('#log .msg--a')).some(m =>
         /Decime en qué gastaste/.test(m.textContent || '')), null, { timeout: 15000 });
 
-    /* The catalogue on the wire never offered a host-only tool, so there was
-       nothing legitimate for that first request to be about. */
+    /* `pick_statements` IS advertised now — that is the whole point of the
+       change: the agent can open a file in every runtime, so hiding it was
+       hiding a capability. What is refused is opening a dialog with no
+       reason on screen, which is a different thing entirely. */
     const names = sawTools.map((t: any) => t.function?.name || t.name);
-    expect(names).not.toContain('pick_statements');
+    expect(names).toContain('pick_statements');
     expect(names.length).toBeGreaterThan(8);
 
     /* The bad call costs exactly one step: the loop refuses it, tells the
-       model the name does not exist, and the turn still ends in an answer.
-       Before the filter it was twelve steps and an empty bubble. */
+       model to ask in words first, and the turn still ends in an answer.
+       Before the filter it was twelve steps and an empty bubble; with the
+       tool unfiltered and nothing else it would have opened a file chooser
+       at somebody who typed one word. */
     expect(requests).toBe(2);
 
     const log = await logOf(page);

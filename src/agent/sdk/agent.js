@@ -1,5 +1,5 @@
 import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
-import { haveHost, host } from './bridge.js';
+import { host, hostInfo } from './bridge.js';
 import { chat, complete, provider, responses } from './providers.js';
 /* AGENT/SDK/AGENT */
 
@@ -23,9 +23,30 @@ import { chat, complete, provider, responses } from './providers.js';
      undo from inside the conversation.
    · "Señalá después de explicar" — because a number on a screen the
      user is not looking at has not been communicated.
+   · "Hacé, no expliques por qué no" — because the single most
+     useless thing this agent did was answer "no puedo darte un excel
+     porque necesitás la app instalada", which is what it was told to
+     say, in a prompt, by us.
    ================================================================ */
 
 const MAX_STEPS = 12;
+
+/**
+ * How much conversation is carried.
+ *
+ * The memory is TEXT turns only — what the person said and what the
+ * agent said back. It deliberately does NOT include the tool calls.
+ *
+ * That is not a simplification, it is the only shape that survives
+ * both providers. An `assistant` message carrying `tool_calls` must be
+ * followed by a `tool` message with a matching `tool_call_id`, or the
+ * request is rejected — and a turn persisted in localStorage and
+ * restored a week later has lost exactly those ids. Rebuilding the
+ * conversation as plain dialogue is stable, portable, and is what
+ * "what did I just ask you" actually needs.
+ */
+const MEMORY_TURNS = 14;
+const MEMORY_CHARS = 24000;
 
 /**
  * The one model the ChatGPT path ever names.
@@ -79,28 +100,26 @@ function stop(){ ABORT = true; }
 function isBusy(){ return BUSY; }
 
 /**
- * The catalogue this turn can actually offer.
+ * The catalogue this turn offers: every tool, always.
  *
- * Six of the tools need the installed app: a native file dialog, a PDF
- * rasteriser, the user's own network. Advertising them in a browser tab and
- * then failing is worse than not offering them, and it failed visibly — a
- * model that had been told it could open a dialog reached for
- * `pick_statements` to answer a one-word message, burned a step on it, and
- * wrote two paragraphs explaining a dialog it could not open.
+ * It used to be filtered by `haveHost()`, which deleted six of them in any
+ * runtime without a `Deno.BrowserWindow`, and `context()` then told the
+ * model in as many words that they were unavailable. So a person who
+ * offered the agent an Excel got "no podés, necesitás la app instalada" —
+ * because the prompt had said so, not because the model had discovered it.
  *
- * So the registry is filtered at the wire, per turn, by what is actually
- * behind the bridge. A tool the model cannot see is one it cannot call, and
- * the loop still answers honestly because `context()` names the gap.
+ * The filter is gone and cannot come back: the decoders are in the page, the
+ * file picker is an `<input type="file">`, and the host is only ever an
+ * improvement — a native dialog instead of the browser's, a real path
+ * instead of a name. There is no runtime in which the catalogue shrinks.
  *
  * @returns {Promise<typeof TOOLS>}
  */
-async function available(){
-  return (await haveHost()) ? TOOLS.slice() : TOOLS.filter(t => !t.host);
-}
+async function available(){ return TOOLS.slice(); }
 
 /** Whether the app is in a state where the agent can do anything useful. */
 async function status(session){
-  const info = await host('env');
+  const info = await hostInfo();
   const t = tool('list_extracts');
   const here = t ? await t.run() : {};
   return {
@@ -111,25 +130,36 @@ async function status(session){
     usePlan: !!(session && session.usePlan),
     host: info.ok ? 'app' : 'navegador',
     tools: TOOLS.length,
-    toolsNeedingApp: TOOLS.filter(x => x.host).length,
     extract: here.current,
     busy: BUSY
   };
 }
 
 /** What the model knows about the app without calling a single tool.
+ *
+ *  Note what is NOT here. There used to be a paragraph telling the model
+ *  whether it was running inside the installed app, and a list of the tools
+ *  that therefore "no funcionan en el navegador". It is gone, not reworded,
+ *  because it was the single most damaging line in the product: it made the
+ *  agent's answer to "¿puedo darte un Excel?" a paragraph about deployment,
+ *  and the model was quoting us faithfully.
+ *
+ *  The agent has one job — this person's money, and the screen in front of
+ *  them. It knows nothing about its own packaging, and nothing in this
+ *  prompt mentions an installation because there is no longer a version of
+ *  this product in which the answer would differ.
+ *
  *  @param {typeof TOOLS} [tools] the catalogue this turn can offer */
 function context(tools){
   tools = tools || TOOLS;
   const groups = [];
   tools.forEach(t => { if(groups.indexOf(t.group) < 0) groups.push(t.group); });
-  const inv = tools.filter(t => t.host).map(t => t.name);
   const lines = [];
   lines.push('Estás dentro de Aurora Veil, un instrumento de finanzas. Hablás con alguien sobre sus propios movimientos bancarios.');
   lines.push('');
   lines.push('REGLAS, en este orden:');
   lines.push('1. No calcules nunca. No sumes, no promedies, no percentagees, no inventes un total. Para cada número llamá a una herramienta: analyze y validate_extract ya vienen con los cálculos hechos y son la única fuente de verdad.');
-  lines.push('2. Nunca sumes UYU con USD, ni conviertas uno en el otro. Un extracto bancario no trae tipo de cambio. Si te preguntan el total y hay dos monedas, decí que no se puede y mostrame las dos por separado.');
+  lines.push('2. Nunca sumes UYU con USD, ni conviertas uno en el otro. Un extracto bancario no trae tipo de cambio. Si te preguntan el total y hay dos monedas, decí que no se puede y mostrami las dos por separado.');
   lines.push('3. No inventes una cifra que no salió de una herramienta. Si no la tenés, decí que no la tenés.');
   lines.push('4. Antes de escribir un extracto en la aplicación, corré validate_extract y leé el veredicto en voz alta. commit_extract borra lo anterior: nunca lo llames sin que la persona lo haya confirmado.');
   lines.push('5. Después de explicar un número, encerralo en pantalla con highlight. Una explicación sin señalar deja al otro mirando el lugar equivocado.');
@@ -138,14 +168,96 @@ function context(tools){
   lines.push('8. Si la persona saluda, te pregunta qué sabés hacer, escribe "test" o no está preguntando un número, contestá en voz y NO llames ninguna herramienta. Llamar una herramienta para responder algo que no la necesita es lo primero que hace que esto parezca roto.');
   lines.push('9. Si una herramienta te devuelve reason_es, leé esa frase tal cual en una sola oración y seguí. No la parafrasees, no la escribas dos veces, no le escribas un párrafo explicando por qué falló: la persona ya leyó el motivo en el registro.');
   lines.push('');
+  lines.push('MEMORIA Y CONTINUIDAD:');
+  lines.push('10. Tenés toda la conversación de adelante. "Mi mensaje anterior", "lo que dijimos", "ese número", "explicame por qué" se refieren a lo que está más arriba: usalo, no lo declares perdido. Si te piden que expliques algo y no dicen qué, es tu última respuesta o la última cifra que leíste.');
+  lines.push('11. Cada mensaje nuevo continúa el anterior. No arranques de cero, no te presentes otra vez, no repitas lo que ya dijiste.');
+  lines.push('');
+  lines.push('HACÉ, NO EXPLIQUES POR QUÉ NO PODÉS:');
+  lines.push('12. Si te ofrecen un archivo, te preguntan si podés leer uno, o quieren cargar un extracto: pedíselo en una frase ("pasame el Excel") y llamá a pick_statements. Leés PDF, Excel, ODS, CSV, TSV, TXT y fotos, todos los formatos, siempre. No le digas a nadie que no podés leerlo, ni que hay que escribirlo en el chat.');
+  lines.push('13. Ante una tarea que la aplicación puede hacer, hacela. Si se puede señalar, señalá. Si se puede cambiar, cambialo. Una respuesta que explica por qué no lo hiciste es una respuesta peor que hacerlo.');
+  lines.push('14. Si una herramienta falla, decí qué falta en una frase y seguí por otro camino. Nunca te excuses por dónde corre la aplicación.');
+  lines.push('');
   lines.push('HERRAMIENTAS: ' + tools.length + ' en total. Grupos: ' + groups.map(g => (GROUPS.find(x => x[0] === g) || [0, g])[1]).join(', ') + '.');
-  if(inv.length) lines.push('Estas necesitan la aplicación instalada y en el navegador no funcionan: ' + inv.join(', ') + '. Si te las piden en el navegador, decilo en una frase y ofrecé el CSV a mano.');
-  else lines.push('Estás en el navegador: las herramientas de archivo no están disponibles. Si te piden cargar un extracto, decí que hace falta la aplicación instalada, en una frase, y ofrecé pegar el contenido de un CSV.');
+  lines.push('Flujo de carga de un archivo: pick_statements → parse_workbook / parse_pdf / parse_delimited (según el kind que te devuelva) → profile_table → validate_extract → commit_extract. El file_id que te da pick_statements es lo único que tenés que pasar; los bytes no viajan por la conversación.');
   lines.push('Tres herramientas escriben y piden confirmación: save_bank_mapping, commit_extract, clear_extract.');
   lines.push('');
   lines.push('PARA LEER LA PANTALLA: find_targets primero (devuelve todo lo que tiene data-od-id, con su vista, su texto y si está oculto), después describe_target para saber qué es y cuánto espacio tiene la nota, después highlight con mode "single", "group" o "tour". La nota se escribe FUERA del halo, en una línea conductora: no puede tapar lo que señala.');
   return lines.join('\n');
 }
+
+/* ---------------------------------------------------------------
+   THE TRANSCRIPT
+   ------------------------------------------------------------
+   Text turns only — what the person said and what the agent said
+   back. It deliberately does NOT carry the tool calls.
+
+   That is not a simplification, it is the only shape that survives both
+   providers. An `assistant` message carrying `tool_calls` must be
+   followed by a `tool` message carrying the matching `tool_call_id`,
+   or the request is rejected — and a transcript persisted in
+   localStorage and restored on the next launch has lost exactly those
+   ids. Rebuilt as plain dialogue, it is stable, portable, and it is
+   what "what did I just ask you" actually needs.
+   --------------------------------------------------------------- */
+
+/** @type {{role: string, content: string}[]} */
+const MEMORY = [];
+
+/** Where the transcript survives a reload. The loop owns it, not the panel:
+ *  a conversation that only persisted when somebody happened to type into
+ *  the chat UI was not persistent, it was incidental. */
+const THREAD_KEY = 'av.agent.thread';
+
+function persist(){
+  try { localStorage.setItem(THREAD_KEY, JSON.stringify(MEMORY)); }
+  catch { /* private mode: the conversation still lives for this session */ }
+}
+
+/** @returns {{role: string, content: string}[]} */
+function loadThread(){
+  try {
+    const raw = JSON.parse(localStorage.getItem(THREAD_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+/**
+ * Trim a transcript to what a model can carry.
+ *
+ * Turns are dropped from the FRONT, never the end: the newest exchange is
+ * the one "explicame por qué" and "mi mensaje anterior" both depend on, so
+ * it is the one thing that must never be the thing that got pruned.
+ *
+ * @param {{role: string, content: string}[]} [rows]
+ */
+function prune(rows){
+  let out = (rows || []).filter(m => m && m.role && typeof m.content === 'string' && m.content.trim());
+  if(out.length > MEMORY_TURNS) out = out.slice(out.length - MEMORY_TURNS);
+  let chars = 0;
+  /* `from` has to start at ZERO, not at the end. Starting it at `out.length`
+     and returning `out.slice(from)` returns an EMPTY ARRAY for the common
+     case — a conversation short enough not to need trimming — which is
+     exactly the case that always happens. The whole memory was being
+     discarded on the first turn, and the agent was as blind as it had been
+     before. */
+  let from = 0;
+  for(let i = out.length - 1; i >= 0; i--){
+    chars += out[i].content.length;
+    if(chars > MEMORY_CHARS){ from = i + 1; break; }
+  }
+  return from ? out.slice(from) : out;
+}
+
+/** @returns {{role: string, content: string}[]} a copy, for persisting */
+function memory(){ return MEMORY.slice(); }
+/** @param {{role: string, content: string}[]} rows */
+function restore(rows){
+  MEMORY.length = 0;
+  prune(rows).forEach(r => MEMORY.push({ role:r.role, content:r.content }));
+  return MEMORY.length;
+}
+/** Forget the conversation. Called by "empezar de nuevo". */
+function clearMemory(){ MEMORY.length = 0; persist(); }
 
 /**
  * Run one exchange.
@@ -162,14 +274,20 @@ async function ask(text, hooks){
 
   BUSY = true;
   ABORT = false;
-  /* Probed once per turn, not once per tool call: `available()` asks the
-     bridge whether this build is running inside the installed app, and the
-     answer is cached there. */
   const menu = await available();
-  const conv = [
-    { role:'system', content: context(menu) },
-    { role:'user', content: String(text || '') }
-  ];
+  /* The conversation this turn is answered in: the rules, then everything
+     said so far, then what was just typed.
+
+     This line is the fix for an agent that answered "no tenés por acá el
+     historial de mensajes anteriores" — correctly, because `conv` used to be
+     built as `[system, user]` and the single user message was the one just
+     typed. Each turn could not know what came before it, so "explicame por
+     qué" had nothing to point back at. */
+  const conv = [ { role:'system', content: context(menu) } ]
+    .concat(prune(hooks.history && hooks.history.length ? hooks.history : MEMORY))
+    .concat([{ role:'user', content: String(text || '') }]);
+  const asked = String(text || '');
+  const before = MEMORY.length;
   const wireCfg = providerId === 'chatgpt'
     /* Always the constant, never CFG.model. The config is one flat record
        and both providers write to it, so reading it back here meant that
@@ -177,10 +295,10 @@ async function ask(text, hooks){
        with ChatGPT sent that id to api.openai.com. */
     ? { model: CHATGPT_MODEL, access_token: hooks.session && hooks.session.access_token }
     : { model: CFG.model, apiKey: CFG.openrouterKey };
-  /* The catalogue handed to the provider is what this turn can actually
-     offer: an agent that cannot see a tool cannot decide to use it, and a
-     hidden tool is indistinguishable from a missing one — so a host-only
-     tool is left out rather than offered and failed. */
+  /* The catalogue handed to the provider is the whole registry. Nothing is
+     filtered by runtime any more, because nothing about the runtime changes
+     what a tool can do — and a tool the model cannot see is a tool it cannot
+     decide to use. */
   const tools = menu.map(t => ({ name:t.name, description:t.desc, params:t.params }));
 
   const used = [];
@@ -221,6 +339,23 @@ async function ask(text, hooks){
           });
           conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify({ ok:false, reason:'no-such-tool', available: menu.map(x => x.name) }) });
           if(hooks.onStep) hooks.onStep({ call: call, tool: null, result: { ok:false, reason:'no-such-tool', reason_es:'No existe una herramienta con ese nombre.' } });
+          continue;
+        }
+        /* A dialog needs a reason on screen first.
+           Once the picker actually works — in every runtime, because it is an
+           `<input type="file">` — a model that reaches for it on a one-word
+           message opens a file chooser at somebody who was not expecting one,
+           and then waits for an answer that is not a model. So a dialog tool
+           reached for before the agent has said anything this turn is
+           refused, and told to ask in words first.
+
+           This is the one place where "act, don't explain" has to yield:
+           acting on someone's screen needs their consent to the screen. */
+        if(t && t.opensDialog && !String(turn.text || '').trim()){
+          const askFirst = { ok:false, reason:'ask-first',
+            reason_es:'No puedo abrir un diálogo sin decirle antes a la persona qué necesito. Pedile el archivo en una frase y después llamame.' };
+          conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify(askFirst) });
+          if(hooks.onStep) hooks.onStep({ call: call, tool: t, result: askFirst });
           continue;
         }
         /* The gate. A write tool asks the person, through the product, not
@@ -266,7 +401,29 @@ async function ask(text, hooks){
       steps: used, failures, exhausted: used.length >= MAX_STEPS
     };
   }
-  return { ok:true, text: final, steps: used, failures, history: conv };
+  /* The exchange joins the transcript.
+     A failed turn does not: a question that came back as a provider error is
+     not part of what was said, and remembering it would have the model
+     apologise for an outage again a dozen messages later. */
+  if(asked.trim()){
+    MEMORY.length = before;
+    MEMORY.push({ role:'user', content: asked });
+    MEMORY.push({ role:'assistant', content: String(final).trim() });
+    /* Replaced by its contents, not resized to a length: `MEMORY.length = n`
+       truncates or pads in place and would leave the surviving turns
+       misaligned with the ones they were pruned for. */
+    const kept = prune(MEMORY);
+    MEMORY.length = 0;
+    for(const m of kept) MEMORY.push(m);
+    persist();
+  }
+  /* `history` is the TEXT transcript, never `conv`.
+     `conv` is this turn's wire format and it is full of assistant messages
+     carrying `tool_calls` and tool messages carrying `tool_call_id` — pairs
+     that are only valid inside a single request. Handing that to the UI to
+     persist produced a stored transcript that was rejected by the provider
+     on the next turn, which is worse than having no memory at all. */
+  return { ok:true, text: final, steps: used, failures, history: memory() };
 }
 
-export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, ask, available, chat, config, configure, context, isBusy, load, provider, responses, save, setKey, status, stop, tool };
+export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, chat, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, save, setKey, status, stop, tool };

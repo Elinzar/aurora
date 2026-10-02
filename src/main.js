@@ -40,7 +40,7 @@ import { FILT, openDrill } from './views/registro.js';
 
 
 
-window.AV = {
+/** @type {any} */ (window).AV = {
   TX,
   get AN(){ return AN; },
   get REC(){ return REC; },

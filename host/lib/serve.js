@@ -31,6 +31,11 @@ const MIME = {
   ".woff2": "font/woff2",
   ".pdf": "application/pdf",
   ".wasm": "application/wasm",
+  /* tesseract's English model ships gzipped and is fetched by the library
+     itself; without this it arrives as an opaque download that the
+     decompressor refuses. */
+  ".gz": "application/gzip",
+  ".traineddata": "application/octet-stream",
 };
 
 /* serve.js lives in host/lib/, so the project root is two levels up. `../`
@@ -38,6 +43,8 @@ const MIME = {
    real asset — index.html, the modules, the demo CSV. Nothing about the
    response said "wrong directory", it just looked like an empty package. */
 const ROOT = new URL("../../", import.meta.url);
+
+import { route } from "./api.js";
 
 /** @param {string} p */
 function mimeOf(p) {
@@ -113,12 +120,21 @@ export async function handler(req) {
   // handler is also reachable from tests with a hand-built Request, and an
   // unparseable url should be a 404 rather than a crash that takes the window
   // down with it.
-  let pathname;
+  let parsed;
   try {
-    pathname = new URL(req.url).pathname;
+    parsed = new URL(req.url);
   } catch {
     return notFound();
   }
+  const pathname = parsed.pathname;
+  if (pathname === "/healthz") return new Response("ok", { headers: { "content-type": "text/plain" } });
+
+  /* The bridge, before the filesystem. Under `deno desktop` the webview has
+     these functions injected and never reaches this route; under a headless
+     `deno task app` this is how the page gets them, which is what makes both
+     runtimes the same host instead of one of them being short six tools. */
+  const bridge = await route(req, parsed);
+  if (bridge.handled) return bridge.res ?? notFound();
 
   // Anything that is not the instrument itself is the embedded 404 rather than
   // a directory listing: this server is local-only and is never a browsable
@@ -136,7 +152,7 @@ export async function handler(req) {
       // means a future edit that adds one fails loudly in the packaged app
       // instead of quietly working on the machine that made it.
       "content-security-policy":
-        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'",
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:",
       "x-content-type-options": "nosniff",
     },
   });

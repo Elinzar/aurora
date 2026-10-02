@@ -2,14 +2,37 @@
  * The host side of the agent's tool surface.
  *
  * Every binding returns a plain object with an `ok` field and never throws
- * across the boundary. A binding that throws reaches the webview as a bare
+ * across the boundary. A binding that throws reaches the caller as a bare
  * `{name, message, stack}`, which is a fine thing for a crash and a terrible
  * thing for a tool result: the model would have to guess whether "NotFound"
- * meant "no such statement" or "the host is broken". Failures here are
+ * meant "no such statement" or "that the host is broken". Failures here are
  * values, and the tool layer turns them into sentences.
  *
  * The names match `src/agent/sdk/bridge.js` exactly. That file is the
  * contract; this one is the implementation.
+ *
+ * ── What lives here, and what does not ─────────────────────────────────
+ * A handler is something ONLY a host process can do:
+ *
+ *   · open the platform's own file dialog
+ *   · read a real filesystem path
+ *   · keep a token on disk at 0600 and run an OAuth loopback listener
+ *
+ * Decoding is NOT here. Reading a PDF, a workbook or a scan happens in the
+ * page, from `vendor/`, in every runtime — because the alternative was an
+ * agent that could read a spreadsheet in the installed app and not in the
+ * browser, which is not a capability boundary, it is a bug wearing a
+ * capability's clothes. That move is also why `deno.json` no longer needs a
+ * single npm package: the host is now plain Deno and the instrument is plain
+ * JavaScript, and the only third-party code in the product is committed under
+ * `vendor/`.
+ *
+ * ── One implementation, two transports ────────────────────────────────
+ * `HANDLERS` is the single definition. `bindAll(win)` wires it into a
+ * `deno desktop` window; `host/lib/api.js` serves the same map over HTTP at
+ * `/api/bridge/<name>` for a headless `deno task app`. Both runtimes are the
+ * same host, so the agent gets the same tools either way — which is the whole
+ * point, and what used to be untrue.
  */
 
 /** @param {string} msg */
@@ -35,108 +58,83 @@ function asBytes(bytes) {
 }
 
 /**
- * @param {Deno.BrowserWindow} win
+ * @param {string[]} paths
+ * @returns {Promise<{ok: boolean, files: any[]}>}
  */
-export function bindAll(win) {
-  /** What this app is running on. The tool layer uses it to explain, before
-   *  the user asks, that six of the tools need the installed app. */
-  win.bind("env", async () => ({
+async function readAll(paths) {
+  const { readPicked } = await import("./lib/dialog.js");
+  const files = await readPicked(paths);
+  return {
     ok: true,
-    host: "deno-desktop",
+    files: files.map((f) => ({
+      path: f.path,
+      name: f.name,
+      ok: f.ok,
+      size: f.size,
+      reason: f.reason,
+      /* Bytes travel base64, not as an array of 90,000 numbers: JSON with
+       numeric keys is roughly six times the size of the file and takes the
+       server's own JSON parser a measurable fraction of a second per
+       statement. The browser turns it straight back into a Uint8Array. */
+      /* The `f.bytes &&` is not redundant: `ok` is what says the read
+         succeeded, and the type cannot narrow a sibling field through it. */
+      bytes: f.ok && f.bytes ? b64(f.bytes) : undefined,
+    })),
+  };
+}
+
+/** @param {Uint8Array} bytes */
+function b64(bytes) {
+  let s = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    s += String.fromCharCode.apply(null, /** @type {any} */ (bytes.subarray(i, i + chunk)));
+  }
+  return btoa(s);
+}
+
+/** @type {Record<string, (args: any) => Promise<any>>} */
+const HANDLERS = {
+  /** What this is running on. Used by Ajustes, never by the system prompt:
+   *  a model that knows whether it is in a browser starts explaining the
+   *  difference to the user instead of doing the job. */
+  env: async () => ({
+    ok: true,
+    host: "deno",
     os: Deno.build.os,
     arch: Deno.build.arch,
-    version: Deno.desktopVersion || "dev",
-    cwd: "app",
-  }));
+    version: (typeof Deno.desktopVersion === "string" ? Deno.desktopVersion : Deno.version.deno),
+    transport: typeof Deno.BrowserWindow === "function" ? "window" : "http",
+  }),
 
   /* ---- acquiring statements -------------------------------------- */
-  win.bind("pick_statements", async () => {
+  pick_statements: async () => {
     const { openStatements } = await import("./lib/dialog.js");
     const picked = await openStatements();
     if (!picked.ok) return fail(picked.reason || "no hay diálogo nativo", { paths: [] });
-    if (!picked.paths.length) return { ok: true, paths: [], cancelled: true };
-    const { readPicked } = await import("./lib/dialog.js");
-    const files = await readPicked(picked.paths);
-    return {
-      ok: true,
-      cancelled: false,
-      files: files.map((f) => ({ path: f.path, name: f.name, ok: f.ok, size: f.size, reason: f.reason })),
-    };
-  });
+    if (!picked.paths.length) return { ok: true, cancelled: true, paths: [], files: [] };
+    const read = await readAll(picked.paths);
+    return { ok: true, cancelled: false, paths: picked.paths, files: read.files };
+  },
 
-  win.bind("read_statements", async (args) => {
-    const { readPicked } = await import("./lib/dialog.js");
-    const paths = Array.isArray(args?.paths) ? args.paths : [];
+  read_statements: async (args) => {
+    const paths = Array.isArray(args?.paths) ? args.paths.filter((p) => typeof p === "string") : [];
     if (!paths.length) return fail("No me diste ninguna ruta.");
-    const files = await readPicked(paths);
-    return { ok: true, files };
-  });
-
-  /* ---- decoding ----------------------------------------------------- */
-  win.bind("pdf_items", async (args) => {
-    const bytes = asBytes(args?.bytes);
-    if (!bytes) return fail("No llegó el archivo.");
-    try {
-      const { pdf_items } = await import("./lib/parse.js");
-      const res = await pdf_items(bytes);
-      /* A PDF with zero text runs is the interesting case, not an error: it is
-         a scan, and the caller has to switch to OCR rather than report an
-         empty statement. */
-      return { ok: true, pages: res.pages, items: res.items, empty: res.items.length === 0 };
-    } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
-    }
-  });
-
-  win.bind("pdf_png", async (args) => {
-    const bytes = asBytes(args?.bytes);
-    if (!bytes) return fail("No llegó el archivo.");
-    const pages = Array.isArray(args?.pages) && args.pages.length ? args.pages : [1];
-    try {
-      const { pdf_png } = await import("./lib/parse.js");
-      const images = await pdf_png(bytes, pages, Math.min(300, Math.max(72, Number(args?.dpi) || 150)));
-      return { ok: true, images };
-    } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
-    }
-  });
-
-  win.bind("workbook_sheets", async (args) => {
-    const bytes = asBytes(args?.bytes);
-    if (!bytes) return fail("No llegó el archivo.");
-    try {
-      const { workbook_sheets } = await import("./lib/parse.js");
-      const sheets = await workbook_sheets(bytes);
-      return { ok: true, sheets };
-    } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
-    }
-  });
-
-  win.bind("ocr_pdf", async (args) => {
-    const bytes = asBytes(args?.bytes);
-    if (!bytes) return fail("No llegó el archivo.");
-    const pages = Array.isArray(args?.pages) && args.pages.length ? args.pages : [1];
-    try {
-      const { ocr_pdf } = await import("./lib/ocr.js");
-      return await ocr_pdf(bytes, pages, Math.min(300, Math.max(150, Number(args?.dpi) || 200)));
-    } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
-    }
-  });
+    return await readAll(paths);
+  },
 
   /* ---- the ChatGPT session ----------------------------------------- */
-  win.bind("host_id", async () => {
+  host_id: async () => {
     const { hostId } = await import("./lib/auth.js");
     return { ok: true, id: await hostId() };
-  });
+  },
 
-  win.bind("token_get", async () => {
+  token_get: async () => {
     const { readAuth } = await import("./lib/auth.js");
     return { ok: true, auth: await readAuth() };
-  });
+  },
 
-  win.bind("token_put", async (args) => {
+  token_put: async (args) => {
     if (!args?.auth || typeof args.auth !== "object") return fail("No me diste una sesión.");
     try {
       const { writeAuth } = await import("./lib/auth.js");
@@ -145,20 +143,20 @@ export function bindAll(win) {
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }
-  });
+  },
 
-  win.bind("token_clear", async () => {
+  token_clear: async () => {
     const { clearAuth } = await import("./lib/auth.js");
     await clearAuth();
     return { ok: true };
-  });
+  },
 
-  win.bind("redirect_uri", async () => {
+  redirect_uri: async () => {
     const { REDIRECT_URI } = await import("./lib/auth.js");
     return { ok: true, uri: REDIRECT_URI };
-  });
+  },
 
-  win.bind("oauth_open", async (args) => {
+  oauth_open: async (args) => {
     const url = String(args?.url || "");
     // Only https, and only to OpenAI's own host: this binding exists to hand a
     // URL to the system browser, and an unrestricted one would be a way to ask
@@ -174,9 +172,9 @@ export function bindAll(win) {
     const { openExternal } = await import("./lib/auth.js");
     openExternal(url);
     return { ok: true };
-  });
+  },
 
-  win.bind("oauth_await", async (args) => {
+  oauth_await: async (args) => {
     const state = String(args?.state || "");
     if (!state) return fail("No me diste el state de este intento.");
     try {
@@ -187,7 +185,39 @@ export function bindAll(win) {
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }
-  });
+  },
+};
+
+/**
+ * Wire every handler into a `deno desktop` window.
+ *
+ * @param {Deno.BrowserWindow} win
+ */
+export function bindAll(win) {
+  for (const [name, fn] of Object.entries(HANDLERS)) {
+    win.bind(name, (args) => fn(args || {}));
+  }
 }
 
-export { asBytes, fail };
+/**
+ * Invoke a handler by name, whatever went wrong coming in.
+ *
+ * The HTTP transport calls this with a body parsed from JSON, so a handler can
+ * be handed anything at all; the `try` is the only thing between that and a
+ * crashed server.
+ *
+ * @param {string} name
+ * @param {any} [args]
+ */
+export async function invoke(name, args) {
+  const fn = Object.prototype.hasOwnProperty.call(HANDLERS, name) ? HANDLERS[name] : undefined;
+  if (!fn) return { ok: false, reason: `No hay una herramienta de host llamada "${name}".` };
+  try {
+    const res = await fn(args || {});
+    return res || { ok: false, reason: "empty" };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+}
+
+export { HANDLERS, asBytes, b64, fail, readAll };

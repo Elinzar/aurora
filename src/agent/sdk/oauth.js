@@ -113,7 +113,7 @@ async function dynamicClient(opts, fetchImpl){
   if(!res.ok || !issued){
     const detail = (json && json.error && (json.error.message || json.error.description)) || ('HTTP ' + res.status);
     const err = new Error(detail);
-    err.status = res.status;
+    /** @type {any} */ (err).status = res.status;
     throw err;
   }
   return issued;
@@ -162,7 +162,7 @@ async function exchange(args, fetchImpl){
   if(!res.ok){
     const detail = (json && json.error && (json.error.description || json.error.message)) || ('HTTP ' + res.status);
     const err = new Error(detail);
-    err.status = res.status;
+    /** @type {any} */ (err).status = res.status;
     throw err;
   }
   return json;
@@ -183,7 +183,7 @@ async function refresh(rec, fetchImpl){
   const json = await res.json().catch(() => null);
   if(!res.ok){
     const err = new Error((json && json.error && json.error.description) || ('HTTP ' + res.status));
-    err.status = res.status;
+    /** @type {any} */ (err).status = res.status;
     throw err;
   }
   return json;

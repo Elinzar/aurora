@@ -1,4 +1,4 @@
-import { ask, configure, config, load, setKey, CHATGPT_MODEL } from './agent.js';
+import { ask, clearMemory, configure, config, load, loadThread, restore, setKey, CHATGPT_MODEL } from './agent.js';
 import { fetchModels, label as modelLabel, search, testConnection } from './openrouter.js';
 import { accountOf, authorizeUrl, dynamicClient, exchange, expiring, fetchJwks, newAttempt, refresh, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
 import { host } from './bridge.js';
@@ -318,6 +318,45 @@ function failure(res){
   return raw || 'No pude responder.';
 }
 
+/* ---------------------------------------------------------------
+   The transcript, on screen
+   ------------------------------------------------------------
+   The loop owns the memory and persists it; this only decides how the
+   stored turns look when they come back. Both read the same list, so
+   the visible history and what the model can recall cannot drift
+   apart — which is the failure mode of keeping two copies.
+   --------------------------------------------------------------- */
+
+/**
+ * Put the stored conversation back on screen, as it was said.
+ *
+ * @returns {number} how many turns came back
+ */
+function restoreThread(){
+  const rows = loadThread();
+  if(!rows.length) return 0;
+  restore(rows);
+  const log = $('#log');
+  if(!log) return rows.length;
+  log.replaceChildren();
+  for(const r of rows){
+    /* `push(cls, who, inner)` — three arguments. Called with two, the text
+       landed in the speaker slot and `undefined` was written into the body,
+       so every restored message read as "¿en qué gasté más?undefined". */
+    push(r.role === 'user' ? 'msg--me' : 'msg--ag',
+      r.role === 'user' ? 'Vos' : 'Agente',
+      mdToHtml(r.content));
+  }
+  return rows.length;
+}
+
+/** Wipe the conversation: the loop's memory and the log on screen. */
+function forgetThread(){
+  clearMemory();
+  const log = $('#log');
+  if(log) log.replaceChildren();
+}
+
 /**
  * One exchange through the connected provider.
  *
@@ -363,11 +402,10 @@ async function runTurn(text){
      voice, so it goes through the same writer as every other message the
      agent has ever said — the safe one, which parses and strips scripts. */
   say(mdToHtml(res.text));
-  /* There used to be a second "Sistema · Herramientas usadas: …" line here.
-     Every step already logged its own name and outcome as it ran, so the
-     summary repeated, verbatim, the thing the person had just read twice —
-     and it repeated it in the one place that is supposed to be the
-     agent's voice. The per-step log is the one true record. */
+  /* The loop already persisted the exchange it just made. Writing it here
+     as well used to be the only persistence there was, which meant the
+     conversation survived exactly when somebody typed into this panel and
+     nowhere else. */
 }
 
 /** The agent's voice is markdown; the writer is the only thing that turns it into DOM. */
@@ -698,4 +736,4 @@ function mountConnect(){
   syncConnect();
 }
 
-export { SESSION, connectOpenRouter, connectMarkup, fillModelSelect, loadModels, mdToHtml, mountConnect, runTurn, settingsMarkup, signIn, signOut, syncConnect, togglePlan, wireSettingsAgent };
+export { SESSION, connectOpenRouter, connectMarkup, fillModelSelect, forgetThread, loadModels, mdToHtml, mountConnect, restoreThread, runTurn, settingsMarkup, signIn, signOut, syncConnect, togglePlan, wireSettingsAgent };
