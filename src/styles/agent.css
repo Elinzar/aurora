@@ -1,0 +1,148 @@
+/* ============================================================
+   Agent SDK — surfaces
+   The connect affordance in the chat, and the Agente group in
+   settings. Both live on the existing token set: no new colour is
+   introduced here, only new places for the accent to do a job.
+   ============================================================ */
+
+/* ---- the one AI button in the chat ------------------------ */
+.askc{
+  display: grid; gap: 10px; padding: 14px 0 4px; justify-items: start;
+}
+.askc[data-on="true"]{ padding-top: 8px; }
+.askc__alt{ font-size: 12px; color: var(--muted); line-height: 1.5; }
+.askc__who{
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted);
+}
+.askc__who b{ color: var(--fg); font-weight: 500; letter-spacing: .02em; text-transform: none; }
+
+/* One solid primary in this whole surface. The "OpenRouter" path is a
+   text link, not a second button: two filled actions for one intent is
+   a decision the user has to make for no reason. */
+.chatgpt{
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 0 18px;
+  background: var(--fg); color: var(--bg);
+  border: 0; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 500;
+  letter-spacing: .005em;
+  transition: background-color .16s var(--ease), color .16s var(--ease);
+}
+.chatgpt svg{ width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.chatgpt:hover{ background: color-mix(in oklch, var(--fg) 86%, var(--accent)); color: var(--bg); }
+.chatgpt:focus-visible{ outline: 2px solid var(--accent); outline-offset: 3px; }
+.chatgpt[hidden]{ display: none; }
+.chatgpt--sm{ min-height: 40px; padding: 0 14px; font-size: 13px; }
+
+/* ---- settings · Conexión ---------------------------------- */
+/* A block that stacks: heading, sentence, control, and whatever the
+   control unlocks — in one column. The two-column `.srow` puts the
+   control in the right margin, which is right for a switch and wrong
+   for a field you have to read into and paste a secret into. */
+.srow--stack{ grid-template-columns: minmax(0, 1fr); }
+.srow--stack .srow__c{ grid-column: 1; grid-row: auto; justify-self: start; }
+/* One column means the sentence may run as wide as the field it describes.
+   At the two-column width it wrapped at half the block and left the right
+   half empty next to a full-width control. */
+.srow--stack .srow__d{ max-width: 68ch; }
+.srow__k{ display: flex; align-items: baseline; gap: 12px; }
+.srow__k .srow__l{ font-size: 16px; letter-spacing: -.01em; }
+/* The tag says WHO you are signing in to. Two providers sit in this
+   group and they are not interchangeable, so the row names itself. */
+.srow__tag{
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--muted);
+  border: var(--hair) solid var(--edge); padding: 3px 7px;
+}
+/* The divider between two providers. A border-bottom would read as a
+   table row; this is a change of subject. */
+.ssep{ border: 0; border-top: var(--hair) solid var(--border); margin: 4px 0 0; }
+
+/* A field is a label, a control and one line saying where it goes.
+   All three are needed: an unlabelled box is not a field. */
+.sfld{ margin-top: 14px; max-width: 56ch; }
+.sfld__l{
+  display: block; font-family: var(--font-mono); font-size: 9px;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
+  margin-bottom: 7px;
+}
+.sfld__h{ display: block; margin-top: 7px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+.sscopes{
+  margin-top: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px;
+  font-size: 12px; color: var(--muted);
+}
+.sscopes__k{ font-family: var(--font-mono); font-size: 9px; letter-spacing: .16em; text-transform: uppercase; }
+.sscopes code{
+  font-family: var(--font-mono); font-size: 11px; color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.sscopes__n{ color: var(--muted); }
+.sconn--acct{ max-width: 42ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The picker only exists when there is a key to fetch it with. */
+.slist{ margin-top: 16px; display: grid; gap: 10px; justify-items: stretch; }
+/* The search box filters the list right under it: two different widths read
+   as two different controls. */
+.slist .sfld{ max-width: none; margin-top: 0; }
+.slist .sbtnrow{ margin-top: 2px; }
+
+#set-or-key, #set-or-find{
+  width: 100%; min-height: 44px; padding: 0 12px;
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--edge);
+  font: inherit; font-family: var(--font-mono); font-size: 12.5px;
+  transition: border-color .16s var(--ease);
+}
+#set-or-key:hover, #set-or-find:hover{ border-color: color-mix(in oklch, var(--fg) 42%, var(--edge)); }
+#set-or-key:focus-visible, #set-or-find:focus-visible{ outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+#set-or-key::placeholder, #set-or-find::placeholder{ color: var(--muted); }
+
+#set-or-model{
+  width: 100%; padding: 4px; background: var(--bg); color: var(--fg);
+  border: 1px solid var(--edge);
+  font: inherit; font-family: var(--font-mono); font-size: 11.5px;
+  /* An explicit background-color, not the shorthand: Chromium paints the
+     open list's rows from `option`'s own background, and with only the
+     shorthand set they render UA-light — a white list on a black panel. */
+  background-color: var(--bg);
+}
+#set-or-model:focus-visible{ outline: 2px solid var(--accent); outline-offset: 1px; }
+#set-or-model option{
+  padding: 6px 8px; min-height: 32px;
+  background-color: var(--bg); color: var(--fg);
+}
+#set-or-model option:checked{ background-color: color-mix(in oklch, var(--accent) 18%, var(--bg)); color: var(--fg); }
+
+.sbtn--primary{
+  background: var(--accent); color: var(--on-accent); border-color: transparent;
+  transition: background-color .16s var(--ease);
+}
+.sbtn--primary:hover{ background: color-mix(in oklch, var(--accent) 86%, var(--fg)); color: var(--on-accent); }
+
+/* `.sconn` states which provider the agent is actually talking to. It is a
+   readout, not a control, so it is not a second button next to the one the
+   user just pressed. */
+.sconn{
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em;
+  color: var(--muted); border: 1px solid var(--edge);
+}
+.sconn[data-on="true"]{ color: var(--fg); border-color: var(--edge); }
+.sconn[data-on="true"]::before{
+  content: ''; width: 5px; height: 5px; margin-right: 8px;
+  background: var(--accent); flex: none;
+}
+.sconn[data-on="false"]::before{
+  content: ''; width: 5px; height: 5px; margin-right: 8px;
+  border: 1px solid var(--muted); flex: none;
+}
+
+.srow__d--tight{ margin-top: 10px; max-width: 62ch; }
+.srow__d--tight .sswitch{ vertical-align: -3px; margin-right: 6px; }
+.srow__d--tight b{ color: var(--fg); font-weight: 500; }
+
+@media (max-width: 980px){
+  .askc{ padding-top: 10px; }
+  .chatgpt{ width: 100%; justify-content: center; }
+}

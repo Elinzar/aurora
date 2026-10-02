@@ -110,12 +110,20 @@ function exportCsv(){
 }
 const DF_S_ISO = new Intl.DateTimeFormat('en-CA', { year:'numeric', month:'2-digit', day:'2-digit' });
 
-function resetData(){
+function clearData(reload){
   try { localStorage.removeItem('av.v1'); } catch { /* nothing to clear */ }
   TX.txns = []; TX.loaded = false; TX.source = ''; TX.demo = false;
+  if(reload === false){
+    /* The agent clearing the extract is not the user throwing the app away:
+       a reload here would take the conversation with it. The button keeps
+       the reload because a reload is what actually resets a fresh install. */
+    reindex(); renderIntake(); go('pulso');
+    return { cleared:true };
+  }
   close();
   location.reload();
 }
+function resetData(){ clearData(); }
 
 /* ---------------------------------------------------------------
    The panel
@@ -148,7 +156,7 @@ function render(){
       segCtl('density', [['roomy','Cómoda'],['compact','Compacta']])) +
     '</div>' +
 
-    '<div class="sgroup"><div class="sgroup__k"><span class="micro">Agente</span><hr class="rule"></div>' +
+    '<div class="sgroup"><div class="sgroup__k"><span class="micro">Comportamiento</span><hr class="rule"></div>' +
     srow('Anotaciones', 'La explicación que escribe al lado de lo que señala. Apagada, el halo sigue encerrando y sólo queda el marco.',
       sw('notes', 'Mostrar anotaciones al señalar')) +
     srow('Señalar sin pedirlo', 'Cuando está activa, toda respuesta del agente que tenga una región en pantalla la encircla de inmediato, sin que tengas que tocar el botón.',
@@ -182,6 +190,11 @@ function render(){
   });
   const ex = $('#set-export'); if(ex) ex.addEventListener('click', exportCsv);
   const rs = $('#set-reset'); if(rs) rs.addEventListener('click', resetData);
+  /* The connection group goes FIRST, above Apariencia. Whether the agent
+     can answer at all is a bigger question than which colour it is, and it
+     used to be the last thing in a 4000-pixel scroll — which is the same as
+     not being there. */
+  if(extend_) extend_($('#set-body'));
 }
 function sync(){
   $$('#set-body .sseg').forEach(g => $$('button', g).forEach(b => b.setAttribute('aria-pressed', String(SET[g.dataset.set] === b.dataset.v))));
@@ -189,6 +202,15 @@ function sync(){
 }
 
 let open_ = false;
+/* A seam for the agent's own group. settings.js owns the dialog and the
+   Apariencia / Comportamiento / Datos / Atajos groups; the SDK adds a fifth
+   of its own and re-renders itself when a connection changes. Registering it
+   here is better than the SDK reaching into #set-body, and better than the
+   dialog importing the SDK: this way the panel has no idea the agent exists.
+   The render function takes the body to prepend into, so the SDK decides its
+   own position in the dialog without this file knowing what it contains. */
+let extend_ = null;
+function extend(fn){ extend_ = fn; }
 function open(){
   if(open_) return;
   open_ = true;
@@ -229,4 +251,4 @@ function themeLabel(){
   return (SET.theme === 'auto' ? 'automático · ' + resolvedTheme() : SET.theme === 'dark' ? 'oscuro' : 'claro') +
     ' · acento ' + SET.accent;
 }
-export { DF_S_ISO, DF_S_SHORT, SET, apply, close, exportCsv, isOpen, load, open, resetData, segCtl, set_, srow, toggle, wireSettings };
+export { DF_S_ISO, DF_S_SHORT, SCHEMA, SET, apply, clearData, close, exportCsv, extend, isOpen, load, open, resetData, segCtl, set_, srow, toggle, wireSettings };

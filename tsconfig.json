@@ -11,5 +11,7 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["e2e-aurora/**/*.ts", "playwright.aurora.config.ts"]
+  "include": ["e2e-aurora/**/*.ts", "playwright.aurora.config.ts"],
+  "//": "host/ is Deno code and is deliberately not in this program. It is type-checked by `deno check host/main.ts` (see `npm run typecheck`), because the Deno globals and the deno.json import map do not exist here and a browser tsconfig cannot see either. src/ is plain ES modules loaded directly by index.html with no build step, so tsc has no program for it either.",
+  "exclude": ["host", "node_modules", "test-results"]
 }

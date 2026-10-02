@@ -1,0 +1,612 @@
+import { ask, configure, config, load, setKey, CHATGPT_MODEL } from './agent.js';
+import { fetchModels, label as modelLabel, search, testConnection } from './openrouter.js';
+import { accountOf, authorizeUrl, dynamicClient, exchange, expiring, fetchJwks, newAttempt, refresh, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
+import { host } from './bridge.js';
+import { push, say } from '../places.js';
+import { esc, set } from '../../dom/writer.js';
+import { $ } from '../../util/dom.js';
+/* AGENT/SDK/UI */
+
+
+
+
+/* ================================================================
+   TWO SURFACES, ONE TRUTH
+   ------------------------------------------------------------
+   The chat gets exactly one AI button — "Continuar con ChatGPT" —
+   because the branding rules for that sign-in allow no variant of the
+   label, and because a chat with two ways to connect to an AI is a
+   chat that has to explain which one to use.
+
+   Settings → Agente gets both paths plus the inventory, because that is
+   where someone goes on purpose.
+
+   Both call the same functions the tools call. Nothing here holds a
+   copy of the truth.
+   ================================================================ */
+
+/** @type {any} */
+let SESSION = null;
+let MODELS = [];
+/**
+ * What the catalogue last said.
+ *
+ * It lives here rather than in the DOM because every gesture that
+ * produces it also re-renders the group — a status line written into a node
+ * that is replaced on the next line is a status line nobody reads.
+ */
+let MODEL_NOTE = '';
+/** Why the last refresh failed, for the message that follows it. */
+let SESSION_ERROR = '';
+
+/* ---------------------------------------------------------------
+   ChatGPT
+   --------------------------------------------------------------- */
+async function sessionState(){
+  const r = await host('token_get');
+  if(!r.ok) return null;
+  return r.auth || null;
+}
+
+/**
+ * The whole sign-in, in the order it has to happen.
+ *
+ * The loopback listener is started BEFORE the browser opens: the provider
+ * can redirect before a listener that was started afterwards has bound its
+ * port, and the resulting "connection refused" is indistinguishable from the
+ * user having closed the tab.
+ */
+async function signIn(){
+  const at = await newAttempt();
+  const hid = await host('host_id');
+  if(!hid.ok) return { ok:false, reason:'no-host', reason_es:'La conexión con ChatGPT necesita la aplicación instalada.' };
+
+  const store = await sessionState();
+  let clientId = store && store.client_id;
+  if(!clientId){
+    try { clientId = await dynamicClient({ host_id: hid.id, name_hint:'Aurora Veil' }); }
+    catch (e){
+      return { ok:false, reason:'dynamic-client', reason_es:'No pude registrar la aplicación con OpenAI: ' + ((e && e.message) || String(e)) };
+    }
+  }
+  const uri = await host('redirect_uri');
+  const scope = (store && store.usePlan) ? (SCOPE_IDENTITY + ' ' + SCOPE_PLAN) : SCOPE_IDENTITY;
+
+  const url = authorizeUrl({ client_id: clientId, redirect_uri: uri.uri, scope: scope }, at);
+  const opened = await host('oauth_open', { url: url });
+  if(!opened.ok) return { ok:false, reason:'open-failed', reason_es: opened.reason || 'No pude abrir el navegador.' };
+
+  const got = await host('oauth_await', { state: at.state });
+  if(!got.ok) return { ok:false, reason:'no-callback', reason_es: got.reason_es || 'No volví a recibir el enlace del navegador.' };
+
+  let tokens;
+  try {
+    tokens = await exchange({ client_id: clientId, redirect_uri: uri.uri, code: got.code, verifier: at.verifier });
+  } catch (e){
+    return { ok:false, reason:'exchange-failed', reason_es: 'OpenAI no aceptó el canje: ' + ((e && e.message) || String(e)) };
+  }
+
+  /* Verify before storing. A token that cannot be verified is not a
+     session, it is a string somebody handed us. */
+  let claims = null;
+  if(tokens.id_token){
+    try {
+      const jwks = await fetchJwks();
+      claims = await verifyIdToken(tokens.id_token, {
+        jwks, issuer:'https://auth.openai.com', audience: clientId, nonce: at.nonce
+      });
+    } catch (e){
+      return { ok:false, reason:'bad-token', reason_es:'El token que volvió no passes la verificación: ' + ((e && e.message) || String(e)) };
+    }
+  }
+  const rec = {
+    client_id: clientId,
+    access_token: tokens.access_token,
+    refresh_token: tokens.refresh_token,
+    id_token: tokens.id_token,
+    expires_at: tokens.expires_at || (Date.now() + (tokens.expires_in || 3600) * 1000),
+    scope: scope,
+    account: claims ? accountOf(claims) : null,
+    usePlan: !!(store && store.usePlan),
+    host_id: hid.id
+  };
+  const put = await host('token_put', { auth: rec });
+  if(!put.ok) return { ok:false, reason:'store-failed', reason_es:'No pude guardar la sesión en disco.' };
+  SESSION = rec;
+  configure({ provider:'chatgpt', model: CHATGPT_MODEL });
+  return { ok:true, account: rec.account, usePlan: rec.usePlan };
+}
+
+async function signOut(){
+  await host('token_clear');
+  SESSION = null;
+  configure({ provider:'', model:'' });
+  syncConnect();
+  push('msg--sys', 'Sistema', 'Cerré la sesión de ChatGPT.');
+}
+
+async function togglePlan(on){
+  if(SESSION) SESSION.usePlan = !!on;
+  await host('token_put', { auth: SESSION });
+  configure({ provider: SESSION ? 'chatgpt' : '' });
+  return { ok:true, usePlan: !!on, scopes: on ? SCOPE_PLAN : null };
+}
+
+/** A valid, unexpired access token — refreshing it if it is about to go. */
+async function liveSession(){
+  if(!SESSION) return null;
+  if(!expiring(SESSION)) return SESSION;
+  try {
+    const t = await refresh(SESSION);
+    SESSION = Object.assign({}, SESSION, {
+      access_token: t.access_token,
+      refresh_token: t.refresh_token || SESSION.refresh_token,
+      expires_at: Date.now() + (t.expires_in || 3600) * 1000
+    });
+    await host('token_put', { auth: SESSION });
+    return SESSION;
+  } catch (refreshErr){
+    /* A refresh that fails means the grant is gone. Signing the person out
+       is more honest than retrying every question and failing every one.
+       The reason is kept on the record because it is the only clue to
+       whether this was an expired grant or an unreachable provider. */
+    SESSION = null;
+    SESSION_ERROR = (refreshErr && refreshErr.message) || String(refreshErr);
+    return null;
+  }
+}
+
+/* ---------------------------------------------------------------
+   OpenRouter
+   --------------------------------------------------------------- */
+/**
+ * Ask OpenRouter what it has. The key is passed explicitly rather than
+ * read from config so that a paste-and-leave gesture can fetch with the
+ * key the user just typed before anything has been persisted.
+ *
+ * @param {string} [apiKey]
+ */
+async function loadModels(apiKey){
+  const r = await fetchModels({ apiKey: apiKey !== undefined ? apiKey : config().openrouterKey });
+  MODELS = r.models;
+  return r;
+}
+
+/**
+ * Save a key and prove it, in one gesture.
+ *
+ * A green tick next to a key the user pasted from a screenshot is worth
+ * nothing; the tick here is the result of a real request that a real model
+ * answered.
+ */
+async function connectOpenRouter(key, model){
+  await setKey(key);
+  if(!key) return { ok:false, reason:'no-key' };
+  const test = await testConnection({ apiKey: key, model: model || config().openrouterModel });
+  if(test.ok) configure({ provider:'openrouter', model: model || config().openrouterModel });
+  else configure({ provider:'', model:'' });
+  return test;
+}
+
+/** Parse a fragment through the same safe writer the rest of the app uses. */
+function htmlToNode(html){
+  const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+  const frag = document.createDocumentFragment();
+  Array.from(doc.body.childNodes).forEach(n => frag.appendChild(document.importNode(n, true)));
+  return frag;
+}
+
+/* ---------------------------------------------------------------
+   The chat surface
+   --------------------------------------------------------------- */
+function connected(){ return !!config().provider; }
+
+function syncConnect(){
+  const box = $('#ask-connect');
+  if(!box) return;
+  const on = connected();
+  box.dataset.on = on ? 'true' : 'false';
+  const btn = $('#ask-chatgpt', box);
+  if(btn) btn.hidden = !!on;
+  const who = $('#ask-who', box);
+  if(who) who.hidden = !on;
+  const label = $('#ask-who-name', box);
+  if(label){
+    const c = config();
+    label.textContent = c.provider === 'chatgpt'
+      ? (SESSION && SESSION.account && SESSION.account.email ? SESSION.account.email : 'ChatGPT')
+      : c.model;
+  }
+}
+
+function connectMarkup(){
+  return '<div class="askc" id="ask-connect" data-on="false">' +
+    '<button class="chatgpt" type="button" id="ask-chatgpt">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l7.2 3.4v5.3c0 4.3-2.9 8-7.2 9.7-4.3-1.7-7.2-5.4-7.2-9.7V6z"/></svg>' +
+      '<span>Continuar con ChatGPT</span>' +
+    '</button>' +
+    '<span class="askc__who" id="ask-who" hidden>Conectado · <b id="ask-who-name">—</b></span>' +
+    '<span class="askc__alt">También podés <button class="link" type="button" id="ask-open-settings">usar una clave de OpenRouter en Ajustes</button>.</span>' +
+    '</div>';
+}
+
+/* ---------------------------------------------------------------
+   Running a turn
+   --------------------------------------------------------------- */
+/** A write tool asks through the product, with buttons, not through prose. */
+function askConfirm(t, args){
+  return new Promise(resolve => {
+    const detail = t.name === 'commit_extract'
+      ? 'Reemplazar el extracto actual con <b>' + esc(String((args && args.extract_id) || '')) + '</b>.'
+      : t.name === 'clear_extract'
+      ? 'Borrar todos los movimientos cargados.'
+      : 'Recordar el formato de <b>' + esc(String((args && args.bank) || 'ese banco')) + '</b>.';
+    const w = push('msg--sys', 'Confirmación', esc('El agente quiere escribir: ') + detail +
+      '<div class="msg__act"><button class="link link--acc" type="button" data-ok="1">Sí, hacelo</button>' +
+      '<button class="link" type="button" data-no="1">No</button></div>');
+    w.querySelector('[data-ok]').addEventListener('click', () => { resolve(true); w.remove(); });
+    w.querySelector('[data-no]').addEventListener('click', () => { resolve(false); w.remove(); });
+  });
+}
+
+/**
+ * One exchange through the connected provider.
+ *
+ * Every tool result is narrated as it happens rather than after: an agent
+ * that spends eight seconds reading a PDF and then answers is an agent the
+ * user assumes has hung.
+ */
+async function runTurn(text){
+  const session = config().provider === 'chatgpt' ? await liveSession() : null;
+  if(config().provider === 'chatgpt' && !session){
+    push('msg--sys', 'Sistema', 'Tu sesión de ChatGPT venció' + (SESSION_ERROR ? ' (' + esc(SESSION_ERROR) + ')' : '') + '. Conectate de nuevo.');
+    SESSION_ERROR = '';
+    configure({ provider:'', model:'' });
+    syncConnect();
+    return;
+  }
+  const dot = $('#agent-dot'), state = $('#agent-state');
+  if(dot) dot.dataset.busy = 'true';
+  if(state) state.textContent = 'pensando';
+  const res = await ask(text, {
+    session: session,
+    confirm: askConfirm,
+    onStep: ({ tool: t, result }) => {
+      if(result === undefined) return;
+      const bad = result && result.ok === false;
+      push('msg--sys', 'Herramienta', esc(t.name) + ' · ' + (bad ? (result.reason_es || result.reason || 'falló') : 'listo'));
+    }
+  });
+  if(dot) dot.dataset.busy = 'false';
+  if(state) state.textContent = 'esperando';
+  if(!res.ok){
+    push('msg--sys', 'Sistema', esc(res.reason_es || ('No pude responder: ' + res.reason)));
+    return;
+  }
+  /* The model answers in markdown-ish text with ** for bold. It is agent
+     voice, so it goes through the same writer as every other message the
+     agent has ever said — the safe one, which parses and strips scripts. */
+  say(mdToHtml(res.text));
+  if(res.steps && res.steps.length){
+    const used = res.steps.map(s => s.name).join(', ');
+    push('msg--sys', 'Sistema', 'Herramientas usadas: ' + esc(used) + '.');
+  }
+}
+
+/** The agent's voice is markdown; the writer is the only thing that turns it into DOM. */
+function mdToHtml(text){
+  let out = esc(String(text || ''));
+  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  out = out.replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  return out.replace(/\n{2,}/g, '<br><br>').replace(/\n/g, ' ');
+}
+
+/* ---------------------------------------------------------------
+   Settings → Conexión
+   ------------------------------------------------------------
+   Two providers, and they are two different decisions, so they are
+   two separate blocks rather than two rows in a list:
+
+   · ChatGPT is a LOGIN. One account, one model, nothing to pick.
+     OpenAI does not publish a model menu for this flow, so the
+     panel does not invent one — what it shows is the account, the
+     scopes that were actually granted, and whether the plan is
+     yours to spend.
+
+   · OpenRouter is a KEY. The key is the control; the model list is
+     a consequence of it. So the field comes first, at full width,
+     with a real label — and the list does not exist until there is
+     a key to fetch it with. A picker full of models the user cannot
+     run is not a feature, and a hand-written one is worse: it is
+     out of date on the day it is written and never admits it.
+   --------------------------------------------------------------- */
+
+/** The plan toggle and what it actually grants, stated as granted. */
+function scopesLine(){
+  const s = (SESSION && SESSION.scope) || SCOPE_IDENTITY;
+  const parts = (s + '').split(/\s+/).filter(Boolean);
+  const plan = SESSION && SESSION.usePlan;
+  return '<div class="sscopes">' +
+    '<span class="sscopes__k">Permisos otorgados</span>' +
+    '<code>' + esc(parts.join(' · ') || '—') + '</code>' +
+    (plan ? '' : '<span class="sscopes__n">Identidad solamente: tu plan no se toca.</span>') +
+  '</div>';
+}
+
+/**
+ * ChatGPT — OpenAI.
+ *
+ * No model control, on purpose. The account IS the access, and the
+ * only thing this product asks you to decide is whether the agent
+ * may spend your plan on top of that identity.
+ */
+function chatgptBlock(){
+  const acct = SESSION && SESSION.account
+    ? (SESSION.account.email || SESSION.account.name || 'cuenta conectada') : null;
+  return '<div class="srow srow--stack" id="set-chatgpt-block">' +
+    '<div class="srow__k"><div class="srow__l">ChatGPT</div><span class="srow__tag">OpenAI</span></div>' +
+    '<div class="srow__d">Iniciá sesión con tu cuenta de OpenAI. No hay modelos para elegir: la cuenta es el acceso y el modelo lo decide la cuenta.</div>' +
+    '<div class="srow__c srow__c--block"><div class="sbtnrow">' +
+      (SESSION
+        ? '<button class="sbtn" type="button" id="set-signout">Cerrar sesión</button>' +
+          '<span class="sconn sconn--acct" data-on="true">' + esc(acct || 'cuenta conectada') + '</span>'
+        : '<button class="chatgpt chatgpt--sm" type="button" id="set-chatgpt">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l7.2 3.4v5.3c0 4.3-2.9 8-7.2 9.7-4.3-1.7-7.2-5.4-7.2-9.7V6z"/></svg>' +
+            '<span>Continuar con ChatGPT</span></button>') +
+    '</div></div>' +
+    (SESSION
+      ? '<div class="srow__d srow__d--tight" style="grid-column:1/-1">' +
+          '<label class="sswitch"><input type="checkbox" data-plan' + (SESSION.usePlan ? ' checked' : '') +
+          ' aria-label="Usar el plan de ChatGPT"><i aria-hidden="true"></i></label> ' +
+          '<b>Dejar que el agente use mi plan de ChatGPT.</b> Apagado, sólo usa tu identidad.' +
+        '</div>' + scopesLine()
+      : '') +
+  '</div>';
+}
+
+/** The model picker. Rendered only when there is a key to fetch it with. */
+function modelsBlock(){
+  return '<div class="slist" id="set-or-models">' +
+    '<div class="sfld">' +
+      '<label class="sfld__l" for="set-or-find">Modelo</label>' +
+      '<input id="set-or-find" type="search" placeholder="Buscar por nombre o identificador" autocomplete="off" aria-label="Buscar modelo">' +
+    '</div>' +
+    '<select id="set-or-model" size="6" aria-label="Modelos de OpenRouter con herramientas"></select>' +
+    '<div class="sbtnrow">' +
+      '<button class="sbtn sbtn--primary" type="button" id="set-or-test">Probar y usar este modelo</button>' +
+      '<button class="sbtn" type="button" id="set-or-more">Actualizar la lista</button>' +
+    '</div>' +
+  '</div>';
+}
+
+/**
+ * OpenRouter — a key of your own.
+ *
+ * The field is the control, so it gets the full column, a real
+ * `<label>`, and a line that says where the key ends up. Everything
+ * below it exists only once the field has something in it.
+ */
+function openrouterBlock(){
+  const key = config().openrouterKey || '';
+  const note = MODEL_NOTE || (key
+    ? 'Clave guardada. Tocá <b>Actualizar la lista</b> para consultar qué modelos hay.'
+    : 'Sin clave no hay modelos que elegir: la lista se consulta con ella.');
+  return '<div class="srow srow--stack" id="set-openrouter-block">' +
+    '<div class="srow__k"><div class="srow__l">OpenRouter</div><span class="srow__tag">Clave propia</span></div>' +
+    '<div class="srow__d">La alternativa a tu cuenta de OpenAI. Pegá una clave de OpenRouter y el agente responde con el modelo que elijas. Sólo se listan los que saben llamar herramientas.</div>' +
+    '<div class="sfld">' +
+      '<label class="sfld__l" for="set-or-key">Clave de API</label>' +
+      '<input id="set-or-key" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false"' +
+        (key ? ' value="' + esc(key) + '"' : '') + '>' +
+      '<span class="sfld__h">Se guarda en este dispositivo. No sale de acá.</span>' +
+    '</div>' +
+    '<div class="srow__d srow__d--tight" id="set-or-state" style="grid-column:1/-1">' + note + '</div>' +
+    (key ? modelsBlock() : '') +
+  '</div>';
+}
+
+function settingsMarkup(){
+  return '<div class="sgroup" id="set-agent">' +
+    '<div class="sgroup__k"><span class="micro">Conexión</span><hr class="rule"></div>' +
+    chatgptBlock() +
+    '<hr class="ssep">' +
+    openrouterBlock() +
+  '</div>';
+}
+
+/**
+ * The picker, filled from what OpenRouter just returned.
+ *
+ * An empty result renders an explanation, never a fabricated row: a
+ * single disabled option that says why is a truthful answer, and a
+ * menu of nine hand-written models would be a lie that ages.
+ */
+function fillModelSelect(q){
+  const sel = $('#set-or-model');
+  if(!sel) return;
+  const want = (sel.value || config().openrouterModel || '') + '';
+  const rows = search(MODELS, q);
+  if(!rows.length){
+    set(sel, '<option value="">— ' + esc(MODELS.length ? 'ningún modelo coincide' : 'todavía no consulté la lista') + '</option>');
+    return;
+  }
+  set(sel, rows.map(m => '<option value="' + esc(m.id) + '"' + (m.id === want ? ' selected' : '') + '>' + esc(modelLabel(m)) + '</option>').join(''));
+}
+
+function wireSettingsAgent(){
+  /* The signature decides whether a re-render is needed. It includes the
+     key, because having a key is what makes the picker exist — but it
+     reads `config()`, not the input, so typing never re-renders and a
+     half-typed key is never yanked out from under the cursor. */
+  const sig = () => ({
+    provider: config().provider,
+    model: config().model,
+    orModel: config().openrouterModel,
+    orKey: (config().openrouterKey || '').length ? 1 : 0,
+    models: MODELS.length,
+    note: MODEL_NOTE,
+    session: SESSION
+  });
+  const render = (body0) => {
+    const cur = sig();
+    const body = body0 || $('#set-body');
+    if(!body) return;
+    const host0 = $('#set-agent');
+    /* Re-render only this group, so a theme change does not blow away a
+       half-typed key, and the other groups keep their scroll position. */
+    if(host0 && JSON.stringify(cur) === JSON.stringify(rendered)) return;
+    rendered = cur;
+    const openKey = $('#set-or-key') ? $('#set-or-key').value : (config().openrouterKey || '');
+    const q = $('#set-or-find') ? $('#set-or-find').value : '';
+    /* FIRST, not last: whether the agent has a model at all is the first
+       thing to settle, above a question about which colour it is. */
+    if(host0) host0.replaceWith(htmlToNode(settingsMarkup()));
+    else body.insertBefore(htmlToNode(settingsMarkup()), body.firstChild);
+    const key = $('#set-or-key');
+    if(key) key.value = openKey;
+    fillModelSelect(q);
+    bind();
+  };
+  let rendered = null;
+
+  const startChatGPT = async () => {
+    push('msg--sys', 'Sistema', 'Abriendo el navegador…');
+    const r = await signIn();
+    if(!r.ok){ push('msg--sys', 'Sistema', esc(r.reason_es || 'No pude completar el inicio de sesión.')); return; }
+    push('msg--sys', 'Sistema', 'Conectado' + (r.account && r.account.email ? ' como <b>' + esc(r.account.email) + '</b>' : '') + '.');
+    render(); syncConnect();
+  };
+
+  /**
+   * Bring the picker into the panel when it materialises.
+   *
+   * Six rows land ~230px below the key field, which on a laptop panel is
+   * past the bottom edge — so pasting a key and looking away appears to do
+   * nothing at all. Scrolled by assignment rather than `scrollIntoView`,
+   * which moves the whole page and is the one call that breaks an embedded
+   * preview.
+   */
+  const revealPicker = () => {
+    const panel = document.querySelector('.settings__panel');
+    const sel = $('#set-or-model');
+    if(!panel || !sel) return;
+    const p = panel.getBoundingClientRect();
+    const s = sel.getBoundingClientRect();
+    const over = s.bottom - (p.bottom - 16);
+    if(over <= 0) return;
+    panel.scrollTop += over + 16;
+  };
+
+  /** Ask OpenRouter what it has, and say what came back — or what didn't. */
+  const refreshList = async (key0) => {
+    MODEL_NOTE = 'Consultando la lista en OpenRouter…';
+    render();
+    const r = await loadModels(key0);
+    MODEL_NOTE = r.live
+      ? r.total + ' modelos con herramientas, consultados ahora en OpenRouter.'
+      : 'No pude consultar la lista (' + (r.reason || 'sin red') + '). No hay una lista de reserva: la que veas sale de OpenRouter.';
+    fillModelSelect($('#set-or-find') ? $('#set-or-find').value : '');
+    render();
+    revealPicker();
+    return r;
+  };
+
+  const bind = () => {
+    const cg = $('#set-chatgpt');
+    if(cg) cg.addEventListener('click', startChatGPT);
+    const so = $('#set-signout');
+    if(so) so.addEventListener('click', async () => { await signOut(); render(); });
+    const plan = $('#set-agent [data-plan]');
+    if(plan) plan.addEventListener('change', async () => {
+      await togglePlan(plan.checked);
+      push('msg--sys', 'Sistema', plan.checked
+        ? 'El agente puede usar tu plan de ChatGPT. Se aplica en la próxima pregunta.'
+        : 'Vuelvo a identidad solamente: tu plan de ChatGPT no se toca.');
+    });
+
+    /* The key IS the control, so leaving the field is what commits it —
+       and that is also the moment the list becomes fetchable. One gesture:
+       paste, click away, and the picker appears underneath with whatever
+       OpenRouter has today. */
+    const keyIn = $('#set-or-key');
+    if(keyIn) keyIn.addEventListener('blur', async () => {
+      const v = keyIn.value.trim();
+      if(!v || v === (config().openrouterKey || '')) return;
+      await setKey(v);
+      render();
+      await refreshList(v);
+    });
+
+    const more = $('#set-or-more');
+    if(more) more.addEventListener('click', () => refreshList(config().openrouterKey));
+
+    const find = $('#set-or-find');
+    if(find) find.addEventListener('input', () => fillModelSelect(find.value));
+
+    const test = $('#set-or-test');
+    if(test) test.addEventListener('click', async () => {
+      const keyIn0 = $('#set-or-key');
+      const key = keyIn0 ? keyIn0.value.trim() : '';
+      if(!key){ MODEL_NOTE = 'Falta la clave.'; render(); return; }
+      await setKey(key);
+      render();
+      /* No model picked and there is a list to pick from: the cheapest one
+         is the honest default, and the test will say if it is wrong. */
+      const sel0 = $('#set-or-model');
+      let model = sel0 ? sel0.value : '';
+      if(!model && MODELS.length) model = MODELS[0].id;
+      if(!model){ MODEL_NOTE = 'Elegí un modelo primero.'; render(); return; }
+      MODEL_NOTE = 'Probando ' + model + '…';
+      render();
+      const r = await connectOpenRouter(key, model);
+      MODEL_NOTE = r.reason_es || (r.ok ? 'Conectado.' : 'No pude conectar.');
+      syncConnect(); render();
+    });
+  };
+
+  /* `load()` reads localStorage and returns nothing, so the async part is
+     the session lookup and the model catalogue — not the config. */
+  (async () => {
+    load();
+    SESSION = await sessionState();
+    if(SESSION && SESSION.client_id && !config().provider) configure({ provider:'chatgpt' });
+    await loadModels();
+    render();
+  })();
+  render();
+  return render;
+}
+
+/**
+ * Put the connect block in the composer and keep it in sync.
+ *
+ * One button, and it is only ever this one: the branding rules for that
+ * sign-in allow no other label, and a chat with two ways to reach an AI is
+ * a chat that has to explain which one to use.
+ */
+function mountConnect(){
+  const form = $('#ask');
+  if(!form) return;
+  const old = $('#ask-connect');
+  if(old) old.remove();
+  const sug = $('.ask__sug', form);
+  form.insertBefore(htmlToNode(connectMarkup()), sug || null);
+
+  const cg = $('#ask-chatgpt');
+  if(cg) cg.addEventListener('click', async () => {
+    push('msg--sys', 'Sistema', 'Abriendo el navegador…');
+    const r = await signIn();
+    if(!r.ok){ push('msg--sys', 'Sistema', esc(r.reason_es || 'No pude completar el inicio de sesión.')); syncConnect(); return; }
+    push('msg--sys', 'Sistema', 'Conectado' + (r.account && r.account.email ? ' como <b>' + esc(r.account.email) + '</b>' : '') + '. Ya podés preguntarme lo que quieras.');
+    syncConnect();
+  });
+  const os = $('#ask-open-settings');
+  if(os) os.addEventListener('click', async () => {
+    const mod = await import('../../app/settings.js');
+    mod.open();
+  });
+  syncConnect();
+}
+
+export { SESSION, connectOpenRouter, connectMarkup, fillModelSelect, loadModels, mdToHtml, mountConnect, runTurn, settingsMarkup, signIn, signOut, syncConnect, togglePlan, wireSettingsAgent };

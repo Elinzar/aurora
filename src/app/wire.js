@@ -1,10 +1,12 @@
 import { answer } from '../agent/answer.js';
+import { config as sdkConfig } from '../agent/sdk/agent.js';
+import { mountConnect, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
 import { readFile } from './files.js';
 import { closeIntake, intakeOpen, openIntake, renderIntake, syncCur, syncPeriod, toast } from './intake.js';
 import { go } from './nav.js';
 import { redrawAll } from './redraw.js';
-import { open, wireSettings } from './settings.js';
+import { extend, wireSettings } from './settings.js';
 import { DENS, drawDens } from '../charts/density.js';
 import { drawFlow, getFlowHover, setFlowHover } from '../charts/flow.js';
 import { drawRings, getRingHover, ringAt, setRingHover } from '../charts/rings.js';
@@ -27,31 +29,45 @@ import { FILT, drillTo, openDrill, renderRegistro } from '../views/registro.js';
 
 
 
+/** Whether a model is connected. The submit handler asks this instead of
+ *  importing the SDK's internals: the route is a product decision, and it
+ *  lives where the input is. */
+function sdkConnected(){ return !!sdkConfig().provider; }
 
 
 
 
 
-
-
-
-
-
-
-
+/* These two are exported because the agent's set_range and set_currency tools
+   call them. The button calls them too: a setting the agent applies by a
+   different route than the button is two settings, and the one that silently
+   drifts is the one nobody tests. */
+function setRange(days){
+  if(!TX.loaded){ toast('Cargá un extracto primero.'); return { ok:false, reason:'no-extract' }; }
+  const d = +days;
+  if([7, 30, 90, 150].indexOf(d) < 0){ return { ok:false, reason:'unknown-range', days:days }; }
+  TX.days = d; syncPeriod(); save(); go(TX.view);
+  return { ok:true, days:TX.days };
+}
+function setCurrency(cur){
+  if(!TX.loaded){ toast('Cargá un extracto primero.'); return { ok:false, reason:'no-extract' }; }
+  if(TX.currencies.indexOf(cur) < 0){
+    toast('Tu extracto no tiene movimientos en ' + cur + '.');
+    return { ok:false, reason:'missing-currency', cur:cur, available:TX.currencies.slice() };
+  }
+  if(cur === TX.cur) return { ok:true, cur:cur, unchanged:true };
+  TX.cur = cur; syncCur(); save(); go(TX.view);
+  return { ok:true, cur:TX.cur };
+}
 function wire(){
   $$('.rail__btn[data-nav]').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
   $('#seg-period').addEventListener('click', e => {
     const b = e.target.closest('button[data-days]'); if(!b) return;
-    if(!TX.loaded){ toast('Cargá un extracto primero.'); return; }
-    TX.days = +b.dataset.days; syncPeriod(); save(); go(TX.view);
+    setRange(b.dataset.days);
   });
   $('#seg-cur').addEventListener('click', e => {
     const b = e.target.closest('button[data-cur]'); if(!b) return;
-    if(!TX.loaded){ toast('Cargá un extracto primero.'); return; }
-    if(TX.loaded && TX.currencies.indexOf(b.dataset.cur) < 0){ toast('Tu extracto no tiene movimientos en ' + b.dataset.cur + '.'); return; }
-    if(b.dataset.cur === TX.cur) return;
-    TX.cur = b.dataset.cur; syncCur(); save(); go(TX.view);
+    setCurrency(b.dataset.cur);
   });
   $('#btn-console').addEventListener('click', () => toggleConsole());
   $('#btn-close-console').addEventListener('click', () => toggleConsole(false));
@@ -147,7 +163,7 @@ function wire(){
     DENS.from = Math.min(DENS.drag, i); DENS.to = Math.max(DENS.drag, i);
     drawDens();
   });
-  dc.addEventListener('pointerup', e => {
+  dc.addEventListener('pointerup', () => {
     if(DENS.drag == null) return;
     if(DENS.from === DENS.to){ DENS.from = DENS.to = null; }
     /* DENS dibujaba el rango y FILT filtraba la tabla: son dos objetos y el
@@ -181,6 +197,15 @@ function wire(){
     logEl.scrollTop = logEl.scrollHeight;
     $('#agent-state').textContent = 'leyendo';
     $('#agent-dot').dataset.busy = 'true';
+    /* Two agents, one input. Without a connected provider this is the
+       deterministic one that has always been here: it reads the same
+       numbers off the same functions and needs no key, no network and no
+       consent. Connecting a model replaces the route, it does not add a
+       second place to ask. */
+    if(sdkConnected()){
+      setTimeout(() => { sdkRun(v); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 40);
+      return;
+    }
     setTimeout(() => { answer(v); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 240);
   });
   ['#spot-next', '#spot-stop'].forEach(s => $(s).setAttribute('type', 'button'));
@@ -252,6 +277,11 @@ function restore(){
 }
 function init(){
   wireSettings();
+  /* The agent's own settings group registers itself as an extension of the
+     dialog, and its connect block goes into the composer. Both are inert
+     until somebody connects a model. */
+  extend(wireSettingsAgent());
+  mountConnect();
   restore();
   syncPeriod(); syncCur();
   wire();
@@ -283,4 +313,4 @@ function init(){
 }
 /* A single handle for end-to-end tests: every part of the app is reachable
    from here, which is also how the agent's registry enumerates the screen. */
-export { init, openConsole, restore, save, toggleConsole, wire };
+export { init, openConsole, restore, save, setCurrency, setRange, toggleConsole, wire };

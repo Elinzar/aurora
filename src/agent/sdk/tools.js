@@ -1,0 +1,524 @@
+import { openConsole } from '../../app/wire.js';
+import { clearData, exportCsv } from '../../app/settings.js';
+import { TX, reindex } from '../../data/state.js';
+import { n0 } from '../../format.js';
+import { host } from './bridge.js';
+import { describe_settings, describe_target, find_targets, highlight, navigate, set_currency, set_range, set_setting } from './screen.js';
+import { banks, committed, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
+import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
+/* AGENT/SDK/TOOLS */
+
+
+
+
+
+
+
+
+
+
+/* ================================================================
+   THE TWENTY-TWO
+   ------------------------------------------------------------
+   One governing rule, and the number of tools follows from it:
+
+   THE MODEL NEVER DOES ARITHMETIC.
+
+   Aurora's analytics engine already knows that two currencies are not
+   summed without a rate, that a recurring charge needs three hits on a
+   schedule rather than two coincidences, and that five months is five
+   calendar months. Every tool here exposes those exact functions. The
+   model decides which to call and how to phrase it; the engine produces
+   the numbers.
+
+   That is what stops an agent from inventing an exchange rate, and it
+   is why these are tools and not a prompt asking the model to be
+   careful.
+
+   Three of them write — commit_extract, save_bank_mapping,
+   clear_extract — and each is marked `write`, which is what makes the
+   product ask before it runs. The agent cannot quietly destroy four
+   hundred rows of somebody's finances.
+   ================================================================ */
+
+const NO_TXNS = 'No hay ningn extracto cargado todavía.';
+const REASON_ES = {
+  'no-host': 'Esta herramienta necesita la aplicación instalada.',
+  'missing-currency': 'Tu extracto no tiene esa moneda.',
+  'unknown-range': 'Ese período no existe.',
+  'unknown-view': 'Esa pantalla no existe.',
+  'unknown-setting': 'Ese ajuste no existe.',
+  'bad-value': 'Ese valor no es una opción de ese ajuste.',
+  'not-found': 'No encontré ese elemento en la pantalla.'
+};
+const say = (r, fallback) => (r && (r.reason_es || REASON_ES[r.reason])) || fallback || 'No pude hacerlo.';
+
+/* ---------------------------------------------------------------
+   A · acquiring statements
+   --------------------------------------------------------------- */
+const pick_statements = {
+  name: 'pick_statements', group: 'acquire', host: true,
+  desc: 'Abrir el diálogo nativo y elegir uno o varios extractos bancarios (CSV, TXT, TSV, PDF, XLSX, XLS, ODS). Devuelve la lista de archivos con su nombre y tamaño; no los lee todavía. Usá import_paths para leerlos por ruta, o parse_delimited / parse_pdf / parse_workbook según el formato.',
+  params: { type:'object', properties:{}, additionalProperties:false },
+  run: async () => {
+    const r = await host('pick_statements');
+    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
+    if(r.cancelled) return { ok:true, cancelled:true, files:[] };
+    return { ok:r.ok !== false, files: r.files || [], reason:r.reason };
+  }
+};
+
+const import_paths = {
+  name: 'import_paths', group: 'acquire', host: true,
+  desc: 'Leer archivos de una lista de rutas exactas. Devuelve el contenido: texto para CSV/TXT y bytes para PDF y hojas de cálculo. Preferí pick_statements cuando el usuario no tiene una ruta en mente.',
+  params: {
+    type:'object',
+    properties:{ paths:{ type:'array', items:{ type:'string' }, description:'Rutas absolutas de los archivos.' } },
+    required:['paths']
+  },
+  run: async (args) => {
+    const r = await host('read_statements', { paths: args.paths });
+    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
+    const files = (r.files || []).map(f => ({
+      path: f.path, name: f.name, ok: f.ok, size: f.size, reason: f.reason,
+      /* CSV and friends travel as text; PDFs and workbooks stay bytes and go
+         to the decoder that understands them. Decoding a PDF as UTF-8 is the
+         one approach guaranteed to produce a plausible-looking wrong answer. */
+      text: f.ok && /\.(csv|txt|tsv)$/i.test(f.name) ? new TextDecoder('utf-8').decode(f.bytes) : undefined,
+      bytes: f.ok && !/\.(csv|txt|tsv)$/i.test(f.name) ? Array.from(f.bytes) : undefined
+    }));
+    return { ok:r.ok !== false, files: files, reason:r.reason };
+  }
+};
+
+const list_extracts = {
+  name: 'list_extracts', group: 'acquire',
+  desc: 'Qué extractos se han cargado en esta instalación y qué bancos ya tienen su formato mapeado. Un banco con mapping se decodifica sin preguntas la próxima vez.',
+  params: { type:'object', properties:{}, additionalProperties:false },
+  run: async () => ({
+    current: TX.loaded
+      ? { source: TX.source, demo: TX.demo, rows: TX.txns.length, currencies: TX.currencies.slice(), accounts: TX.accounts.slice() }
+      : null,
+    history: history().map(h => ({ id:h.id, name:h.name, rows:h.rows, at:h.at })),
+    banks: banks().map(b => ({ bank:b, savedAt: (mappingOf(b) || {}).at }))
+  })
+};
+
+/* ---------------------------------------------------------------
+   B · decoding
+   --------------------------------------------------------------- */
+function finishHold(name, source, grid, extra){
+  if(!grid || grid.length < 2) return { ok:false, reason:'empty-grid', rows: grid ? grid.length : 0 };
+  const x = hold({ name:name, source:source, grid: grid });
+  return Object.assign({
+    ok:true, extract_id: x.id, name: x.name, rows: grid.length,
+    columns: x.profile ? x.profile.ncol : 0,
+    /* The whole point of stopping here: the agent can read the verdict
+       before anything is committed. */
+    next: 'profile_table → validate_extract → commit_extract'
+  }, extra || {});
+}
+
+const parse_delimited = {
+  name: 'parse_delimited', group: 'decode',
+  desc: 'Leer texto CSV, TSV o TXT como tabla, detectando delimitador, fila de encabezado y si el signo va en la columna o en un par débito/crédito. NO modifica nada: guarda el resultado a la espera de que lo valides.',
+  params: {
+    type:'object',
+    properties:{
+      text:{ type:'string', description:'El contenido completo del archivo.' },
+      name:{ type:'string', description:'Nombre del archivo, para identificarlo después.' }
+    },
+    required:['text']
+  },
+  run: async (args) => {
+    const grid = [];
+    try {
+      const mod = await import('../../data/ingest.js');
+      const g = mod.parseDelimited(args.text);
+      for(const r of g.rows){
+        grid.push(r);
+        if(grid.length > 20000) break;
+      }
+      return finishHold((args.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'texto', grid, { delimiter: g.delim });
+    } catch (e){
+      return { ok:false, reason:'unreadable', reason_es: (e && e.message) || String(e) };
+    }
+  }
+};
+
+const parse_workbook = {
+  name: 'parse_workbook', group: 'decode', host: true,
+  desc: 'Leer una hoja de cálculo (XLSX, XLS, ODS o CSV) y quedarse con la hoja que parece un extracto. Devuelve también el ranking de hojas, para que puedas decir cuál eligió y por qué.',
+  params: {
+    type:'object',
+    properties:{
+      bytes:{ type:'array', items:{ type:'number' }, description:'Los bytes del archivo.' },
+      name:{ type:'string' },
+      sheet:{ type:'string', description:'Forzar una hoja concreta en lugar de elegirla.' }
+    },
+    required:['bytes']
+  },
+  run: async (args) => {
+    const r = await host('workbook_sheets', { bytes: Uint8Array.from(args.bytes || []) });
+    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
+    if(!r.ok) return { ok:false, reason:'unreadable', reason_es: r.reason };
+    const sheets = r.sheets || [];
+    if(!sheets.length) return { ok:false, reason:'no-sheets', reason_es:'El archivo no tiene hojas legibles.' };
+    const chosen = args.sheet ? sheets.find(s => s.name === args.sheet) : null;
+    const pick = chosen || pickSheet(sheets);
+    if(!pick.name) return { ok:false, reason:'no-statement-sheet', reason_es:'Ninguna hoja parece un extracto: ' + pick.why, ranked: pick.ranked };
+    const sheet = sheets.find(s => s.name === pick.name);
+    return finishHold((args.name || pick.name).replace(/\.[^.]+$/, ''), args.name || pick.name, sheet.rows, {
+      sheet: pick.name, why: pick.why, confident: pick.confident,
+      /* Not confident is not an error, it is a question. A cover sheet and a
+         statement sheet both have rows; only one of them has dates in it. */
+      caution: pick.confident ? null : 'No estoy seguro de que esta sea la hoja del extracto. Decile al usuario antes de seguir.'
+    });
+  }
+};
+
+const parse_pdf = {
+  name: 'parse_pdf', group: 'decode', host: true,
+  desc: 'Leer un PDF digital devolviendo texto con coordenadas y reconstruir la tabla por posición. Si devuelve empty:true es un PDF escaneado: usá ocr_pdf en su lugar.',
+  params: {
+    type:'object',
+    properties:{
+      bytes:{ type:'array', items:{ type:'number' } },
+      name:{ type:'string' },
+      maxPages:{ type:'number', description:'Máximo de páginas a reconstruir. Por defecto, todas.' }
+    },
+    required:['bytes']
+  },
+  run: async (args) => {
+    const r = await host('pdf_items', { bytes: Uint8Array.from(args.bytes || []) });
+    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
+    if(!r.ok) return { ok:false, reason:'unreadable', reason_es: r.reason };
+    if(r.empty){
+      return { ok:false, reason:'scanned', pages:r.pages,
+        reason_es:'Este PDF no tiene texto: es una imagen escaneada. Usá ocr_pdf, o pdf_pages_as_images si el modelo tiene visión.' };
+    }
+    const built = pdfToGrid(r.items, { maxPages: args.maxPages });
+    return finishHold((args.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'PDF', built.grid, {
+      pages: built.pages, columns: built.columns, items: r.items.length
+    });
+  }
+};
+
+const ocr_pdf = {
+  name: 'ocr_pdf', group: 'decode', host: true,
+  desc: 'Leer un PDF escaneado con reconocimiento óptico. Devuelve las filas con una confianza por página. Si la confianza es baja, decilo antes de ingerir: un dígito mal leído en un escaneo es indistinguible de uno bien leído.',
+  params: {
+    type:'object',
+    properties:{
+      bytes:{ type:'array', items:{ type:'number' } },
+      pages:{ type:'array', items:{ type:'number' }, description:'Páginas 1-based. Por defecto sólo la primera.' },
+      name:{ type:'string' }
+    },
+    required:['bytes']
+  },
+  run: async (args) => {
+    const r = await host('ocr_pdf', { bytes: Uint8Array.from(args.bytes || []), pages: args.pages, dpi: args.dpi });
+    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
+    if(!r.ok) return { ok:false, reason:'ocr-unavailable', reason_es: r.reason, missing: r.missing };
+    /* The row assembly lives in tables.js with the rest of the geometry, so
+       the scanned path and the digital path agree on what a cell is. */
+    const flat = [];
+    for(const p of r.pages || []) for(const row of p.rows || []) flat.push(row);
+    const built = ocrToGrid(flat);
+    if(!built.grid.length){
+      return { ok:false, reason:'empty', reason_es:'El OCR no encontró ninguna fila con dos columnas. Probá con pdf_pages_as_images.' };
+    }
+    const res = finishHold((args.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'PDF escaneado', built.grid, {
+      columns: built.columns, meanConf: r.meanConf, ocr: true,
+      caution: (built.meanConf || 0) < 80
+        ? 'La confianza del OCR es ' + built.meanConf + '%. Decile al usuario que este archivo fue leído a imagen y puede tener errores.'
+        : null
+    });
+    return res;
+  }
+};
+
+const pdf_pages_as_images = {
+  name: 'pdf_pages_as_images', group: 'decode', host: true,
+  desc: 'Renderizar páginas de un PDF como imágenes PNG, para pasárselas a un modelo con visión. Usarlo sólo si ocr_pdf no alcanza: sellos, celdas combinadas o bloques rotados.',
+  params: {
+    type:'object',
+    properties:{
+      bytes:{ type:'array', items:{ type:'number' } },
+      pages:{ type:'array', items:{ type:'number' } },
+      dpi:{ type:'number', description:'150 por defecto; hasta 300.' }
+    },
+    required:['bytes']
+  },
+  run: async (args) => {
+    const r = await host('pdf_png', {
+      bytes: Uint8Array.from(args.bytes || []),
+      pages: args.pages && args.pages.length ? args.pages : [1],
+      dpi: args.dpi || 150
+    });
+    if(r.hostUnavailable) return { ok:false, reason:'no-host', reason_es: r.reason_es };
+    if(!r.ok) return { ok:false, reason:'unreadable', reason_es: r.reason };
+    return {
+      ok:true,
+      images: (r.images || []).map(i => ({
+        page: i.page,
+        /* data URI rather than raw bytes: the vision API takes an image part,
+           and a 400 KB byte array is not one. */
+        mime: 'image/png',
+        dataUri: bytesToDataUri(i.png)
+      }))
+    };
+  }
+};
+
+function bytesToDataUri(bytes){
+  let s = '';
+  const chunk = 0x8000;
+  for(let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  return 'data:image/png;base64,' + btoa(s);
+}
+
+/* ---------------------------------------------------------------
+   C · schema inference
+   --------------------------------------------------------------- */
+const profile_table = {
+  name: 'profile_table', group: 'schema',
+  desc: 'Mirar qué columnas encontró y con qué seguridad. Devuelve una confianza por columna — la fracción de filas que realmente encajan en ese papel — y la convención de signo de la columna de importes. Leelo en voz alta antes de ingerir.',
+  params: {
+    type:'object',
+    properties:{ extract_id:{ type:'string' } },
+    required:['extract_id']
+  },
+  run: async (args) => {
+    const x = get(args.extract_id);
+    if(!x) return { ok:false, reason:'not-found', reason_es:'No encuentro ese extracto. Vuelvé a leer el archivo.' };
+    if(!x.profile) return { ok:false, reason:'unreadable', reason_es: x.profileError };
+    const p = x.profile;
+    return {
+      ok:true, extract_id: x.id, name: x.name,
+      headerRow: p.headerIndex,
+      /* A named header is worth saying out loud: the agent did not guess. */
+      headerNamed: p.named,
+      roles: p.roles.map(r => ({
+        column: r.col + 1, role: r.role, label: r.label,
+        confidence: Math.round(r.confidence * 100),
+        sample: (p.sample[r.col] || '').slice(0, 40)
+      })),
+      sign: p.sign,
+      dataRows: p.rows.length - p.start,
+      weakest: p.roles.slice().sort((a, b) => a.confidence - b.confidence)[0] || null
+    };
+  }
+};
+
+const apply_mapping = {
+  name: 'apply_mapping', group: 'schema',
+  desc: 'Convertir la tabla a movimientos usando el perfil guardado, o con correcciones: invert invierte el signo de la columna de importes, acct fuerza el nombre de cuenta. Sirve para probar una corrección antes de decidirla.',
+  params: {
+    type:'object',
+    properties:{
+      extract_id:{ type:'string' },
+      invert:{ type:'boolean', description:'Invertir el signo. Sólo si el perfil lo marcó como sospechoso.' },
+      acct:{ type:'string' },
+      cur:{ type:'string', description:'UYU o USD, si el archivo no trae la columna.' }
+    },
+    required:['extract_id']
+  },
+  run: async (args) => {
+    const res = rowsOf(args.extract_id, { invert: args.invert, acct: args.acct, cur: args.cur });
+    if(res.error) return { ok:false, reason:'unreadable', reason_es: res.error };
+    const rows = res.rows;
+    const income = rows.filter(r => r.amt > 0);
+    return {
+      ok:true, extract_id: args.extract_id, rows: rows.length,
+      fromSavedMapping: !!res.saved,
+      mapping: res.mapping,
+      income: income.length,
+      spend: rows.length - income.length,
+      total: rows.reduce((a, r) => a + r.amt, 0),
+      currencies: Array.from(new Set(rows.map(r => r.cur))),
+      accounts: Array.from(new Set(rows.map(r => r.acct))),
+      /* The two numbers that catch an inverted ledger immediately. */
+      largest: rows.slice().sort((a, b) => Math.abs(b.amt) - Math.abs(a.amt))[0] || null
+    };
+  }
+};
+
+const save_bank_mapping = {
+  name: 'save_bank_mapping', group: 'schema', write: true,
+  desc: 'Recordar el formato de columnas de un banco para que el próximo archivo se lea sin preguntas. Sólo después de que el usuario haya confirmado que los números están bien.',
+  params: {
+    type:'object',
+    properties:{
+      bank:{ type:'string', description:'Nombre del banco tal como lo diría el usuario.' },
+      extract_id:{ type:'string' },
+      invert:{ type:'boolean' }
+    },
+    required:['bank','extract_id']
+  },
+  run: async (args) => {
+    const x = get(args.extract_id);
+    if(!x) return { ok:false, reason:'not-found', reason_es:'No encuentro ese extracto.' };
+    if(!x.mapping){
+      const pre = rowsOf(args.extract_id, { invert: args.invert });
+      if(pre.error) return { ok:false, reason:'unreadable', reason_es: pre.error };
+    }
+    const mapping = x.mapping || { map: x.profile.map, invert: !!args.invert };
+    remember(args.bank, mapping);
+    return { ok:true, bank: args.bank, mapping: mapping, saved: banks() };
+  }
+};
+
+/* ---------------------------------------------------------------
+   D · the truth gate
+   --------------------------------------------------------------- */
+const validate_extract = {
+  name: 'validate_extract', group: 'validate',
+  desc: 'Auditar un extracto ANTES de escribirlo: cantidad de filas, cuentas, monedas, período, duplicados y todo lo que resulte sospechoso. Leé el veredicto en voz alta. No modifica nada.',
+  params: {
+    type:'object',
+    properties:{ extract_id:{ type:'string' } },
+    required:['extract_id']
+  },
+  run: async (args) => {
+    const x = get(args.extract_id);
+    if(!x) return { ok:false, reason:'not-found', reason_es:'No encuentro ese extracto.' };
+    if(!x.rows){ const pre = rowsOf(args.extract_id); if(pre.error) return { ok:false, reason:'unreadable', reason_es: pre.error }; }
+    const f = factsOf(args.extract_id);
+    const bad = f.issues.filter(i => i.level === 'bad');
+    const warn = f.issues.filter(i => i.level === 'warn');
+    return {
+      ok:true, extract_id: args.extract_id, name: x.name,
+      rows: f.rows, accounts: f.accounts, currencies: f.currencies,
+      spanDays: f.span, duplicates: f.duplicates, income: f.income,
+      issues: f.issues,
+      /* A verdict, not a boolean the model has to interpret. "Se ve bien"
+         and "hay dos problemas" are both more useful than `valid: true`. */
+      verdict: bad.length ? 'no' : (warn.length ? 'con reparos' : 'sí'),
+      verdict_es: bad.length
+        ? 'No lo ingiero: ' + bad.map(i => i.text).join(' ')
+        : (warn.length
+          ? 'Se puede ingerir, pero avisale al usuario: ' + warn.map(i => i.text).join(' ')
+          : 'Se ve bien: ' + n0(f.rows) + ' movimientos, ' + f.accounts.length + ' cuenta(s), ' + f.currencies.join(' y ') + '.')
+    };
+  }
+};
+
+const commit_extract = {
+  name: 'commit_extract', group: 'validate', write: true,
+  desc: 'Escribir los movimientos en la aplicación y redibujar. Sólo después de que validate_extract dio un veredicto y el usuario confirmó. Reemplaza el extracto anterior.',
+  params: {
+    type:'object',
+    properties:{
+      extract_id:{ type:'string' },
+      asDemo:{ type:'boolean', description:'Marcarlo como demostración en vez de dato real.' }
+    },
+    required:['extract_id']
+  },
+  run: async (args) => {
+    const x = get(args.extract_id);
+    if(!x) return { ok:false, reason:'not-found', reason_es:'No encuentro ese extracto.' };
+    if(!x.rows){ const pre = rowsOf(args.extract_id); if(pre.error) return { ok:false, reason:'unreadable', reason_es: pre.error }; }
+    const facts = factsOf(args.extract_id);
+    if(!facts.rows) return { ok:false, reason:'empty', reason_es:'No hay movimientos para escribir.' };
+    TX.txns = x.rows;
+    TX.loaded = true;
+    TX.source = x.name;
+    TX.demo = !!args.asDemo;
+    reindex();
+    try { localStorage.setItem('av.v1', JSON.stringify({
+      view: TX.view, cur: TX.cur, days: TX.days, source: TX.source, demo: TX.demo,
+      txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
+    })); } catch { /* private mode; the extract still lives for this session */ }
+    committed(x.id, x.name, x.rows.length);
+    /* Navigate by hand rather than through `go`: importing nav.js here would
+       make the tool layer part of the render path, and the redraw has to
+       happen after the section is actually visible to have a size. */
+    const view = document.getElementById('view-pulso');
+    if(view) view.dataset.active = 'true';
+    try { openConsole(); } catch { /* the panel may be a closed drawer */ }
+    return {
+      ok:true, rows: TX.txns.length, currencies: TX.currencies.slice(),
+      accounts: TX.accounts.slice(), source: TX.source, demo: TX.demo,
+      next: 'go a Pulso y describí el número que acaba de aparecer'
+    };
+  }
+};
+
+/* ---------------------------------------------------------------
+   F · the app
+   --------------------------------------------------------------- */
+const export_rows = {
+  name: 'export_rows', group: 'app',
+  desc: 'Descargar los movimientos actuales como CSV, con las columnas fecha, concepto, categoría, cuenta, moneda e importe. Usa el mismo botón que Ajustes → Datos.',
+  params: {
+    type:'object',
+    properties:{ format:{ type:'string', enum:['csv'], description:'Por defecto, csv.' } },
+    additionalProperties:false
+  },
+  run: async () => {
+    if(!TX.txns.length) return { ok:false, reason:'empty', reason_es: NO_TXNS };
+    exportCsv();
+    return { ok:true, rows: TX.txns.length, file:(TX.demo ? 'aurora-demo' : 'aurora-extracto') + '.csv' };
+  }
+};
+
+const clear_extract = {
+  name: 'clear_extract', group: 'app', write: true,
+  desc: 'Borrar el extracto actual de la aplicación. Destruye los datos: siempre hay que confirmar antes.',
+  params: { type:'object', properties:{}, additionalProperties:false },
+  run: async () => {
+    const had = TX.txns.length;
+    clearData(false);
+    return { ok:true, cleared: had, note:'El extracto se borró. La pantalla quedó en vacío.' };
+  }
+};
+
+/* ---------------------------------------------------------------
+   The registry
+   --------------------------------------------------------------- */
+const DATA_TOOLS = [
+  pick_statements, import_paths, list_extracts,
+  parse_delimited, parse_workbook, parse_pdf, ocr_pdf, pdf_pages_as_images,
+  profile_table, apply_mapping, save_bank_mapping,
+  validate_extract, commit_extract,
+  export_rows, clear_extract
+];
+const SCREEN_TOOLS = [ find_targets, describe_target, highlight, navigate, set_range, set_currency, set_setting ];
+const TOOLS = DATA_TOOLS.concat(SCREEN_TOOLS);
+
+const BY_NAME = TOOLS.reduce((m, t) => { m[t.name] = t; return m; }, {});
+const GROUPS = [
+  ['acquire','Adquirir extractos'],
+  ['decode','Descifrar el archivo'],
+  ['schema','Entender las columnas'],
+  ['validate','Verificar antes de escribir'],
+  ['app','La aplicación'],
+  ['screen','La pantalla']
+];
+
+/** One tool by name, for the loop. */
+function tool(name){ return BY_NAME[name] || null; }
+
+/** The inventory the settings dialog renders: what the agent can touch. */
+function inventoryOf(){
+  return GROUPS.map(([g, label]) => ({
+    group: g, label,
+    tools: TOOLS.filter(t => t.group === g).map(t => ({
+      name: t.name, write: !!t.write, needsApp: !!t.host,
+      desc: t.desc.split('.')[0] + '.'
+    }))
+  }));
+}
+
+/** Every setting, with its current value, so the model never guesses a key. */
+function settingsCatalogue(){
+  const out = describe_settings();
+  for(const s of out) s.value = undefined;
+  return out;
+}
+
+export {
+  BY_NAME, DATA_TOOLS, GROUPS, REASON_ES, SCREEN_TOOLS, TOOLS,
+  inventoryOf, say, settingsCatalogue, tool
+};

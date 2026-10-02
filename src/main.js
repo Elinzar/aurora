@@ -1,4 +1,5 @@
 import { answer } from './agent/answer.js';
+import * as SDK from './agent/sdk/index.js';
 import { say } from './agent/places.js';
 import { go } from './app/nav.js';
 import { DENS } from './charts/density.js';
@@ -49,6 +50,7 @@ window.AV = {
   ringGeom, ringAt,
   analyse, recurrences, redrawAll, openDrill,
   settings: SET,
+  sdk: SDK,
   registry: null
 };
 

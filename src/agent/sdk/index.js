@@ -1,0 +1,28 @@
+/* AGENT/SDK/INDEX */
+
+/* ================================================================
+   THE AGENT SDK, IN ONE PLACE
+   ------------------------------------------------------------
+   `window.AV.sdk` is this object, and it is the whole surface a test
+   or an embedding needs. The product itself never reaches for anything
+   past it.
+
+   The tool registry, the providers, the sign-in helpers and the loop are
+   all exported rather than kept private on purpose: an agent SDK whose
+   tools can only be exercised through the model is an SDK nobody can
+   test without a key, and an agent you cannot test is an agent you
+   cannot trust with a bank statement.
+   ================================================================ */
+
+export { ask, config, configure, context, isBusy, load, status, stop } from './agent.js';
+export { BY_NAME, GROUPS, TOOLS, inventoryOf, settingsCatalogue, tool } from './tools.js';
+export { haveHost, host, hostInfo, resetHostProbe } from './bridge.js';
+export { chat, complete, provider, responses } from './providers.js';
+export { fetchModels, label, normalise, search, testConnection } from './openrouter.js';
+export {
+  SCOPE_IDENTITY, SCOPE_PLAN, authorizeUrl, accountOf, decodeClaims, dynamicClient,
+  exchange, expiring, newAttempt, pkce, refresh, verifyIdToken
+} from './oauth.js';
+export { ocrToGrid, pdfToGrid, pickSheet, tabularity } from './tables.js';
+export { MAPPINGS, banks, forget, history, mappingOf, remember } from './store.js';
+export { mountConnect, runTurn, settingsMarkup, signIn, signOut, syncConnect } from './ui.js';

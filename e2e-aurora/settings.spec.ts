@@ -56,8 +56,11 @@ test.describe('ajustes · tema · densidad · movimiento', () => {
     await expect(page.locator('#settings')).toHaveAttribute('data-open', 'false');
     await openSettings(page);
     await expect(page.locator('#settings-title')).toHaveText('Ajustes');
-    /* Four groups, and every one of them states what it does. */
-    await expect(page.locator('.sgroup')).toHaveCount(4);
+    /* Five groups, and the connection one leads: whether the agent has a
+       model at all is settled before which colour it is. */
+    await expect(page.locator('.sgroup')).toHaveCount(5);
+    await expect(page.locator('.sgroup .micro')).toHaveText(
+      ['Conexión', 'Apariencia', 'Comportamiento', 'Datos', 'Atajos']);
     await expect(page.locator('.srow__d').first()).not.toBeEmpty();
     /* El panel no puede abrirse ya scrolleado: enfocamos el primer control al
        abrir, y un focus() sin preventScroll arrastra el panel hacia abajo y se

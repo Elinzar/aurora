@@ -12,7 +12,7 @@
     "test:dataset": "playwright test --config playwright.aurora.config.ts e2e-aurora/dataset.spec.ts",
     "test:settings": "playwright test --config playwright.aurora.config.ts e2e-aurora/settings.spec.ts",
     "probe": "playwright test --config playwright.probe.config.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && deno check --check-js host/main.js",
     "dataset": "node e2e-aurora/emit-dataset.mjs"
   },
   "devDependencies": {

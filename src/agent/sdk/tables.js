@@ -1,0 +1,255 @@
+/* AGENT/SDK/TABLES */
+
+/* ================================================================
+   REBUILDING A TABLE FROM POSITIONED TEXT
+   ------------------------------------------------------------
+   A PDF statement is not a table. It is a few thousand glyph runs
+   scattered over a page, and the table only exists in the relationship
+   between their coordinates. So this file puts it back together.
+
+   Three passes, in this order, and the order matters:
+     1. runs into rows   — cluster by baseline
+     2. runs into cells  — merge adjacent runs separated by a small gap
+     3. cells into columns — snap to shared x positions, then merge the
+                            sparse ones
+
+   Pass 3 is the one that gets skipped and it is the one that matters. A
+   bank's amount column is right-aligned, so its cells all *end* at the
+   same x and all *start* somewhere different; grouping by left edge
+   makes every amount its own column and hands the reader eight columns
+   of one. Cell centres are what line up.
+   ================================================================ */
+
+const TOL_MIN = 1.6;
+const TOL_MAX = 16;
+
+function median(a){
+  if(!a.length) return 0;
+  const s = a.slice().sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Merge values that fall within `tol` of each other. */
+function cluster(values, tol){
+  const s = values.slice().sort((a, b) => a - b);
+  /** @type {{v: number, n: number}[]} */
+  const out = [];
+  for(const v of s){
+    const last = out[out.length - 1];
+    if(last && v - last.v <= tol){ last.n++; last.v = (last.v * last.n + v) / (last.n + 1); }
+    else out.push({ v, n: 1 });
+  }
+  return out;
+}
+
+/** 1 · runs → rows, by baseline. PDF y grows upwards, so descending is
+ *  top-down and the caller's grid reads in the order a human reads. */
+function rowsOf(items){
+  const hs = items.map(i => i.h).filter(h => h > 0);
+  const tol = Math.min(TOL_MAX, Math.max(TOL_MIN, median(hs) * 0.55));
+  const sorted = items.slice().sort((a, b) => b.y - a.y || a.x - b.x);
+  /** @type {{y: number, items: any[]}[]} */
+  const rows = [];
+  for(const it of sorted){
+    const last = rows[rows.length - 1];
+    if(last && Math.abs(last.y - it.y) <= tol) last.items.push(it);
+    else rows.push({ y: it.y, items: [it] });
+  }
+  return rows;
+}
+
+/** 2 · runs → cells. Two runs separated by less than about a space belong to
+ *  the same word, and PDF producers split words constantly. */
+function cellsOf(rowItems){
+  const xs = rowItems.slice().sort((a, b) => a.x - b.x);
+  const widths = xs.map(i => i.w).filter(w => w > 0);
+  /* A run's width is not always populated, so fall back to characters: a
+     space is about half an em. */
+  const space = Math.max(2, widths.length ? median(widths) / Math.max(1, median(xs.map(i => i.str.length)) || 4) : 6);
+  const gap = space * 1.15;
+  /** @type {{x: number, w: number, text: string}[]} */
+  const cells = [];
+  for(const it of xs){
+    const last = cells[cells.length - 1];
+    const right = last ? last.x + last.w : -Infinity;
+    if(last && it.x - right <= gap){
+      last.text += (last.text && it.str && !/\s$/.test(last.text) && !/^\s/.test(it.str) ? ' ' : '') + it.str;
+      last.w = Math.max(last.w, it.x + it.w - last.x);
+    } else cells.push({ x: it.x, w: it.w, text: it.str });
+  }
+  return cells.map(c => ({ x: c.x, cx: c.x + c.w / 2, text: c.text.trim() })).filter(c => c.text);
+}
+
+/**
+ * 3 · cells → columns, by shared centre. Columns that only a couple of rows
+ * reach are noise — a stray footnote, a page number — and get merged into
+ * their neighbour rather than becoming a column that is 4% full.
+ */
+function columnsOf(rowCells, minRows){
+  const centers = [];
+  for(const cells of rowCells) for(const c of cells) centers.push(c.cx);
+  const width = median(rowCells.flat().map(c => c.w || 0)) || 40;
+  const tol = Math.max(3, width * 0.75);
+  const cols = cluster(centers, tol).filter(c => c.n >= minRows);
+  if(!cols.length) return [];
+  /* Keep only the centres that survived, merged again: two clusters can sit
+     within tol of each other and the filter above does not de-duplicate. */
+  const kept = [];
+  for(const c of cols){
+    const last = kept[kept.length - 1];
+    if(last && c.v - last.v <= tol) last.v = (last.v + c.v) / 2;
+    else kept.push({ v: c.v });
+  }
+  return kept.map(k => k.v).sort((a, b) => a - b);
+}
+
+/**
+ * Positional runs → a rectangular grid.
+ *
+ * @param {{page:number,str:string,x:number,y:number,w:number,h:number}[]} items
+ * @param {{minColumnRows?: number, maxPages?: number}} [opts]
+ * @returns {{grid: string[][], pages: number[], columns: number}}
+ */
+function pdfToGrid(items, opts){
+  opts = opts || {};
+  const minRows = opts.minColumnRows || 3;
+  const pages = [];
+  const byPage = new Map();
+  for(const it of items || []){
+    if(!it || !String(it.str || '').trim()) continue;
+    const p = it.page || 1;
+    if(!byPage.has(p)){ byPage.set(p, []); pages.push(p); }
+    byPage.get(p).push(it);
+  }
+  pages.sort((a, b) => a - b);
+  const limit = opts.maxPages || pages.length;
+
+  /** @type {string[][]} */
+  const grid = [];
+  let columns = 0;
+  for(let pi = 0; pi < Math.min(pages.length, limit); pi++){
+    const pageRows = rowsOf(byPage.get(pages[pi])).map(r => cellsOf(r.items));
+    if(!pageRows.length) continue;
+    /* Columns are detected across the whole document, not per page: a table
+       that continues over a page break has the same columns on both, and
+       detecting them per page invents a new set on the second. */
+    const cols = columnsOf(pageRows, Math.min(minRows, Math.max(1, Math.floor(pageRows.length * 0.25))));
+    if(cols.length > columns) columns = cols.length;
+    for(const cells of pageRows){
+      const row = new Array(cols.length).fill('');
+      for(const c of cells){
+        /* Assign to the nearest column centre. Nearest, not first-after: a
+           run whose centre sits between two columns belongs to whichever it
+           is closer to, and clamping the index keeps the row rectangular. */
+        let best = 0, bd = Infinity;
+        for(let i = 0; i < cols.length; i++){
+          const d = Math.abs(cols[i] - c.cx);
+          if(d < bd){ bd = d; best = i; }
+        }
+        const at = cols.length ? Math.min(cols.length - 1, Math.max(0, best)) : 0;
+        row[at] = row[at] ? (row[at] + ' ' + c.text) : c.text;
+      }
+      if(row.some(c => c.trim())) grid.push(row.map(c => c.trim()));
+    }
+  }
+  /* Trim empty columns from the outside in — a left gutter is common in
+     generated statements and it shifts every column index by one. */
+  while(grid.length && columns && grid.every(r => !r[0])){ grid.forEach(r => r.shift()); columns--; }
+  while(grid.length && columns && grid.every(r => !r[columns - 1])){ grid.forEach(r => r.pop()); columns--; }
+  return { grid, pages: pages.slice(0, limit), columns };
+}
+
+/* ---------------------------------------------------------------
+   OCR
+   --------------------------------------------------------------- */
+const OCR_SPLIT = /\s{2,}/;
+
+/**
+ * OCR lines → a grid.
+ *
+ * The column rule is runs of two or more spaces, which is how tesseract.js
+ * renders a gap between detected text blocks. A single space inside
+ * "SUPERMERCADO DISCO" is not a boundary, and splitting on it turns one
+ * merchant into two columns — which then reads as a description with a
+ * mysterious numeric tail.
+ *
+ * @param {{cells: string[], conf?: number}[]} rows
+ */
+function ocrToGrid(rows){
+  const grid = [];
+  let conf = 0, n = 0;
+  for(const r of rows || []){
+    const cells = Array.isArray(r.cells) ? r.cells : [];
+    if(!cells.length) continue;
+    const clean = cells.map(c => String(c).trim()).filter(Boolean);
+    if(!clean.length) continue;
+    grid.push(clean);
+    if(typeof r.conf === 'number'){ conf += r.conf; n++; }
+  }
+  if(grid.length){
+    const w = Math.max.apply(null, grid.map(r => r.length));
+    for(const r of grid) while(r.length < w) r.push('');
+  }
+  return { grid, columns: grid.length ? grid[0].length : 0, meanConf: n ? Math.round(conf / n) : 0 };
+}
+
+/* ---------------------------------------------------------------
+   Choosing among sheets, and saying how sure we are
+   --------------------------------------------------------------- */
+const DIGIT = /[\d.,]/;
+const DATELIKE = /\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}/;
+const NUMLIKE = /^\s*[-+(]?\s*\$?\s*\d[\d.,]*\s*%?\)?\s*$/;
+
+/** How much of a grid looks like money or dates. 0 means a cover page. */
+function tabularity(grid){
+  if(!grid.length) return 0;
+  let hits = 0;
+  for(const r of grid){
+    if(!r || r.length < 2) continue;
+    let money = 0;
+    for(const c of r){
+      const s = String(c || '');
+      if(DATELIKE.test(s) || NUMLIKE.test(s)) money++;
+    }
+    if(money >= 2) hits++;
+  }
+  return hits / grid.length;
+}
+
+/**
+ * Pick the sheet that holds the statement, and report the ranking rather than
+ * only the winner. "Hoja 3, que es la única con fechas e importes" is
+ * something the user can agree with; a silent choice is something they have
+ * to find out about later, from the numbers.
+ *
+ * @param {{name: string, rows: string[][]}[]} sheets
+ */
+function pickSheet(sheets){
+  const ranked = (sheets || []).map(s => {
+    const rows = s.rows || [];
+    const dates = countMatches(rows, DATELIKE);
+    const nums = countMatches(rows, NUMLIKE);
+    /* A score weighted toward dates, because a statement's rows are dated
+       and a cover page's are not; a column of bare numbers appears on a
+       summary sheet too. */
+    const score = dates * 2 + nums + tabularity(rows) * 10;
+    return { name: s.name, rows: rows.length, dates, nums, score };
+  }).sort((a, b) => b.score - a.score);
+  const best = ranked[0];
+  return {
+    ranked,
+    name: best && best.score > 0 ? best.name : null,
+    confident: !!(best && best.dates >= 3 && best.nums >= 3),
+    why: best && best.score > 0
+      ? '"' + best.name + '" tiene ' + best.dates + ' fechas y ' + best.nums + ' importes'
+      : 'ninguna hoja parece un extracto'
+  };
+}
+function countMatches(grid, rx){
+  let n = 0;
+  for(const r of grid || []) for(const c of r || []) if(rx.test(String(c || ''))) n++;
+  return n;
+}
+
+export { DATELIKE, NUMLIKE, cellsOf, cluster, columnsOf, countMatches, median, ocrToGrid, pdfToGrid, pickSheet, rowsOf, tabularity };
