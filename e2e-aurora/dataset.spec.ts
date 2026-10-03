@@ -140,6 +140,17 @@ test.describe('12 · el extracto de cinco meses', () => {
   test('12.3 los números del archivo y los de la app son el mismo número', async ({ page }) => {
     const { rows } = readCsv();
     await boot(page);
+    /* The file is loaded HERE. It was not: this test booted the app and
+       compared the CSV on disk against whatever extract the demo generator
+       produced that day, which is a different dataset that happened to agree
+       on the day the CSV was emitted. The demo is anchored to today's date,
+       so the agreement expired at midnight and the test started failing for
+       a reason that had nothing to do with the parity it claims to measure.
+
+       A parity test has to compare the SAME bytes on both sides: the test
+       parses the file, the app parses the file. */
+    await page.locator('#file').setInputFiles(CSV_PATH);
+    await page.waitForTimeout(1600);
     /* Se calcula desde los datos crudos de la app, no desde lo que muestra:
        si el resumen de la pantalla estuviera mal, compararlo contra el
        archivo taparía el error en vez de encontrarlo. */

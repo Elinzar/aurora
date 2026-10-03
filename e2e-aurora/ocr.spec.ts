@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 /**
  * OCR, and every way a statement arrives.
@@ -299,6 +300,41 @@ test('1.5 the policy that ships permits WASM, and dev sends the SAME one', async
     }
     expect(hostCsp, 'el host de Deno y el de desarrollo mandan políticas distintas')
       .toBe(csp);
+  });
+
+  test('1.6 the package CARRIES the instrument, and the dev server cannot prove it', async ({ request }) => {
+    /* This is the defect behind "404 — no está en el paquete".
+
+       `deno desktop` embeds the entrypoint's own directory — host/. The
+       instrument lives one level up, so the compiled binary resolved ROOT to
+       a virtual directory that held nothing but the host, answered every
+       request with a 404, and opened its window on that 404. Meanwhile
+       `deno task app` serves the real project directory and the entire suite
+       was green: identical code, two different filesystems, and only one of
+       them is what the user gets.
+
+       So the flags that decide what goes in the package are asserted here.
+       They are one word away from gone and nothing else in the repo depends
+       on them. */
+    const cfg = JSON.parse(readFileSync('deno.json', 'utf8')) as { tasks?: Record<string, string> };
+    for (const task of ['build', 'pack']) {
+      const cmd = cfg.tasks?.[task] || '';
+      for (const asset of ['--include index.html', '--include src', '--include vendor']) {
+        expect(cmd, `deno task ${task} no empaqueta ${asset.replace('--include ', '')}`).toContain(asset);
+      }
+    }
+
+    /* And when a packaged binary is up, the proof is an asset served out of
+       the embedded filesystem: the 4.8 MB detector, whole, not a 404 page
+       that happens to be 30 bytes long. Optional, exactly like the host half
+       of 1.5 — `npm test` must not require a second daemon. */
+    const packed = process.env.AV_PACKED_URL;
+    if (!packed) return;
+    expect((await request.get(`${packed}/index.html`)).status(),
+      'el binario empaquetado no sirve el instrumento').toBe(200);
+    const det = await request.get(`${packed}/vendor/rapidocr/models/det.onnx`);
+    expect(det.status(), 'los modelos no viajan dentro del paquete').toBe(200);
+    expect((await det.body()).byteLength, 'el detector llegó truncado').toBeGreaterThan(4_000_000);
   });
 });
 

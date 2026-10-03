@@ -56,7 +56,16 @@ const ISOLATION = {
 /* serve.js lives in host/lib/, so the project root is two levels up. `../`
    resolved to host/ itself: the server started, answered, and 404'd every
    real asset — index.html, the modules, the demo CSV. Nothing about the
-   response said "wrong directory", it just looked like an empty package. */
+   response said "wrong directory", it just looked like an empty package.
+
+   The same expression is also correct inside the compiled app, and that is not
+   a coincidence worth breaking. In a `deno compile`/`deno desktop` binary
+   `import.meta.url` is a path inside the payload's virtual filesystem, so
+   this resolves to the root of that snapshot — and `--include` in the build
+   task is what decides whether the snapshot has anything in it. Without those
+   flags the packaged window opened on "404 — no está en el paquete" while
+   the headless build served the whole product: identical code, two different
+   filesystems. */
 const ROOT = new URL("../../", import.meta.url);
 
 import { route } from "./api.js";
