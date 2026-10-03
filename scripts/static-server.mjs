@@ -29,6 +29,10 @@ const MIME = {
   '.wasm': 'application/wasm',
   '.gz': 'application/gzip',
   '.onnx': 'application/octet-stream',
+  /* The typefaces the artifact carries. Under nosniff a font served as
+     octet-stream is refused, and the app falls back to whatever the host
+     happens to have — the exact non-self-containment this product forbids. */
+  '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -58,7 +62,8 @@ const ISOLATION = {
  * `host/lib/serve.js` must be changed together. */
 const CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; " +
-  "style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:";
+  "style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:; " +
+  "font-src 'self';";
 
 createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -76,7 +81,11 @@ createServer((req, res) => {
     return;
   }
 
-  const filePath = normalize(join(ROOT, urlPath));
+  /* The directory root is the app, the same as the desktop host. `join(ROOT,'/')`
+     is the root *directory*, which is not a file, so it fell through to a 404 —
+     and the whole suite navigates to /index.html explicitly, so nothing noticed.
+     A human who types the port gets a blank page. */
+  const filePath = normalize(join(ROOT, urlPath === '/' ? '/index.html' : urlPath));
   if (!filePath.startsWith(normalize(ROOT))) {
     res.writeHead(403).end('forbidden');
     return;
@@ -95,5 +104,5 @@ createServer((req, res) => {
     res.writeHead(404).end('not found');
   }
 }).listen(PORT, () => {
-  console.log(`static server: http://localhost:${PORT}/asistente-financiero.html`);
+  console.log(`static server: http://localhost:${PORT}/`);
 });

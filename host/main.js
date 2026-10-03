@@ -56,16 +56,75 @@ if (hasWindow) {
 
   bindAll(win);
 
-  /* The window may already be up and pointed at whatever the runtime's default
-     page was. Navigating is idempotent here and guarantees the instrument is
-     what the user sees even if the runtime's placeholder is still showing. */
-  win.addEventListener("load", () => {
+  /* ---------------------------------------------------- navigate ---
+     ONCE. The previous version navigated from inside a `load` listener,
+     and `load` fires on every navigation — so navigating fired `load`,
+     which navigated again. 153 full boots in 22 seconds, which is what
+     "it flickers" looks like from the other side of the window.
+
+     The guard that was supposed to prevent it read
+     `win.webContents?.getURL?.()`. That API does not exist on
+     Deno.BrowserWindow: its own properties are windowId, navigate,
+     reload, executeJs, openDevtools, onload, onclose and the input
+     handlers. `webContents` was undefined, `getURL` was never called,
+     `!at` was true, and the guard let every pass through.
+
+     Navigating once, outside the listener, is what makes the loop
+     structurally impossible rather than guarded against. */
+  win.navigate(`${origin}/index.html`);
+
+  /* --------------------------------------------------- diagnostics ---
+     A native window is the only place in this product where a thrown
+     error has nowhere to go: there is no console and no devtools wired
+     to a terminal, so the window renders, the app underneath is dead,
+     and nothing says so. `executeJs` reads the page's own log out of
+     the renderer and prints it here, where it survives.
+
+     This replaces an earlier version that posted to a `/__diag` route.
+     That never produced a single line — not because the route was
+     wrong, but because the page-side reporter was an inline <script>
+     and the CSP is `script-src 'self'`, so the browser blocked it
+     before it ran. The log is now a module and this is the transport. */
+  const PUMP = setInterval(async () => {
     try {
-      const at = /** @type {any} */ (win).webContents?.getURL?.();
-      if (!at || !at.startsWith(origin)) win.navigate(`${origin}/index.html`);
+      const r = /** @type {{ok: boolean, value: string} | null} */ (
+        await win.executeJs(
+          "(window.AV && AV.log) ? JSON.stringify(AV.log.drain()) : null",
+        )
+      );
+      if (!r || r.ok !== true) return;
+      for (const e of JSON.parse(String(r.value))) {
+        console.error("[av " + e.t + " " + e.k + "] " + e.m);
+      }
     } catch {
-      win.navigate(`${origin}/index.html`);
+      /* The window is closed or mid-navigation. Nothing to report and
+         nothing to recover: the next tick will find the page again. */
     }
+  }, 900);
+
+  /* The state snapshot. The log says what happened; this says what the
+     product currently IS — the extract that arrived, the screens that
+     measured, the chart that submitted no geometry. A window can look
+     entirely plausible while holding none of that. */
+  let ticks = 0;
+  const REPORT = setInterval(async () => {
+    if(++ticks % 6) return;
+    try {
+      const r = /** @type {{ok: boolean, value: string} | null} */ (
+        await win.executeJs(
+          "(window.AV && AV.log) ? JSON.stringify(AV.log.report()) : null",
+        )
+      );
+      if (r && r.ok === true) console.error("[av state] " + String(r.value));
+      else console.error("[av state] raw=" + JSON.stringify(r));
+    } catch (e) {
+      console.error("[av state] threw: " + (/** @type {any} */ (e)?.message ?? e));
+    }
+  }, 1500);
+
+  win.addEventListener("close", () => {
+    clearInterval(PUMP);
+    clearInterval(REPORT);
   });
 }
 

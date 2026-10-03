@@ -1,6 +1,7 @@
 
-import { VS_QUAD, fitCanvas, mkProg } from './core.js';
+import { VS_QUAD, fitCanvas, mkProg, ask2D } from './core.js';
 import { $, CALM, T, clamp, lerp } from '../util/dom.js';
+import { log } from '../util/log.js';
 /* GL/VEIL */
 
 /* ================================================================
@@ -13,8 +14,11 @@ import { $, CALM, T, clamp, lerp } from '../util/dom.js';
    ================================================================ */
 const Veil = (function(){
   const cv = $('#veil');
-  const gl = cv.getContext('webgl2', { alpha:false, antialias:false, depth:false });
-  if(!gl) return { render(){}, resize(){}, theme(){}, energy(){}, pointer(){}, stop(){} };
+  /* `ask2D` says what came back. The previous `if(!gl) return stub` turned
+     "this engine cannot draw the substrate" into a page that looks styled
+     and has no background, with nothing said anywhere. */
+  const gl = ask2D(cv, { alpha:false, antialias:false, depth:false }, 'veil');
+  if(!gl) return { render(){}, resize(){}, theme(){}, energy(){}, pointer(){}, stop(){}, ok:false };
   const pr = mkProg(gl, VS_QUAD, `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse; uniform float uEnergy, uMode;
@@ -71,7 +75,26 @@ void main(){
     gl.uniform3f(pr.loc('uLift'), T.veilLift[0], T.veilLift[1], T.veilLift[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  function frame(){ draw(); st.raf = requestAnimationFrame(frame); }
+  /* A fullscreen fragment shader over every pixel, on a software renderer,
+     is the most expensive thing in the product. If it is over budget the
+     whole window stutters, and "the window flickers" is the symptom the
+     user sees — so the cost is measured, not guessed at. */
+  let last = 0, worst = 0, over = 0, frames = 0;
+  function frame(now){
+    if(last){
+      const dt = now - last;
+      if(dt > worst) worst = dt;
+      if(dt > 34) over++;
+      if(++frames % 120 === 0){
+        log('veil', 'fps=' + Math.round(1000 / Math.max(worst, 1)) + ' worst=' + worst.toFixed(1) +
+          'ms over33=' + over + ' size=' + cv.width + 'x' + cv.height);
+        worst = 0; over = 0;
+      }
+    }
+    last = now || 0;
+    draw();
+    st.raf = requestAnimationFrame(frame);
+  }
   frame();
   return {
     /* Pinta un fotograma ahora, sin esperar al bucle. Lo usan el redimensionado
@@ -87,7 +110,8 @@ void main(){
       const f = fitCanvas(cv);
       st.tx = cx; st.ty = 1 - (cy / Math.max(f.h, 1));
     },
-    stop(){ cancelAnimationFrame(st.raf); }
+    stop(){ cancelAnimationFrame(st.raf); },
+    ok: true
   };
 })();
 export { Veil };

@@ -5,6 +5,7 @@ import { TX } from '../data/state.js';
 import { fitCanvas } from '../gl/core.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$ } from '../util/dom.js';
+import { log } from '../util/log.js';
 import { renderOrbita } from '../views/orbita.js';
 import { renderPulso } from '../views/pulso.js';
 import { renderRegistro } from '../views/registro.js';
@@ -49,6 +50,11 @@ function go(view, o){
   if(Spot.live && !Spot.anyVisible()) Spot.stop();
   requestAnimationFrame(() => { fitCanvas($('#veil')); redrawAll(); });
   setTimeout(() => Spot.sync(), 60);
+  /* Every navigation is logged with the reason it was requested, because
+     "it goes to the wrong screen" is only diagnosable if the screens the
+     app actually visited are on record. */
+  log('nav', view + (same ? ' (same)' : '') + (o.from ? ' from=' + o.from : '') +
+    ' · halo=' + (Spot.live ? 'live' : 'idle'));
 }
 /* La ingesta es un cajón, no una pantalla: la app abre en Pulso y el extracto
    está a un clic desde cualquier lado. También se acepta soltar el archivo en

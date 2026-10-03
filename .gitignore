@@ -13,3 +13,10 @@ playwright-report/
 host.so
 aurora-veil
 .agentrun.log
+
+# Throwaway diagnostics from a session: a one-off engine probe, a packed-server
+# probe, and a screenshot left at the repo root. None are referenced by the
+# suite or the build.
+/probe-webkit.mjs
+/image-*.png
+/.probe-packed.mjs

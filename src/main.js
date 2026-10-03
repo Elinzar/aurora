@@ -15,6 +15,8 @@ import { Veil } from './gl/veil.js';
 import { Spot } from './spot/spot.js';
 import { AN, INS, REC } from './views/pulso.js';
 import { FILT, openDrill } from './views/registro.js';
+import * as LOG from './util/log.js';
+import { onRestore, restoreAll } from './gl/core.js';
 /* ================================================================
    AURORA VEIL — entry point
    ------------------------------------------------------------
@@ -51,7 +53,21 @@ import { FILT, openDrill } from './views/registro.js';
   analyse, recurrences, redrawAll, openDrill,
   settings: SET,
   sdk: SDK,
+  log: LOG,
   registry: null
 };
+
+/* ------------------------------------------------------ boot log ---
+   Everything below has already run by the time this file executes —
+   the imports are hoisted and evaluated first — so "did the module
+   graph load" is not observable here. What is observable is what
+   booted and what the engine turned out to be. */
+LOG.log('boot', 'module graph loaded · regions=' + document.querySelectorAll('[data-od-id]').length +
+  ' · canvases=' + document.querySelectorAll('canvas').length);
+LOG.logGL();
+
+/* A lost context has to be rebuilt from the shaders, not merely
+   awaited: the program objects belonged to the context that died. */
+onRestore(function(){ restoreAll(); });
 
 init();

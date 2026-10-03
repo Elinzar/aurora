@@ -151,7 +151,23 @@ export async function handler(req) {
     return notFound();
   }
   const pathname = parsed.pathname;
+  if (pathname !== "/healthz") console.error("[req]", req.method, pathname);
   if (pathname === "/healthz") return new Response("ok", { headers: { "content-type": "text/plain" } });
+
+  /* A native window is the one place where a JavaScript error is invisible to
+     the person who launched it: the window renders, the error does not appear
+     anywhere, and the app underneath is dead. There is no devtools and no
+     console to read. So the page ships one line that posts anything thrown,
+     and the host prints it where stdout is kept. */
+  if (pathname === "/__diag" && req.method === "POST") {
+    try {
+      const entry = JSON.parse((await req.text()) || "{}");
+      console.error("[diag]", entry.kind, entry.text);
+    } catch {
+      console.error("[diag] unreadable");
+    }
+    return new Response("ok", { headers: { "content-type": "text/plain" } });
+  }
 
   /* The bridge, before the filesystem. Under `deno desktop` the webview has
      these functions injected and never reaches this route; under a headless
@@ -191,7 +207,7 @@ export async function handler(req) {
       // or `new Function()`, and it does not loosen `default-src`, so the
       // guarantee above still holds — no remote script, ever.
       "content-security-policy":
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:",
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:; font-src 'self';",
       "x-content-type-options": "nosniff",
     },
   });

@@ -3,6 +3,7 @@ import { config as sdkConfig } from '../agent/sdk/agent.js';
 import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
 import { readFile } from './files.js';
+import { log } from '../util/log.js';
 import { closeIntake, intakeOpen, openIntake, renderIntake, syncCur, syncPeriod, toast } from './intake.js';
 import { go } from './nav.js';
 import { redrawAll } from './redraw.js';
@@ -311,6 +312,7 @@ function restore(){
   TX.view = VIEWS.indexOf(d.view) >= 0 ? d.view : 'pulso';
   TX.cur = d.cur || 'UYU'; TX.days = [7, 30, 90, 150].indexOf(d.days) >= 0 ? d.days : 30;
   reindex();
+  log('ingest', 'restored from storage · rows=' + TX.txns.length + ' · ' + TX.source);
 }
 function init(){
   wireSettings();
@@ -349,6 +351,7 @@ function init(){
     reindex(); save();
     openConsoleIfDocked();
     go('pulso');
+    log('ingest', 'demo extract generated · rows=' + TX.txns.length + ' · seed=fixed');
     if(!resumed){
       setTimeout(() => {
         say('Cargué <b>' + n0(TX.txns.length) + '</b> movimientos de <b>demostración</b>, generados con semilla fija: la herramienta es real, los números no. Te los marco como ficticios en todas partes. Decime <em>"¿en qué gasté más?"</em> o <em>"señalamé la palanca"</em>.',

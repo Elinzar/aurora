@@ -1,5 +1,10 @@
-import { S } from '../charts/anim.js';
-import { DPR, fitCanvas, mkProg } from './core.js';
+/* The stage cache `S` from anim.js is NOT imported here, and the reason is
+   worth keeping: `drawRects` and `drawSegs` both declare a local
+   `const S = 9 * 4` for the instance stride, which shadows the import. The
+   import was dead, and a name that means "the float stride" in one scope and
+   "the stage registry" in another is a trap. */
+import { DPR, fitCanvas, mkProg, ask2D } from './core.js';
+import { log } from '../util/log.js';
 import { $ } from '../util/dom.js';
 /* GL/STAGE */
 
@@ -68,8 +73,8 @@ void main(){
 
 function Stage(canvasId){
   const cv = $(canvasId);
-  if(!cv) return null;
-  const gl = cv.getContext('webgl2', { alpha:true, antialias:true, premultipliedAlpha:false });
+  if(!cv){ log('gl-fail', 'stage ' + canvasId + ': no such canvas'); return null; }
+  const gl = ask2D(cv, { alpha:true, antialias:true, premultipliedAlpha:false }, 'stage:' + canvasId);
   if(!gl) return null;
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -78,6 +83,7 @@ function Stage(canvasId){
   const SP = mkProg(gl, STK_VS, STK_FS, ['aA','aB','aCol','aW']);
   const rBuf = gl.createBuffer(), sBuf = gl.createBuffer();
   let rects = [], segs = [];
+  let last = null;
 
   /* El divisor del 0 tiene que volver a cero aquí. Los pases instanciados
      dejan los suyos en 1, y si el 0 se queda en 1 el quad —que es la geometría
@@ -130,6 +136,10 @@ function Stage(canvasId){
   }
   return {
     canvas: cv,
+    /* One rect is 9 floats (x,y,w,h,r,g,b,a,radius) and one segment is 9
+       (x0,y0,x1,y1,r,g,b,a,w). Both strides are 9; reading 8 makes the
+       segment count fractional, which is how a wrong stride announces
+       itself instead of hiding. */
     begin(){ fitCanvas(cv); rects = []; segs = []; return this; },
     rect(x, y, w, h, c, r){ if(w > 0.02 && h > 0.02) rects.push(x, y, w, h, c[0], c[1], c[2], c[3], r || 0); return this; },
     line(x0, y0, x1, y1, c, w){ segs.push(x0, y0, x1, y1, c[0], c[1], c[2], c[3], w || 1); return this; },
@@ -146,8 +156,13 @@ function Stage(canvasId){
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       drawRects(); drawSegs();
+      last = { rects: rects.length / 9, segs: segs.length / 9, err: gl.getError() };
       return this;
-    }
+    },
+    /* How much geometry the last `end()` actually submitted. A chart that
+       draws nothing and a chart that draws off-screen look identical from
+       the outside, and this is the only number that tells them apart. */
+    count(){ return last ? last.rects + 'r/' + last.segs + 's' + (last.err ? ' GL_ERROR=' + last.err : '') : 'never drawn'; }
   };
 }
 export { RECT_FS, RECT_VS, STK_FS, STK_VS, Stage };

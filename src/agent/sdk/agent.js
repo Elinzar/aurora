@@ -1,6 +1,7 @@
 import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
 import { host, hostInfo } from './bridge.js';
 import { chat, complete, provider, responses } from './providers.js';
+import { log } from '../../util/log.js';
 /* AGENT/SDK/AGENT */
 
 /* ================================================================
@@ -300,6 +301,9 @@ async function ask(text, hooks){
      what a tool can do — and a tool the model cannot see is a tool it cannot
      decide to use. */
   const tools = menu.map(t => ({ name:t.name, description:t.desc, params:t.params }));
+  log('agent', 'turn start · provider=' + providerId + ' · model=' + (wireCfg.model || '?') +
+    ' · tools=' + tools.length + ' · history=' + (conv.length - 2) +
+    ' · "' + asked.slice(0, 120) + '"');
 
   const used = [];
   /* Every tool call that came back `ok:false`, kept so that a turn which
@@ -317,6 +321,7 @@ async function ask(text, hooks){
         turn = await complete(providerId, wireCfg, conv, tools, hooks.fetchImpl);
       } catch (e){
         lastError = { message: (e && e.message) || String(e), status: e && e.status, provider: providerId };
+        log('agent', 'provider error · step=' + step + ' · status=' + (e && e.status) + ' · ' + lastError.message);
         return { ok:false, reason:'provider-error', reason_es: 'El modelo no respondió: ' + lastError.message,
           status: lastError.status, provider: providerId, steps: used };
       }
@@ -372,6 +377,12 @@ async function ask(text, hooks){
         let result;
         try { result = await t.run(call.args || {}, { session: hooks.session }); }
         catch (e){ result = { ok:false, reason:'threw', reason_es: (e && e.message) || String(e) }; }
+        /* Every call is on record with its arguments and its verdict. A model
+           that calls the wrong tool twelve times is a specific, fixable bug,
+           and without this line the only evidence is a silence. */
+        log('tool', call.name + ' → ' + (result && result.ok !== false ? 'ok' : 'FAIL ' + (result && result.reason || '?')) +
+          ' · ' + JSON.stringify(call.args || {}).slice(0, 220) +
+          (result && result.ok === false && result.reason_es ? ' · ' + result.reason_es : ''));
         used.push({ name: call.name, args: call.args, ok: result && result.ok !== false });
         if(result && result.ok === false){
           failures.push({

@@ -18,6 +18,28 @@
    the WebGL layers read these same variables, so switching a theme
    recolours the charts and the halo in the same frame as the DOM.
    ============================================================ */
+/* ============================================================
+   TYPEFACES — shipped in the artifact, not borrowed from the host
+   ------------------------------------------------------------
+   These nine faces are subsets vendored under vendor/fonts/ so the
+   typography is a property of the product instead of a property of the
+   machine it happens to run on. Provenance, subset recipe and licenses:
+   vendor/fonts/README.md.
+     · Aurora Sans        — Fira Sans 4.301, renamed because the OFL
+                            reserves "Fira" for the unmodified font
+     · Noto Sans Mono     — Noto Sans Mono 2.014, the figure face
+     · Bitstream Vera Serif— 1.10, the agent's voice and nothing else
+   ============================================================ */
+@font-face{ font-family:"Aurora Sans"; font-weight:200; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-200.woff2") format("woff2"); }
+@font-face{ font-family:"Aurora Sans"; font-weight:300; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-300.woff2") format("woff2"); }
+@font-face{ font-family:"Aurora Sans"; font-weight:400; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-400.woff2") format("woff2"); }
+@font-face{ font-family:"Aurora Sans"; font-weight:500; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-500.woff2") format("woff2"); }
+@font-face{ font-family:"Aurora Sans"; font-weight:600; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-600.woff2") format("woff2"); }
+@font-face{ font-family:"Noto Sans Mono"; font-weight:400; font-style:normal; font-display:swap; src:url("../../vendor/fonts/noto-sans-mono-400.woff2") format("woff2"); }
+@font-face{ font-family:"Noto Sans Mono"; font-weight:700; font-style:normal; font-display:swap; src:url("../../vendor/fonts/noto-sans-mono-700.woff2") format("woff2"); }
+@font-face{ font-family:"Bitstream Vera Serif"; font-weight:400; font-style:normal; font-display:swap; src:url("../../vendor/fonts/vera-serif-400.woff2") format("woff2"); }
+@font-face{ font-family:"Bitstream Vera Serif"; font-weight:700; font-style:normal; font-display:swap; src:url("../../vendor/fonts/vera-serif-700.woff2") format("woff2"); }
+
 :root{
   /* ---- 1 · SURFACE ---- */
   --bg:      oklch(13.5% 0.013 258);
@@ -56,9 +78,12 @@
   --veil-mode: 0;
 
   /* ---- 6 · GEOMETRY ---- */
-  --font-display: "Fira Sans", "Fira Sans Compressed", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
-  --font-ui:      "Fira Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
-  --font-mono:    "Fira Sans Mono", "FiraCode Nerd Font", "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  /* The vendored face comes first; the host stack stays behind it as the
+     cascade for anything the subsets do not carry. A name the product ships
+     always wins, so two machines render the same pixels. */
+  --font-display: "Aurora Sans", "Fira Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --font-ui:      "Aurora Sans", "Fira Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --font-mono:    "Noto Sans Mono", "Fira Sans Mono", "FiraCode Nerd Font", "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
   --font-voice:   "Charter", "Bitstream Vera Serif", "Iowan Old Style", Georgia, "Times New Roman", serif;
 
   --rail: 70px;

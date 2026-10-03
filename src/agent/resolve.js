@@ -61,6 +61,16 @@ function resolvePointing(q){
   const bare = n.replace(POINTER_VERB, '').replace(/^(el|la|los|las|un|una|el.un|algo|eso|esta|este)/, ' ').replace(/\b(a|el|la|los|las|por|de|del|en|que|se|muy|todo|toda)\b/g, ' ');
   const tokens = bare.split(/\s+/).filter(w => w.length > 1 && w.length < 26);
   if(!tokens.length) return null;
+  /* The full shape, declared rather than inferred. Inference took the first
+     `push` in the function as the type of all the rest, so a candidate that
+     carries `alt`, `intake` and `places` — which is how a target that only
+     exists once a drawer is open gets its fallback — was typed as not
+     having them, and every read of those three fields in the agent was a
+     type error even though the value is always there at runtime. A lying
+     annotation is not a cosmetic problem: it is the type checker
+     reporting a defect that does not exist while a real one goes untyped. */
+  /** @type {{s:number, targets:string[], label:string, view:string,
+   *          note?:string, alt?:string[], intake?:boolean, places?:boolean}[]} */
   const cands = [];
   const T = tokens.map(stem);
   let catBest = 0;

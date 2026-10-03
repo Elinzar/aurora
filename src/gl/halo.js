@@ -1,5 +1,6 @@
-import { VS_QUAD, fitCanvas, mkProg } from './core.js';
+import { VS_QUAD, fitCanvas, mkProg, ask2D } from './core.js';
 import { $, CALM, T, lerp } from '../util/dom.js';
+import { log } from '../util/log.js';
 /* GL/HALO */
 
 
@@ -9,8 +10,8 @@ import { $, CALM, T, lerp } from '../util/dom.js';
    ================================================================ */
 const Halo = (function(){
   const cv = $('#fx');
-  const gl = cv.getContext('webgl2', { alpha:true, antialias:true, premultipliedAlpha:false });
-  if(!gl) return { show(){}, hide(){}, active(){ return false; } };
+  const gl = ask2D(cv, { alpha:true, antialias:true, premultipliedAlpha:false }, 'halo');
+  if(!gl) return { show(){}, hide(){}, active(){ return false; }, ok:false };
   const pr = mkProg(gl, VS_QUAD, `#version 300 es
 precision highp float;
 uniform vec2  uRes; uniform float uDpr, uTime, uAlpha, uGroup;
