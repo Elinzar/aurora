@@ -8,3 +8,8 @@ playwright-report/
 .DS_Store
 .devserver.pid
 .devserver.log
+
+# deno desktop build output
+host.so
+aurora-veil
+.agentrun.log

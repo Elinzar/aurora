@@ -4,8 +4,9 @@
   "exports": "./host/main.js",
   "tasks": {
     "app": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --check host/main.js",
-    "desktop": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys host/main.js",
     "build": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys -o aurora-veil host/main.js",
+    "desktop": "deno task build && ./aurora-veil/aurora-veil",
+    "run": "./aurora-veil/aurora-veil",
     "check": "deno check host/main.js"
   },
   "imports": {},
