@@ -31,6 +31,23 @@ const n0 = v => NI.format(Math.round(v));
 const n1 = v => new Intl.NumberFormat('es-UY', { minimumFractionDigits:1, maximumFractionDigits:1 }).format(v);
 const day0 = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
 const dkey = d => day0(d).getTime();
+/**
+ * A calendar day as `YYYY-MM-DD`.
+ *
+ * `dkey` returns a timestamp, which is right for arithmetic and unreadable
+ * for anything that has to be said out loud or compared as text. This is
+ * the same midnight-to-midnight conversion `dkey` already relies on, so
+ * the two agree on which day a Date belongs to — including in the
+ * negative-offset zones where a naive `toISOString()` would report the day
+ * before, shifting every stated date by one.
+ *
+ * @param {Date} d
+ * @returns {string}
+ */
+const isoDay = d => {
+  const x = day0(d);
+  return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+};
 const CAP = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const sum = a => a.reduce((x, y) => x + y, 0);
 /* Cómo se nombra cada ventana, en sus dos formas: la larga para una frase
@@ -55,4 +72,33 @@ function merchant(desc){
   const t = norm(desc).split(' ').filter(w => w.length > 2 && !/^(sa|srl|srls|sas|sa$|the|debito|credito|compra|pago|transf)/.test(w));
   return t.slice(0, 3).join(' ');
 }
-export { CAP, CAPU, CURNAME, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, dkey, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, sum };
+/**
+ * A stable identity for one transaction.
+ *
+ * Rows arrive from five different decoders with no id of their own, and
+ * an array index is not one: `reindex()` sorts by date on every load, so
+ * row 12 is a different movement on the next boot. Anything that has to
+ * name a single row — the agent deleting one, the table pointing at one,
+ * a test asserting on one — needs an identity that survives a reload.
+ *
+ * Derived from the row's own content, so it is stable across sessions and
+ * identical for the same statement imported twice. FNV-1a: short, no
+ * dependency, and collisions across a few thousand rows are not a
+ * practical concern here. Two genuinely identical rows do share an id —
+ * which is honest, and why `forget` deletes one match unless asked for
+ * all of them.
+ *
+ * @param {{date: Date, desc: string, acct: string, cur: string, amt: number}} t
+ * @returns {string}
+ */
+function rowId(t){
+  const s = dkey(t.date) + '|' + t.cur + '|' + t.amt + '|' + norm(t.desc) + '|' + norm(t.acct || '');
+  let h = 0x811c9dc5;
+  for(let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+  }
+  return 'mv-' + h.toString(36);
+}
+
+export { CAP, CAPU, CURNAME, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, dkey, isoDay, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, rowId, sum };

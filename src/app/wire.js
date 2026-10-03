@@ -1,6 +1,7 @@
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
 import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
+import { restoreKey } from '../agent/sdk/agent.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
 import { readFile } from './files.js';
 import { log } from '../util/log.js';
@@ -330,6 +331,11 @@ function init(){
      agent that reloads and then says "cargué una demostración, preguntame"
      into the middle of an existing conversation is announcing it forgot. */
   const resumed = restoreThread();
+  /* The key comes back out of the platform credential store at boot. It is
+     never written to `localStorage`, so without this the user would have to
+     paste it again after every restart — which is what made it tempting to
+     store it there in the first place. */
+  restoreKey();
   /* Crossing into or out of the overlay range changes what the button means,
      and nothing is pressed to make that happen. */
   if(window.matchMedia){

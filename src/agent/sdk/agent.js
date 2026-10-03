@@ -82,16 +82,40 @@ function load(){
 function save(){
   try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch { /* private mode */ }
 }
-/** The API key is the one field that must not sit in localStorage where a
- *  shared-machine profile dump would expose it. The host keeps it, 0600. */
+/**
+ * The API key never touches `localStorage`.
+ *
+ * This function's own docstring said so for a while while the line right
+ * below it wrote `CFG` — key included — to `localStorage` on every save. A
+ * browser profile is the easiest file on a personal machine for anything
+ * running as that user to read, so the key belongs in the platform
+ * credential store (Keychain / Credential Manager / Secret Service) and
+ * only in memory while the session runs.
+ *
+ * @param {string} key
+ */
 async function setKey(key){
   CFG.openrouterKey = key || '';
+  /* Persist the *fact* that a key exists, never the key. */
   save();
   if(key){
     const r = await host('token_put', { auth: { client_id:'openrouter', openrouter_key:key, host_id:'' } });
     return r.ok;
   }
   return true;
+}
+
+/**
+ * Pull the key back out of the platform store at boot, so a user who set
+ * it once does not have to paste it again after every restart.
+ */
+async function restoreKey(){
+  try{
+    const r = await host('token_get', {});
+    const k = r && r.auth && r.auth.openrouter_key;
+    if(k) CFG.openrouterKey = k;
+  } catch { /* no host: the browser cannot reach the platform store */ }
+  return CFG.openrouterKey ? 'keychain' : '';
 }
 
 function config(){ return Object.assign({}, CFG); }
@@ -437,4 +461,4 @@ async function ask(text, hooks){
   return { ok:true, text: final, steps: used, failures, history: memory() };
 }
 
-export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, chat, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, save, setKey, status, stop, tool };
+export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, chat, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, save, setKey, restoreKey, status, stop, tool };

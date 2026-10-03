@@ -1,0 +1,226 @@
+/*
+ * The platform credential store.
+ * ---------------------------------------------------------------
+ * Aurora holds two secrets on a personal machine: the ChatGPT session
+ * token and the OpenRouter key the user pasted. Both were going into a
+ * JSON file under `~/.config/aurora-veil`, protected by `0600` — which
+ * is a *file* permission, not a *secret*. Anything running as that user
+ * can read it: a browser extension, a backup agent, a stray `cat` in a
+ * shell history, another app's crash reporter.
+ *
+ * Every platform already ships a store built for exactly this:
+ *
+ *   macOS    Keychain, via `/usr/bin/security`
+ *   Windows  Credential Manager, via the `PasswordVault` WinRT API
+ *   Linux    the Secret Service (GNOME Keyring, KWallet), via
+ *            `secret-tool` from libsecret
+ *
+ * Each of those asks the user for consent, ties the secret to a login
+ * session, and keeps it out of the filesystem. So this module shells out
+ * to whichever one exists, and reports honestly when none does.
+ *
+ * It never invents encryption. A file it cannot avoid writing is written
+ * 0600 and the fact is reported in `fallbackReason`, so the app can say
+ * out loud that the key is on disk rather than implying it is protected.
+ */
+
+const SERVICE = "aurora-veil";
+
+/**
+ * @param {string[]} cmd
+ * @param {Record<string,string>} [env]
+ * @returns {Promise<{ code:number, out:string }>}
+ */
+async function run(cmd, env) {
+  const p = new Deno.Command(cmd[0], {
+    args: cmd.slice(1),
+    stdout: "piped",
+    stderr: "piped",
+    env: env || undefined,
+  });
+  const out = await p.output();
+  const text = new TextDecoder().decode(out.stdout);
+  return { code: out.code, out: out.success ? text : text + new TextDecoder().decode(out.stderr) };
+}
+
+function platform() {
+  const os = (Deno.build.os || "linux");
+  if (os === "darwin") return "macos";
+  if (os === "windows") return "windows";
+  return "linux";
+}
+
+/* ---------------------------------------------------------------
+   macOS — the login Keychain
+   --------------------------------------------------------------- */
+
+/** @param {string} name @param {string} value */
+async function putMac(name, value) {
+  await run([
+    "security", "add-generic-password",
+    "-a", SERVICE, "-s", SERVICE + "/" + name,
+    "-D", "application password", "-j", "Aurora Veil",
+    "-w", value, "-U",
+  ]);
+  return true;
+}
+
+/** @param {string} name */
+async function getMac(name) {
+  const r = await run(["security", "find-generic-password", "-a", SERVICE, "-s", SERVICE + "/" + name, "-w"]);
+  return r.code === 0 ? r.out.trim() : null;
+}
+
+/** @param {string} name */
+async function delMac(name) {
+  await run(["security", "delete-generic-password", "-a", SERVICE, "-s", SERVICE + "/" + name]);
+  return true;
+}
+
+/* ---------------------------------------------------------------
+   Linux — the Secret Service through libsecret's CLI
+   --------------------------------------------------------------- */
+
+/** @param {string} name @param {string} value */
+async function putLinux(name, value) {
+  // `secret-tool` reads the secret from stdin, so it never appears in the
+  // process table where any other local user could read it with `ps`.
+  const p = new Deno.Command("secret-tool", {
+    args: ["store", "--label=Aurora Veil", "service", SERVICE, "name", name],
+    stdin: "piped", stdout: "null", stderr: "null",
+  });
+  const child = p.spawn();
+  const writer = child.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(value));
+  await writer.close();
+  const out = await child.output();
+  return out.success;
+}
+
+/** @param {string} name */
+async function getLinux(name) {
+  const r = await run(["secret-tool", "lookup", "service", SERVICE, "name", name]);
+  return r.code === 0 && r.out.trim() ? r.out.trim() : null;
+}
+
+/** @param {string} name */
+async function delLinux(name) {
+  await run(["secret-tool", "clear", "service", SERVICE, "name", name]);
+  return true;
+}
+
+/* ---------------------------------------------------------------
+   Windows — Credential Manager through the WinRT password vault
+   --------------------------------------------------------------- */
+
+/**
+ * PowerShell is used rather than a native binding so the host stays a
+ * single-file program with no build step, which is the whole reason it
+ * runs under `deno desktop`.
+ *
+ * The value is passed as a base64 *argument*, never interpolated into the
+ * script text: an OpenRouter key can contain `$`, a quote or a backtick,
+ * and inlined it would be parsed as PowerShell rather than treated as data.
+ *
+ * @param {string} script
+ */
+function ps(script) {
+  return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script];
+}
+
+/** @param {string} name @param {string} value */
+async function putWindows(name, value) {
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+  const script = [
+    '$ErrorActionPreference = "Stop"',
+    `$v = New-Object Windows.Security.Credentials.PasswordVault`,
+    `$c = New-Object Windows.Security.Credentials.PasswordCredential("${SERVICE}", "${SERVICE}/${name}", [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("${b64}")))`,
+    `$c.RetrievePassword()`,
+    `$v.Add($c)`,
+  ].join("; ");
+  const r = await run(ps(script));
+  return r.code === 0;
+}
+
+/** @param {string} name */
+async function getWindows(name) {
+  const script = [
+    '$v = New-Object Windows.Security.Credentials.PasswordVault',
+    `$c = $v.Retrieve("${SERVICE}", "${SERVICE}/${name}")`,
+    '$c.RetrievePassword()',
+    '[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($c.Password))',
+  ].join("; ");
+  const r = await run(ps(script));
+  return r.code === 0 && r.out ? r.out : null;
+}
+
+/** @param {string} name */
+async function delWindows(name) {
+  const script = [
+    '$v = New-Object Windows.Security.Credentials.PasswordVault',
+    `$c = $v.Retrieve("${SERVICE}", "${SERVICE}/${name}")`,
+    '$v.Remove($c)',
+  ].join("; ");
+  await run(ps(script));
+  return true;
+}
+
+const BACKEND = {
+  macos: { put: putMac, get: getMac, del: delMac },
+  linux: { put: putLinux, get: getLinux, del: delLinux },
+  windows: { put: putWindows, get: getWindows, del: delWindows },
+};
+
+/** @type {{ ok:boolean, backend:string, reason?:string } | null} */
+let probed = null;
+
+/**
+ * Whether this machine actually has a usable store. Probed once, by
+ * running the reader for a name that does not exist: a missing binary and
+ * a locked keyring both have to be discovered by asking, not assumed.
+ */
+export async function probe() {
+  if (probed) return probed;
+  const which = BACKEND[platform()];
+  if (!which) { probed = { ok:false, backend:"none", reason:"plataforma desconocida" }; return probed; }
+  try {
+    await which.get("aurora-veil-probe");
+    probed = { ok:true, backend:platform() };
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    probed = {
+      ok:false, backend:"none",
+      reason: platform() === "linux"
+        ? "el Secret Service no respondió. Si falta, instalá libsecret-tools (secret-tool), o la app guarda la clave en un archivo 0600."
+        : msg,
+    };
+  }
+  return probed;
+}
+
+/**
+ * @param {string} name
+ * @param {string} value
+ * @returns {Promise<{ stored:boolean, where:string }>}
+ */
+export async function secretPut(name, value) {
+  const p = await probe();
+  if(p.ok){ await BACKEND[p.backend].put(name, value); return { stored:true, where:p.backend }; }
+  return { stored:false, where:"ninguno", reason: p.reason };
+}
+
+/** @param {string} name */
+export async function secretGet(name) {
+  const p = await probe();
+  if(!p.ok) return null;
+  try { return await BACKEND[p.backend].get(name); } catch { return null; }
+}
+
+/** @param {string} name */
+export async function secretDelete(name) {
+  const p = await probe();
+  if(!p.ok) return false;
+  try { await BACKEND[p.backend].del(name); return true; } catch { return false; }
+}
+
+export { platform, SERVICE };

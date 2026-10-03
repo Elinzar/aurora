@@ -1,9 +1,12 @@
 import { openConsole } from '../../app/wire.js';
 import { clearData, exportCsv } from '../../app/settings.js';
-import { analyse, recurrences } from '../../data/analytics.js';
+import { analyse, filterRows, recurrences } from '../../data/analytics.js';
 import { TX, reindex } from '../../data/state.js';
+import { day0, dkey, n0, rowId } from '../../format.js';
 import { setAnalysis, setRecurrences } from '../../views/pulso.js';
-import { n0 } from '../../format.js';
+import { redrawAll } from '../../app/redraw.js';
+import { save } from '../../app/wire.js';
+import { analyze, explain_category, query } from './analysis.js';
 import { ocr, pdfItems, pdfPng, workbook } from './decode.js';
 import { nativeDialog } from './bridge.js';
 import { forgetFiles, pick, stage, staged, take } from './picker.js';
@@ -93,6 +96,27 @@ const pick_statements = {
   }
 };
 
+/**
+ * The error every decode tool returns for an id it does not have.
+ *
+ * Four tools used to answer "no such file" with the same three words. The
+ * model was left holding a bare id and no way to tell which of the four it
+ * had passed, so it either retried the same call or told the user a file
+ * was missing when the file was fine and the id was simply a PDF id handed
+ * to a workbook reader. Each tool names what it expected, which is the one
+ * piece of information that actually distinguishes the four.
+ *
+ * @param {string[]} expects
+ * @param {string} id
+ */
+function wrongFile(expects, id){
+  return {
+    ok:false, reason:'not-found', file_id:id, expected:expects,
+    reason_es:'No tengo ese archivo. "' + id + '" no es un id de ' + expects.join(' ni ') +
+      '. Usá list_extracts para ver los que sí tengo, o pick_statements para cargar uno nuevo.'
+  };
+}
+
 const import_paths = {
   name: 'import_paths', group: 'acquire', opensDialog: true,
   desc: 'Leer archivos de una lista de rutas exactas del disco, cuando la persona ya te dio una ruta o querés volver a leer un archivo anterior. Devuelve un file_id por archivo. Solo funciona si Aurora está corriendo como aplicación; si no, usá pick_statements, que siempre está disponible.',
@@ -119,7 +143,15 @@ const import_paths = {
       const s = stage(f.name, bytes);
       files.push(s.ok ? Object.assign(s, { path: f.path }) : { name: f.name, ok: false, reason: s.reason_es });
     }
-    return { ok:true, files: files.filter(f => f.ok !== false), unreadable: files.filter(f => f.ok === false) };
+    const unreadable = files.filter(f => f.ok === false);
+    /* `ok:true` with nothing in `files` and the reason buried in
+       `unreadable` is the worst of both: the model reads a success, moves
+       on, and the user hears nothing until they ask why nothing happened.
+       A path that reads nothing is a failure, and it says so. */
+    if(!files.some(f => f.ok !== false))
+      return { ok:false, reason:'unreadable', reason_es:'No pude leer ninguno de esos archivos: ' +
+        (unreadable.map(f => f.name + ' (' + (f.reason || 'ilegible') + ')').join(', ') || 'ninguno') };
+    return { ok:true, files: files.filter(f => f.ok !== false), unreadable: unreadable };
   }
 };
 
@@ -158,11 +190,20 @@ const list_extracts = {
  * does not have to make a pointless round trip through the registry.
  *
  * @param {any} args
+ * @param {string[]} [expects] what this particular tool reads, for the error
  */
-function sourceOf(args){
+function sourceOf(args, expects){
   if(args.file_id){
     const f = take(args.file_id);
-    if(!f.ok) return f;
+    if(!f.ok){
+      /* `no-such-file` used to come back from all four decoders with the
+         same three words, which told the model nothing about which tool it
+         had just called. Naming what was expected is the one piece of
+         information that separates them. */
+      if(expects && f.reason === 'no-such-file')
+        return Object.assign(wrongFile(expects, String(args.file_id)), { ok:false });
+      return f;
+    }
     return { ok:true, name: f.name, bytes: f.bytes, text: f.text, file_id: args.file_id };
   }
   if(args.bytes){
@@ -232,7 +273,7 @@ const parse_workbook = {
     }
   },
   run: async (args) => {
-    const src = sourceOf(args);
+    const src = sourceOf(args, ['XLSX', 'XLS', 'ODS']);
     if(!src.ok) return src;
     let r;
     try { r = await workbook(src.bytes); }
@@ -272,7 +313,7 @@ const parse_pdf = {
     }
   },
   run: async (args) => {
-    const src = sourceOf(args);
+    const src = sourceOf(args, ['un PDF']);
     if(!src.ok) return src;
     const r = await pdfItems(src.bytes);
     if(!r.ok) return { ok:false, reason:'unreadable',
@@ -301,7 +342,7 @@ const ocr_pdf = {
     }
   },
   run: async (args) => {
-    const src = sourceOf(args);
+    const src = sourceOf(args, ['un PDF escaneado']);
     if(!src.ok) return src;
     const r = await ocr(src.bytes, args.pages, args.dpi);
     if(!r.ok) return { ok:false, reason: r.reason || 'ocr-unavailable',
@@ -369,7 +410,7 @@ const pdf_pages_as_images = {
     }
   },
   run: async (args) => {
-    const src = sourceOf(args);
+    const src = sourceOf(args, ['un PDF, para leerlo con visión']);
     if(!src.ok) return src;
     const r = await pdfPng(src.bytes, args.pages && args.pages.length ? args.pages : [1], args.dpi || 150);
     if(!r.ok) return { ok:false, reason:'unreadable',
@@ -434,7 +475,18 @@ const profile_table = {
       ncol: p.ncol,
       sign: p.sign,
       dataRows: p.rows.length - p.start,
-      weakest: p.roles.slice().sort((a, b) => a.confidence - b.confidence)[0] || null
+      /* One scale, everywhere. The roles above are reported 0–100 because a
+         percentage is what a threshold gets written against, and returning
+         the raw 0–1 here meant the same column read as `100` in one place
+         and `1` in another — so any "reject below 80" check the model wrote
+         fired on the confidence that was strongest and passed the weakest.
+         `scale` is stated so the unit is never a guess. */
+      weakest: (() => {
+        const w = p.roles.slice().sort((a, b) => a.confidence - b.confidence)[0];
+        if(!w) return null;
+        return { role:w.role, column:w.column, confidence: Math.round(w.confidence * 100) };
+      })(),
+      scale: '0-100'
     };
   }
 };
@@ -589,10 +641,10 @@ const commit_extract = {
      */
     setAnalysis(analyse(TX.days, TX.cur));
     setRecurrences(recurrences());
-    try { localStorage.setItem('av.v1', JSON.stringify({
-      view: TX.view, cur: TX.cur, days: TX.days, source: TX.source, demo: TX.demo,
-      txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
-    })); } catch { /* private mode; the extract still lives for this session */ }
+    /* `save()` is the app's own persistence. This block used to duplicate it
+       verbatim, which meant a change to the stored shape had to be made in
+       two places and would silently diverge. */
+    save();
     committed(x.id, x.name, x.rows.length);
     /* The source file has done its job. Its bytes are somebody's bank
        statement and there is no reason for them to stay in memory after
@@ -628,6 +680,102 @@ const export_rows = {
     if(!TX.txns.length) return { ok:false, reason:'empty', reason_es: NO_TXNS };
     exportCsv();
     return { ok:true, rows: TX.txns.length, file:(TX.demo ? 'aurora-demo' : 'aurora-extracto') + '.csv' };
+  }
+};
+
+/* ---------------------------------------------------------------
+   F · Borrado acotado — remove what was named, not everything
+   ---------------------------------------------------------------
+   `clear_extract` is all or nothing, and for good reason: a vague
+   "sacame esto" must not take 3,742 rows with it. But all-or-nothing
+   is only safe if there is also a way to do the small thing, and there
+   wasn't — so the honest options were "delete my whole bank statement"
+   or "leave the duplicate I noticed in place".
+
+   `forget` is that middle path. It takes either exact row ids or a
+   predicate, shows what it matched BEFORE deleting anything, and
+   refuses a selection wider than FORGET_CAP unless the user confirmed
+   it. Deleting is not reversible from inside the app, so the guard is
+   on the size of the blast radius rather than on the model's confidence.
+   --------------------------------------------------------------- */
+
+/** How many rows may go in one unconfirmed call. */
+const FORGET_CAP = 200;
+
+const forget = {
+  name: 'forget', group: 'app', write: true,
+  desc: 'Borrar UNA selección de movimientos: por id exacto, o por un filtro (categoría, cuenta, texto, fecha, importe). ' +
+    'Sirve para corregir algo puntual — un movimiento repetido, un importe mal leído, una categoría equivocada. ' +
+    'NO borra el extracto entero: para eso está clear_extract. ' +
+    'Primero llamalo en seco (dryRun:true) y mostrale al usuario qué va a borrar; borra sólo después de que confirme. ' +
+    'Si la selección es más grande que 200 movimientos, se niega y hay que achicarla.',
+  params: {
+    type:'object',
+    properties:{
+      row_ids:{ type:'array', items:{ type:'string' }, description:'Ids exactos (mv-…), como los devuelve query con detail o describe_target.' },
+      category:{ type:'string' }, account:{ type:'string' },
+      contains:{ type:'string', description:'Comercio o categoría que contenga este texto.' },
+      currency:{ type:'string' },
+      from:{ type:'string', description:'Fecha inicial, YYYY-MM-DD.' },
+      to:{ type:'string', description:'Fecha final, YYYY-MM-DD.' },
+      minAmount:{ type:'number' }, maxAmount:{ type:'number' },
+      confirmed:{ type:'boolean', description:'true sólo si el usuario ya dijo que borre esto.' },
+      dryRun:{ type:'boolean', description:'true para ver qué se borraría sin borrar nada.' }
+    }
+  },
+  run: async (args) => {
+    if(!TX.txns.length) return { ok:false, reason:'no-data', reason_es:'No hay movimientos cargados.' };
+    let doomed;
+    if(Array.isArray(args.row_ids) && args.row_ids.length){
+      /* One row per id unless `all` is set: two identical movements share a
+         content hash, and deleting both because the model named one is the
+         same class of accident this tool exists to prevent. */
+      const want = args.row_ids.map(String);
+      doomed = [];
+      want.forEach(id => {
+        const i = TX.txns.findIndex(t => rowId(t) === id);
+        if(i >= 0 && doomed.indexOf(i) < 0) doomed.push(i);
+      });
+      const missing = want.filter(id => !TX.txns.some(t => rowId(t) === id));
+      if(doomed.length !== want.length)
+        return { ok:false, reason:'not-found', reason_es:'No encontré ' + (missing.length) + ' de esos movimientos: ' + missing.slice(0, 5).join(', ') };
+    }else{
+      /* The same search the table runs, so "borrá los Netflix" and what the
+         user is looking at agree on which rows that is. */
+      doomed = filterRows({
+        cur: args.currency ? String(args.currency).toUpperCase() : undefined,
+        cat: args.category, acct: args.account, q: args.contains,
+        from: args.from ? Math.round((day0(new Date(args.from + 'T00:00:00')).getTime() - TX.today.getTime()) / 864e5) : undefined,
+        to: args.to ? Math.round((day0(new Date(args.to + 'T00:00:00')).getTime() - TX.today.getTime()) / 864e5) : undefined
+      }).map(t => TX.txns.indexOf(t)).filter(i => i >= 0);
+    }
+    if(!doomed.length)
+      return { ok:false, reason:'empty', reason_es:'Ningún movimiento coincide con eso. Probá query para ver qué hay.' };
+    if(doomed.length > FORGET_CAP && !args.confirmed)
+      return {
+        ok:false, reason:'too-broad', matches: doomed.length,
+        reason_es:'Eso matchea ' + doomed.length + ' movimientos, más del tope de ' + FORGET_CAP + '. ' +
+          'No lo borro sin que el usuario confirme: mostrale el total y decime si sigue queriendo.'
+      };
+    const pick = doomed.map(i => TX.txns[i]);
+    const preview = {
+      matches: pick.length,
+      of: TX.txns.length,
+      sample: pick.slice(0, 8).map(t => ({ id:rowId(t), date:dkey(t.date), desc:t.desc, cat:t.cat, acct:t.acct, amount:t.amt, cur:t.cur }))
+    };
+    if(args.dryRun) return { ok:true, dryRun:true, ...preview, note:'Nada se borró todavía. Pedile confirmación y volvé a llamar con dryRun:false y confirmed:true.' };
+    if(!args.confirmed)
+      return { ok:false, reason:'needs-confirmation', ...preview,
+        reason_es:'Esto matchea ' + pick.length + ' movimientos. Mostráselo al usuario y llamame otra vez con confirmed:true si dice que sí.' };
+    const set = new Set(doomed);
+    TX.txns = TX.txns.filter((_t, i) => !set.has(i));
+    reindex();
+    save();
+    setAnalysis(analyse(TX.days, TX.cur));
+    setRecurrences(recurrences());
+    redrawAll();
+    return { ok:true, deleted: pick.length, remaining: TX.txns.length, ids: pick.map(t => rowId(t)),
+      note:'Se borraron ' + pick.length + ' movimientos y quedaron ' + TX.txns.length + '.' };
   }
 };
 
@@ -818,16 +966,21 @@ const DATA_TOOLS = [
   parse_delimited, parse_workbook, parse_pdf, ocr_pdf, pdf_pages_as_images,
   profile_table, apply_mapping, save_bank_mapping,
   validate_extract, commit_extract,
-  export_rows, clear_extract
+  export_rows, clear_extract, forget
 ];
 const SCREEN_TOOLS = [
   T_find_targets, T_describe_target, T_highlight, T_navigate,
   T_set_range, T_set_currency, T_set_setting
 ];
-const TOOLS = DATA_TOOLS.concat(SCREEN_TOOLS);
+/* The numbers first, before the file tools: "en qué gastaste más" is a
+   question about data already here, and it should not require the model to
+   walk the acquisition chain to reach an answer. */
+const ANALYSIS_TOOLS = [analyze, query, explain_category];
+const TOOLS = [...ANALYSIS_TOOLS, ...DATA_TOOLS, ...SCREEN_TOOLS];
 
 const BY_NAME = TOOLS.reduce((m, t) => { m[t.name] = t; return m; }, {});
 const GROUPS = [
+  ['analyze','Los números'],
   ['acquire','Adquirir extractos'],
   ['decode','Descifrar el archivo'],
   ['schema','Entender las columnas'],
@@ -858,6 +1011,6 @@ function settingsCatalogue(){
 }
 
 export {
-  BY_NAME, DATA_TOOLS, GROUPS, REASON_ES, SCREEN_TOOLS, TOOLS,
+  ANALYSIS_TOOLS, BY_NAME, DATA_TOOLS, GROUPS, REASON_ES, SCREEN_TOOLS, TOOLS,
   commitById, ingestById, inventoryOf, say, settingsCatalogue, tool
 };

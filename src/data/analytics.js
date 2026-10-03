@@ -1,5 +1,5 @@
 import { TX } from './state.js';
-import { day0, dkey, median, merchant, sum } from '../format.js';
+import { day0, dkey, median, merchant, norm, sum } from '../format.js';
 /* DATA/ANALYTICS */
 
 
@@ -59,6 +59,46 @@ function analyse(days, cur){
     first: start, last: end
   };
 }
+/**
+ * One filter, two callers.
+ *
+ * The Registro table has always filtered its rows here, and the agent now
+ * needs to filter the same rows: "mostrame los Netflix de mayo", "cuánto
+ * gasté en supermercado la semana pasada". Two implementations of "what
+ * matches" drift — and the day they drift, the agent reports a total that
+ * disagrees with the row list under it, which is the one thing an agent
+ * reading your bank statement must never do.
+ *
+ * So the predicate lives here and `passFilters()` in the view became a call.
+ *
+ * @param {{q?: string, cat?: string, acct?: string, cur?: string,
+ *          from?: number, to?: number, rows?: any[], anchor?: Date}} f
+ */
+function filterRows(f){
+  f = f || {};
+  let rows = f.rows || TX.txns;
+  if(f.cur) rows = rows.filter(t => t.cur === f.cur);
+  if(f.cat) rows = rows.filter(t => t.cat === f.cat);
+  if(f.acct) rows = rows.filter(t => t.acct === f.acct);
+  if(f.q){
+    const q = norm(f.q);
+    /* `indexOf('')` devuelve 0 en todas partes: comparar el importe contra
+       una búsqueda sin dígitos hacía que "netflix" devolviera las 188 filas.
+       Sólo tiene sentido comparar el número si el usuario escribió un número. */
+    const digits = q.replace(/\D/g, '');
+    rows = rows.filter(t => norm(t.desc).indexOf(q) >= 0 || norm(t.cat).indexOf(q) >= 0 || norm(t.acct).indexOf(q) >= 0
+      || (digits.length > 0 && String(t.amt).replace('-', '').replace(/\D/g, '').indexOf(digits) >= 0));
+  }
+  /* `from`/`to` are day offsets from an anchor, which is what the density
+     brush already produces and what a spoken "la semana pasada" becomes. */
+  const anchor = f.anchor || TX.today;
+  if(f.from != null || f.to != null){
+    const lo = f.from == null ? -Infinity : new Date(anchor.getTime() + f.from * 864e5);
+    const hi = f.to == null ? Infinity : new Date(anchor.getTime() + f.to * 864e5);
+    rows = rows.filter(t => t.date >= lo && t.date <= hi);
+  }
+  return rows;
+}
 function recurrences(){
   const win = slice(180);
   const g = {};
@@ -96,4 +136,4 @@ function recurrences(){
   out.sort((a, b) => b.monthly - a.monthly);
   return out;
 }
-export { analyse, recurrences, slice, windowStart };
+export { analyse, filterRows, recurrences, slice, windowStart };

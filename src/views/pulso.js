@@ -4,6 +4,7 @@ import { choreograph, countTo } from '../charts/anim.js';
 import { drawFlow } from '../charts/flow.js';
 import { drawPareto, drawRings, renderRingFacts } from '../charts/rings.js';
 import { analyse, recurrences, slice } from '../data/analytics.js';
+import { concentration, fixedCosts, flow, verdict } from '../data/facts.js';
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
 import { CAPU, CURNAME, DF_S, money, moneyC, n0, n1, perLong, perShort, sum } from '../format.js';
@@ -134,23 +135,26 @@ function leverSync(){
 }
 function renderInsights(an){
   const rows = [];
-  const top = an.cats[0];
+  /* Read from the same facts the agent reads. The claim under the chart and
+     the agent's answer to "why" are one computation, two renderings. */
+  const fc = fixedCosts(an.cur);
+  const cc = concentration(an);
+  const top = cc.top;
   if(top){
-    const times = an.rows.filter(r => r.amt < 0 && r.cat === top.cat).length;
-    const biggest = an.rows.filter(r => r.amt < 0 && r.cat === top.cat).sort((a, b) => a.amt - b.amt)[0];
+    const inCat = an.rows.filter(r => r.amt < 0 && r.cat === top.cat);
+    const times = inCat.length;
+    const biggest = inCat.slice().sort((a, b) => a.amt - b.amt)[0];
     rows.push({
-      claim: '<b>' + top.cat + '</b> se lleva el <b>' + n1(top.share * 100) + '%</b> de lo que gastás: ' + money(top.v, an.cur) + ' en ' + an.days + ' días.',
+      claim: '<b>' + esc(top.cat) + '</b> se lleva el <b>' + n1(top.share * 100) + '%</b> de lo que gastás: ' + money(top.amount, an.cur) + ' en ' + an.days + ' días.',
       cause: times + ' movimientos · el más caro fue «' + esc(biggest.desc) + '», ' + DF_S.format(biggest.date) + ', ' + money(-biggest.amt, an.cur) + '.',
       label: 'Reparto del gasto', group: true, stepper: true,
       targets: an.cats.slice(0, 7).map((_, i) => 'driver-' + i)
     });
   }
-  const rec = REC.filter(r => r.cur === an.cur);
-  if(rec.length){
-    const fixed = sum(rec.map(r => r.monthly));
+  if(fc.count){
     rows.push({
-      claim: 'Tu carga fija mensual es <b>' + money(fixed, an.cur) + '</b> en <b>' + rec.length + '</b> cargos. No baja solo.',
-      cause: esc(rec.slice(0, 3).map(r => r.desc.split(' ').slice(0, 2).join(' ')).join(' · ')) + (rec.length > 3 ? ' y ' + (rec.length - 3) + ' más' : '') + '.',
+      claim: 'Tu carga fija mensual es <b>' + money(fc.monthly, an.cur) + '</b> en <b>' + fc.count + '</b> cargos. No baja solo.',
+      cause: esc(fc.items.slice(0, 3).map(r => r.desc.split(' ').slice(0, 2).join(' ')).join(' · ')) + (fc.count > 3 ? ' y ' + (fc.count - 3) + ' más' : '') + '.',
       label: 'Cargos recurrentes', view: 'orbita',
       targets: ['orbita-list', 'orbita-fixed']
     });

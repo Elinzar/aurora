@@ -1,5 +1,6 @@
 import { drawTrend } from '../charts/trend.js';
 import { analyse, recurrences } from '../data/analytics.js';
+import { fixedCosts } from '../data/facts.js';
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
 import { CURNAME, DF_S, median, money, n0, n1, sum } from '../format.js';
@@ -21,25 +22,27 @@ import { REC_TOP, setRecurrences } from './pulso.js';
    ================================================================ */
 function renderOrbita(){
   const recs = setRecurrences(recurrences());
-  const rec = recs.filter(r => r.cur === TX.cur);
+  /* Every figure below is `fixedCosts` — the object the agent gets when it
+     asks what the recurring charges are. One computation, two renderings. */
+  const fx = fixedCosts(TX.cur);
+  const rec = fx.items;
   const an = analyse(30, TX.cur);
-  const fixed = sum(rec.map(r => r.monthly));
+  const fixed = fx.monthly;
   $('#orbita-cur-label').textContent = CURNAME[TX.cur] || TX.cur;
   $('#orbita-fixedcur').textContent = TX.cur;
-  $('#orbita-fixed').textContent = rec.length ? money(fixed, TX.cur) : '—';
-  $('#orbita-count').textContent = n0(rec.length) + (rec.length > REC_TOP ? ' (' + REC_TOP + ' en la lista)' : '');
-  $('#orbita-share').textContent = an.spend ? n1(fixed / an.spend * 100) + '%' : '—';
-  $('#orbita-median').textContent = rec.length ? money(median(rec.map(r => r.monthly)), TX.cur) : '—';
-  const fresh = rec.filter(r => (TX.today - r.first) / 864e5 < 60);
-  $('#orbita-new').textContent = n0(fresh.length);
+  $('#orbita-fixed').textContent = fx.count ? money(fixed, TX.cur) : '—';
+  $('#orbita-count').textContent = n0(fx.count) + (fx.count > REC_TOP ? ' (' + REC_TOP + ' en la lista)' : '');
+  $('#orbita-share').textContent = an.spend ? n1(fx.shareOfSpend * 100) + '%' : '—';
+  $('#orbita-median').textContent = fx.count ? money(fx.median, TX.cur) : '—';
+  $('#orbita-new').textContent = n0(fx.newCount);
   $('#orbita-sum').textContent = 'detectados en 180 días de movimientos';
-  const share = an.spend ? fixed / an.spend : 0;
+  const share = fx.shareOfSpend;
   const stt = $('#orbita-state');
   if(!rec.length){ stt.dataset.tone = 'flat'; stt.textContent = 'No detecté cargos mensuales repetidos en esta moneda.'; }
   else if(share > 0.5){ stt.dataset.tone = 'neg'; stt.textContent = 'Más de la mitad de tu gasto se decidió solo este mes.'; }
   else if(share > 0.32){ stt.dataset.tone = 'flat'; stt.textContent = 'Una tercera parte de tu gasto ya está comprometida.'; }
   else { stt.dataset.tone = 'pos'; stt.textContent = 'Tu carga fija es manejable: lo demás lo controlás vos.'; }
-  const medM = median(rec.map(r => r.monthly));
+  const medM = fx.median;
   const list = rec.slice(0, REC_TOP);
   /* Un tope silencioso es una mentira: si tu extracto tiene 24 cargos y se
      muestran 18, la línea dice cuál es el total y cuántos no entran. */

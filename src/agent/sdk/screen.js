@@ -5,8 +5,10 @@ import { intakeOpen } from '../../app/intake.js';
 import { open as settingsOpen, SCHEMA, set_ } from '../../app/settings.js';
 import { setCurrency, setRange } from '../../app/wire.js';
 import { TX } from '../../data/state.js';
-import { norm } from '../../format.js';
+import { windowStart } from '../../data/analytics.js';
+import { isoDay, norm } from '../../format.js';
 import { Spot } from '../../spot/spot.js';
+import { contentOf } from './content.js';
 /* AGENT/SDK/SCREEN */
 
 /* ================================================================
@@ -148,7 +150,13 @@ function find_targets(args){
   }).filter(x => x.s > 6).sort((a, b) => b.s - a.s);
   return {
     total: scored.length,
-    view: TX.view,
+    /* Which screen these results came from — the filter that was applied,
+       not whatever happens to be on screen now. The field used to report
+       `TX.view` regardless, so asking for Órbita and getting Órbita's
+       regions back under a heading that said "pulso" is exactly the kind of
+       contradiction that makes a model second-guess a correct answer. */
+    view: args.view || TX.view,
+    filtered: args.view || null,
     regions: scored.slice(0, limit).map(x => x.r),
     /* When nothing matched, hand back what IS on screen rather than an empty
        array: a model that can see the list can still answer. */
@@ -180,13 +188,24 @@ function describe_target(args){
     .map(x => x.id);
   /* The note rides on a leader outside the halo, so its own width is a
      constraint the model needs to know about before it writes prose. */
-  return Object.assign({}, r, {
+  const out = Object.assign({}, r, {
     ok: true,
     neighbours: near,
     boxPx: { w: Math.round(rect.width), h: Math.round(rect.height) },
     noteBudget: Math.round(Math.min(420, Math.max(180, rect.width))),
     figure: r.kind === 'gráfico' || /stage|rings|flow|pareto|dens|trend/.test(id)
   });
+  /* What it SHOWS, not just where it is. For a panel that is the object
+     the renderer drew from; for anything else it is the element's own
+     text, so a heading or a filter chip can be quoted rather than
+     guessed at. A canvas has no text to read, which is the whole reason
+     the content registry exists. */
+  const shown = contentOf(id);
+  const extra = shown ? { content: shown } : (() => {
+    const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+    return txt ? { text: txt.slice(0, 400) } : { content: { shows:'sin datos: es un control, no un panel' } };
+  })();
+  return Object.assign(out, extra);
 }
 
 /**
@@ -206,12 +225,12 @@ function highlight(args){
       label: s.label || '',
       note: s.note || ''
     })).filter(s => s.targets.length);
-    if(!steps.length) return { ok:false, reason:'no-steps' };
+    if(!steps.length) return { ok:false, reason:'no-steps', reason_es:'Ninguno de los pasos que pediste tiene un alvo en pantalla. Usá find_targets para ver los ids que sí existen.' };
     const started = Spot.start({ steps: steps, bar: steps.length + ' pasos' });
     return { ok: started, mode: 'tour', steps: steps.length, live: Spot.live };
   }
   const ids = (args.ids || args.targets || []).filter(Boolean);
-  if(!ids.length) return { ok:false, reason:'no-targets' };
+  if(!ids.length) return { ok:false, reason:'no-targets', reason_es:'No me diste ningún id. Pasame ids:["pulso-rings"] o usá find_targets para buscar lo que quieras señalar.' };
   /* Travel to the target's own screen when the model did not name one.
      `find_targets` hands back regions from every view, and the registry says
      which view each belongs to — so an id found while standing on Órbita
@@ -262,7 +281,21 @@ function set_range(args){
   if(d === undefined) return { ok:false, reason:'unknown-range', available:['7','30','90','5m'] };
   const res = setRange(d);
   if(!res.ok) return res;
-  return Object.assign({}, res, { label: d === 150 ? 'cinco meses' : d + ' días' });
+  /* `150` is the internal handle, not the window. Five calendar months run
+     from the 1st of the month four back, so the span is not 150 days and
+     saying "days:150" invited the reading that it was — which is how a
+     window starting on the 6th quietly swallowed a salary on the 4th.
+     Report the actual boundaries and the real length. */
+  const from = windowStart(d, TX.today);
+  const to = TX.today;
+  return Object.assign({}, res, {
+    label: d === 150 ? 'cinco meses' : d + ' días',
+    from: isoDay(from), to: isoDay(to),
+    spanDays: Math.round((to.getTime() - from.getTime()) / 864e5) + 1,
+    calendar: d === 150
+      ? 'Cinco meses calendario: del 1º del mes de hace cuatro meses hasta hoy. No son 150 días fijos.'
+      : undefined
+  });
 }
 
 function set_currency(args){

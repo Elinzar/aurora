@@ -1,9 +1,10 @@
 import { stage } from './anim.js';
 import { TAU_ } from './density.js';
+import { concentration, paretoCount as _paretoCount } from '../data/facts.js';
 import { esc, set } from '../dom/writer.js';
-import { moneyC, n1, sum } from '../format.js';
+import { moneyC, n1 } from '../format.js';
 import { $, A, T, clamp, lerp } from '../util/dom.js';
-import { AN, REC } from '../views/pulso.js';
+import { AN } from '../views/pulso.js';
 /* CHARTS/RINGS */
 
 
@@ -428,29 +429,24 @@ function drawPareto(an, t){
   st.end();
   set($('#pareto-hint'), n + ' categorías · las ' + nc + ' primeras = 80%');
 }
-function paretoCount(cats){
-  let s = 0;
-  for(let i = 0; i < cats.length; i++){ s += cats[i].share; if(s >= 0.8) return i + 1; }
-  return cats.length;
-}
+function paretoCount(cats){ return _paretoCount(cats); }
 /* The rings say where; these three lines say what it means. Without them the
    panel is a picture of something already listed on the left. */
 function renderRingFacts(an){
   const cats = an.cats;
   const host = $('#pulso-rings-facts');
   if(!cats.length){ set(host, '<div class="empty">Sin salidas en esta moneda durante el período.</div>'); return; }
-  const n = paretoCount(cats);
+  /* Every number below is read from `concentration(an)` — the same object the
+     agent gets when it asks what the rings mean. This panel and the agent's
+     answer cannot drift apart because there is only one of each number. */
+  const f = concentration(an);
+  const n = f.pareto;
   const top = cats[0];
-  const top3 = cats.slice(0, 3).reduce((a, c) => a + c.share, 0);
-  const rest = cats.slice(3).reduce((a, c) => a + c.share, 0);
-  const rec = (REC || []).filter(r => r.cur === an.cur);
-  const recShare = rec.length ? sum(rec.map(r => r.monthly)) * an.days / 30 : 0;
-  /* The one question this panel exists to answer: if I change a single habit,
-     what does the period actually do? A cut of 20% of the top category is
-     small enough to be real and large enough to be legible. */
-  const cut = top ? top.v * 0.2 : 0;
-  const netAfter = an.net + cut;
-  const lever = top ? {
+  const cut = f.lever ? f.lever.cut : 0;
+  const netAfter = f.lever ? f.lever.netAfter : 0;
+  const recCount = f.recurringCount;
+  const recShare = f.fixedInPeriod;
+  const lever = f.lever ? {
     k: 'Un solo corte',
     v: (netAfter < 0
       ? 'Bajar <b>20%</b> de <b>' + esc(top.cat) + '</b> deja el período en <b>' + moneyC(netAfter, an.cur) + '</b>.'
@@ -465,12 +461,12 @@ function renderRingFacts(an){
     { k: 'Reparto 80/20', v: n === 1
         ? 'Una sola categoría explica el 80% de tu gasto.'
         : '<b>' + n + ' categorías</b> concentran el 80% de lo que gastaste.',
-      s: 'Las ' + Math.max(0, cats.length - n) + ' restantes suman ' + n1((1 - cats.slice(0, n).reduce((a, c) => a + c.share, 0)) * 100) + '%.' },
-    { k: 'Peso del top 3', v: '<b>' + n1(top3 * 100) + '%</b> del gasto en tres categorías.',
-      s: cats.length > 3 ? 'Las otras ' + (cats.length - 3) + ' suman ' + n1(rest * 100) + '%.' : 'No hay una cuarta categoría que valga la pena.' },
-    rec.length
-      ? { k: 'Carga fija dentro del gasto', v: '<b>' + n1(clamp(recShare / (an.spend || 1), 0, 1) * 100) + '%</b> de lo que gastaste se va solo.',
-          s: 'Son ' + rec.length + ' cargos recurrentes: ' + moneyC(recShare, an.cur) + ' en ' + an.days + ' días.', go: 'orbita' }
+      s: 'Las ' + Math.max(0, cats.length - n) + ' restantes suman ' + n1((1 - f.paretoShare) * 100) + '%.' },
+    { k: 'Peso del top 3', v: '<b>' + n1(f.top3Share * 100) + '%</b> del gasto en tres categorías.',
+      s: cats.length > 3 ? 'Las otras ' + (cats.length - 3) + ' suman ' + n1(f.restShare * 100) + '%.' : 'No hay una cuarta categoría que valga la pena.' },
+    recCount
+      ? { k: 'Carga fija dentro del gasto', v: '<b>' + n1(f.fixedShare * 100) + '%</b> de lo que gastaste se va solo.',
+          s: 'Son ' + recCount + ' cargos recurrentes: ' + moneyC(recShare, an.cur) + ' en ' + an.days + ' días.', go: 'orbita' }
       : { k: 'Carga fija dentro del gasto', v: 'No detecté cargos mensuales repetidos.',
           s: 'Casi todo lo que gastaste es de pago único.', go: 'orbita' }
   ];

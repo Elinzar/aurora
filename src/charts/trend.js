@@ -1,10 +1,10 @@
 import { N } from '../agent/places.js';
 import { axisRow, stage } from './anim.js';
 import { barLabels } from './labels.js';
-import { recurrences } from '../data/analytics.js';
+import { monthlySeries } from '../data/facts.js';
 import { TX } from '../data/state.js';
 import { set } from '../dom/writer.js';
-import { DF_M, merchant, moneyC, n1, sum } from '../format.js';
+import { DF_M, moneyC, n1, sum } from '../format.js';
 import { $, A, T } from '../util/dom.js';
 /* CHARTS/TREND */
 
@@ -22,27 +22,10 @@ function drawTrend(){
   const cv = st.canvas, W = cv.clientWidth, H = cv.clientHeight;
   if(W < 40) return;
   st.begin();
-  const rec = recurrences().filter(r => r.cur === TX.cur);
-  const keys = {};
-  rec.forEach(r => { keys[merchant(r.desc)] = r; });
-  /* Only the months the extract actually covers. Drawing zeros for months
-     before the file starts would claim "you spent nothing", which the data
-     does not say — it says the file does not reach that far. */
-  const rows = TX.txns.filter(t => t.amt < 0 && t.cur === TX.cur && keys[merchant(t.desc)]);
-  const months = [];
-  if(rows.length){
-    const t0 = new Date(Math.min.apply(null, rows.map(t => t.date.getTime())));
-    const a0 = new Date(t0.getFullYear(), t0.getMonth(), 1);
-    const c0 = new Date(TX.today.getFullYear(), TX.today.getMonth(), 1);
-    const n = Math.min(12, Math.max(1, (c0.getFullYear() - a0.getFullYear()) * 12 + (c0.getMonth() - a0.getMonth()) + 1));
-    for(let i = n - 1; i >= 0; i--){
-      const a = new Date(c0.getFullYear(), c0.getMonth() - i, 1);
-      const b = new Date(c0.getFullYear(), c0.getMonth() - i + 1, 1);
-      const v = rows.filter(t => t.date >= a && t.date <= (i === 0 ? TX.today : new Date(b.getTime() - 1)))
-        .reduce((x, y) => x - y.amt, 0);
-      months.push({ a, v, partial: i === 0 });
-    }
-  }
+  /* The monthly series is `monthlySeries()` — the same function the agent
+     reads to answer "is it trending up". The chart draws what the agent
+     reports, so a disagreement is impossible by construction. */
+  const months = monthlySeries(TX.cur);
   if(!months.length){
     set($('#trend-hint'), 'tu extracto no alcanza para una serie mensual');
     st.end(); barLabels(cv, []); return;

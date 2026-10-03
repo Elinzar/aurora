@@ -33,6 +33,8 @@ const DIRNAME = "aurora-veil";
 /** `join` for two path components, and nothing more. A config path is the
  *  only thing this file builds, and a runtime dependency to spell out a slash
  *  is a dependency that can fail to resolve on an offline install. */
+import { secretDelete, secretGet, secretPut } from "./keystore.js";
+
 function join(a, b) {
   return a + (a.endsWith("/") ? "" : "/") + b;
 }
@@ -66,30 +68,76 @@ export async function hostId() {
   return id;
 }
 
+/* The fields that are credentials. Everything else — client id, expiry,
+   scopes — is metadata and is fine in a readable file. */
+const SECRETS = [
+  ["access_token", "auth-access"],
+  ["refresh_token", "auth-refresh"],
+  ["openrouter_key", "openrouter-key"],
+];
+
 /** @returns {Promise<StoredAuth|null>} */
 export async function readAuth() {
+  let parsed;
   try {
     const raw = await Deno.readTextFile(authPath());
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    const rec = /** @type {Record<string, unknown>} */ (parsed);
-    if (typeof rec.client_id !== "string" || !rec.client_id) return null;
-    /* Only `client_id` is trusted to exist. Every other field is read through
-       optional accessors by the caller, so a file written by an older build
-       degrades to "not signed in" instead of throwing. */
-    return /** @type {StoredAuth} */ (/** @type {unknown} */ (rec));
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
+  if (!parsed || typeof parsed !== "object") return null;
+  const rec = /** @type {Record<string, unknown>} */ (parsed);
+  if (typeof rec.client_id !== "string" || !rec.client_id) return null;
+  /* Only `client_id` is trusted to exist. Every other field is read through
+     optional accessors by the caller, so a record written by an older build
+     degrades to "not signed in" instead of throwing. */
+  const out = /** @type {StoredAuth} */ (/** @type {unknown} */ (Object.assign({}, rec)));
+  /* Secrets are not in the file any more. If the platform store has them,
+     hydrate from there; if it does not, whatever the older build left in
+     the file is still honoured so an upgrade does not sign the user out. */
+  for (const [field, key] of SECRETS) {
+    if (out[field]) continue;
+    const v = await secretGet(key);
+    if (v) out[field] = v;
+  }
+  return out;
 }
 
 /** @param {StoredAuth} rec */
 export async function writeAuth(rec) {
   await ensureDir();
   const path = authPath();
+  /* Credentials go to the platform store — Keychain, Credential Manager or
+     the Secret Service — which ties them to the login session and keeps
+     them out of the filesystem. The file keeps only what is not secret, so
+     a readable `auth.json` is no longer a readable session. */
+  const onDisk = /** @type {Record<string, unknown>} */ (Object.assign({}, rec));
+  let fellBack = false;
+  for (const [field, key] of SECRETS) {
+    const v = onDisk[field];
+    if (typeof v === "string" && v) {
+      const r = await secretPut(key, v);
+      /* If the platform refused, the secret must still survive a restart,
+         so it stays in the file — and the caller is told, so the app can
+         say out loud that this key is on disk rather than implying the OS
+         is protecting it. */
+      if (r.stored) delete onDisk[field];
+      else fellBack = true;
+    } else {
+      delete onDisk[field];
+      await secretDelete(key);
+    }
+  }
   const tmp = path + "." + crypto.randomUUID().slice(0, 8) + ".tmp";
-  await Deno.writeTextFile(tmp, JSON.stringify(rec, null, 2), { mode: 0o600 });
+  await Deno.writeTextFile(tmp, JSON.stringify(onDisk, null, 2), { mode: 0o600 });
   await Deno.rename(tmp, path);
+  if (fellBack) console.warn("aurora: el almacén de credenciales del sistema no respondió; la clave quedó en un archivo 0600");
+}
+
+/** Where the credentials actually live, so the app can say so out loud. */
+export async function storageReport() {
+  const r = await secretGet("auth-access") !== null || await secretGet("openrouter-key") !== null;
+  return { keystore: r };
 }
 
 export async function clearAuth() {
@@ -98,6 +146,7 @@ export async function clearAuth() {
   } catch {
     // already gone
   }
+  for (const [, key] of SECRETS) await secretDelete(key);
 }
 
 /* ---------------------------------------------------------------
