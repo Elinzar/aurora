@@ -191,7 +191,12 @@ function ocrToGrid(rows){
     const w = Math.max.apply(null, grid.map(r => r.length));
     for(const r of grid) while(r.length < w) r.push('');
   }
-  return { grid, columns: grid.length ? grid[0].length : 0, meanConf: n ? Math.round(conf / n) : 0 };
+  /* A percentage. Row confidences are probabilities, and this is compared
+     against 80 by the tool that decides whether to warn the user, and
+     printed as `La confianza del OCR es N%`. Rounding a probability to an
+     int gives 0 or 1, which is below 80 for every scan ever read — so this
+     warning used to be unconditional. */
+  return { grid, columns: grid.length ? grid[0].length : 0, meanConf: n ? Math.round(conf / n * 100) : 0 };
 }
 
 /* ---------------------------------------------------------------

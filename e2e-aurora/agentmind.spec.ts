@@ -471,4 +471,42 @@ test.describe('El agente · el host sin ventana', () => {
     expect(info.ok).toBe(true);
     expect(info.host).toBe('deno');
   });
+
+  test('7.15 sin pantalla NO es "el usuario canceló", y el selector de la app se abre', async ({ page }) => {
+    /* `zenity` on a machine with no display exits non-zero and writes nothing
+       to stdout — byte-identical to a person who closed the dialog. The host
+       read that as a cancellation, `pick()` returned before reaching the
+       `<input type="file">` fallback, and the agent told the user they had
+       closed a dialog that was never on screen.
+
+       So two things are asserted: the host says what is true, in a sentence
+       rather than a code, and the app's own picker is what actually opens. */
+    const r = await fetch(`${origin}/api/bridge/pick_statements`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
+    }).then((x) => x.json());
+
+    expect(r.cancelled, 'sin pantalla no hay cancelación: no hay diálogo que cancelar').toBeUndefined();
+    if (r.ok === false) {
+      expect(typeof r.reason_es, 'el motivo llega como frase, no como código').toBe('string');
+      expect(r.reason_es!.length, 'la frase tiene contenido').toBeGreaterThan(20);
+      expect(r.reason_es).not.toBe(r.reason);
+    }
+
+    /* And the fallback is what the person gets. Playwright watches for the
+       file chooser the same way it watches for a download.
+
+       `pick()` deliberately is NOT awaited: it resolves when the person
+       chooses or dismisses the dialog, and in a test nobody does either, so
+       awaiting it is a guaranteed timeout that says nothing. What matters is
+       the chooser opening. */
+    await page.goto(`${origin}/index.html`, { waitUntil: 'load' });
+    await page.waitForFunction(() => (window as any).AV && (window as any).AV.sdk);
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: 15_000 }),
+      /* Fire and forget: this returns the same promise a user would be
+         waiting on, and the chooser opens before it settles. */
+      page.evaluate(() => { void (window as any).AV.sdk.pick(); }),
+    ]);
+    expect(chooser, 'no se abrió ningún selector de archivos').toBeTruthy();
+  });
 });

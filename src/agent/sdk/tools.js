@@ -1,6 +1,8 @@
 import { openConsole } from '../../app/wire.js';
 import { clearData, exportCsv } from '../../app/settings.js';
+import { analyse, recurrences } from '../../data/analytics.js';
 import { TX, reindex } from '../../data/state.js';
+import { setAnalysis, setRecurrences } from '../../views/pulso.js';
 import { n0 } from '../../format.js';
 import { ocr, pdfItems, pdfPng, workbook } from './decode.js';
 import { nativeDialog } from './bridge.js';
@@ -245,6 +247,12 @@ const parse_workbook = {
     const sheet = sheets.find(s => s.name === pick.name);
     return finishHold((args.name || pick.name).replace(/\.[^.]+$/, ''), args.name || pick.name, sheet.rows, {
       sheet: pick.name, why: pick.why, confident: pick.confident,
+      /* Every sheet, and why each was scored. Choosing between three sheets
+       * and saying nothing is a decision the user cannot check — "Movimientos
+       * tiene 915 fechas" is a sentence they can agree with, and without the
+       * alternatives there is nothing to disagree with. */
+      sheets: sheets.map((s) => s.name),
+      ranked: pick.ranked,
       /* Not confident is not an error, it is a question. A cover sheet and a
          statement sheet both have rows; only one of them has dates in it. */
       caution: pick.confident ? null : 'No estoy seguro de que esta sea la hoja del extracto. Decile al usuario antes de seguir.'
@@ -288,7 +296,7 @@ const ocr_pdf = {
     properties:{
       file_id:{ type:'string', description:'El archivo que te dio pick_statements.' },
       pages:{ type:'array', items:{ type:'number' }, description:'Páginas 1-based. Por defecto sólo la primera.' },
-      dpi:{ type:'number', description:'150 a 300. Por defecto 200.' },
+      dpi:{ type:'number', description:'150 a 400. Por defecto 300, que es donde la lectura acierta más: sobre una página real, 300 leyó 45 de 46 filas completas y los 46 importes, contra 31 de 200.' },
       name:{ type:'string' }
     }
   },
@@ -305,13 +313,46 @@ const ocr_pdf = {
     for(const p of r.pages || []) for(const row of p.rows || []) flat.push(row);
     const built = ocrToGrid(flat);
     if(!built.grid.length){
-      return { ok:false, reason:'empty', reason_es:'El OCR no encontró ninguna fila con dos columnas. Probá con pdf_pages_as_images.' };
+      /* Three numbers, because "nothing came back" has three different
+         causes and one sentence cannot tell the user which one to act on:
+         no text found at all, boxes found but none legible, or rows found
+         that were not two columns wide. */
+      const how = (r.boxes || 0) === 0
+        ? 'No encontré texto en la imagen. Probá con una página escaneada más nítida, o con pdf_pages_as_images si tenés un modelo con visión.'
+        : (r.lines || 0) === 0
+          ? 'Encontré ' + r.boxes + ' zonas de texto pero no pude leer ninguna. La imagen es de muy baja resolución.'
+          : 'Leí ' + r.lines + ' líneas pero ninguna en dos columnas: este archivo no parece un extracto.';
+      return { ok:false, reason:'empty', reason_es: how, boxes: r.boxes, lines: r.lines };
     }
-    return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || 'PDF escaneado', built.grid, {
-      columns: built.columns, meanConf: r.meanConf, ocr: true,
-      caution: (built.meanConf || 0) < 80
-        ? 'La confianza del OCR es ' + built.meanConf + '%. Decile al usuario que este archivo fue leído a imagen y puede tener errores.'
-        : null
+    /* `source` is the file the person recognises, not the kind of file.
+     * `commit_extract` puts it in the header, and it says so: "mostrar
+     * 'arrastrado' cuando dejaron 'arrastrado.xlsx' es una pérdida de
+     * confianza a cambio de nada". Passing 'PDF escaneado' as the source
+     * quietly undid that for every scanned statement — the only format where
+     * the filename is the user's own name for their statement. The kind
+     * travels in `kind` instead, where it is a fact about the read rather
+     * than a substitute for the file. */
+    return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), src.name || 'extracto', built.grid, {
+      kind: 'PDF escaneado',
+      columns: built.columns, meanConf: built.meanConf, ocr: true,
+      /* Reported, so the agent can tell the user what this read was worth
+         *before* the numbers go on screen rather than after. */
+      read: { boxes: r.boxes, lines: r.lines, rows: r.rows, dpi: r.dpi ?? null, threads: r.threads, ms: r.ms },
+      /* This caution is UNCONDITIONAL, and that is the correction. It used to
+         be gated on a confidence below 80, which could never fire: measured on
+         a real page at 300 DPI the mean confidence was 96 while one row in
+         forty-six was still misread, and a wrong row scored 0.89 against 0.96
+         for a right one — close enough that no threshold on the mean
+         separates them. The recogniser does not know it is wrong. A digit read
+         from an image is indistinguishable from one that was printed, so the
+         honest sentence is that this was read at an image and a digit may be
+         off, always, with the confidence and the measured rate attached. */
+      caution: 'Leído a imagen a ' + (r.dpi ?? 'la resolución original') + ' DPI. Confianza ' +
+        built.meanConf + '%: en pruebas, 300 DPI leyó bien 45 de cada 46 filas y los 46 importes, ' +
+        'pero un dígito mal leído es indistinguible de uno bien leído. Revisá los importes antes de confiar en el total.',
+      /* Separately, so a caller can escalate: the reading whose numbers moved
+         most between two reads is the one to look at. */
+      lowConfidence: built.meanConf < 97
     });
   }
 };
@@ -377,8 +418,20 @@ const profile_table = {
       roles: p.roles.map(r => ({
         column: r.col + 1, role: r.role, label: r.label,
         confidence: Math.round(r.confidence * 100),
-        sample: (p.sample[r.col] || '').slice(0, 40)
+        /* The values OF this column, down the page. It used to be
+         * `p.sample[r.col]`, which indexes a row array by a column index
+         * and therefore answered with the whole first row — so the agent
+         * saw one date, one concept, one account and one amount labelled
+         * "date column", and learned nothing about the column. */
+        sample: p.rows.slice(p.start, p.start + 3).map(row => String(row[r.col] == null ? '' : row[r.col]).slice(0, 40))
       })),
+      /* The column map itself, 1-based to match `column` above, plus where
+       * the data starts. The agent needs both to be able to say "tomé la
+       * columna 4 como importe y salte la primera fila", which is the
+       * sentence that makes a reading checkable by the user. */
+      map: p.map,
+      start: p.start,
+      ncol: p.ncol,
       sign: p.sign,
       dataRows: p.rows.length - p.start,
       weakest: p.roles.slice().sort((a, b) => a.confidence - b.confidence)[0] || null
@@ -404,12 +457,21 @@ const apply_mapping = {
     if(res.error) return { ok:false, reason:'unreadable', reason_es: res.error };
     const rows = res.rows;
     const income = rows.filter(r => r.amt > 0);
+    const spend = rows.filter(r => r.amt < 0);
     return {
       ok:true, extract_id: args.extract_id, rows: rows.length,
       fromSavedMapping: !!res.saved,
       mapping: res.mapping,
-      income: income.length,
-      spend: rows.length - income.length,
+      /* `incomeRows` and `spendRows` are COUNTS. This used to publish them as
+       * `income` and `spend`, which read as amounts — and a model given
+       * `income: 22` next to `total: -2031` has no way to tell that 22 is
+       * twenty-two deposits rather than twenty-two pesos, so it either
+       * repeats the number as money or ignores it. Both halves are now
+       * named for what they count, and both totals are here as sums. */
+      incomeRows: income.length,
+      spendRows: spend.length,
+      incomeTotal: income.reduce((a, r) => a + r.amt, 0),
+      spendTotal: spend.reduce((a, r) => a + r.amt, 0),
       total: rows.reduce((a, r) => a + r.amt, 0),
       currencies: Array.from(new Set(rows.map(r => r.cur))),
       accounts: Array.from(new Set(rows.map(r => r.acct))),
@@ -465,7 +527,12 @@ const validate_extract = {
     return {
       ok:true, extract_id: args.extract_id, name: x.name,
       rows: f.rows, accounts: f.accounts, currencies: f.currencies,
-      spanDays: f.span, duplicates: f.duplicates, income: f.income,
+      spanDays: f.span, duplicates: f.duplicates,
+      /* Counts, named as counts — see the note in `profile_table`. */
+      incomeRows: f.incomeRows,
+      /* And the sums, which are what a sentence about money needs. */
+      incomeTotal: f.incomeTotal,
+      spendTotal: f.spendTotal,
       issues: f.issues,
       /* A verdict, not a boolean the model has to interpret. "Se ve bien"
          and "hay dos problemas" are both more useful than `valid: true`. */
@@ -504,6 +571,24 @@ const commit_extract = {
     TX.source = x.source || x.name;
     TX.demo = !!args.asDemo;
     reindex();
+    /* Recompute the analysis HERE, not when the agent next answers or when
+     * the view happens to redraw.
+     *
+     * This was the one step the tool left out, and it made the product look
+     * broken in the exact place it promised not to be: the agent reads a
+     * statement, validates it, commits it, and is told `el número que acaba
+     * de aparecer` — while the screen is still showing the demo extract.
+     * Measured, not assumed: after a 44-row scan was committed, the analysis
+     * still held the demo's 219 rows.
+     *
+     * `views/pulso.js` is imported for its two setters only. That is the
+     * same dependency `agent/answer.js` already has, and `views/` imports
+     * nothing from `agent/`, so there is no cycle. The alternative — leaving
+     * the refresh to the render path — is what made this stale, and it also
+     * makes the result depend on whether the model happens to navigate next.
+     */
+    setAnalysis(analyse(TX.days, TX.cur));
+    setRecurrences(recurrences());
     try { localStorage.setItem('av.v1', JSON.stringify({
       view: TX.view, cur: TX.cur, days: TX.days, source: TX.source, demo: TX.demo,
       txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])

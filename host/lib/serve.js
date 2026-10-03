@@ -31,11 +31,26 @@ const MIME = {
   ".woff2": "font/woff2",
   ".pdf": "application/pdf",
   ".wasm": "application/wasm",
-  /* tesseract's English model ships gzipped and is fetched by the library
-     itself; without this it arrives as an opaque download that the
-     decompressor refuses. */
+  /* ONNX Runtime's models. ORT streams them itself, so the type is only
+     ever reported, never interpreted — octet-stream is the honest one. */
+  ".onnx": "application/octet-stream",
   ".gz": "application/gzip",
-  ".traineddata": "application/octet-stream",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+/** Cross-origin isolation, so OCR gets threads.
+ *
+ *  ONNX Runtime's threaded build needs `SharedArrayBuffer`, and the browser
+ *  only exposes that to a cross-origin-isolated document. These two headers
+ *  are what grant it. The code checks `crossOriginIsolated` rather than
+ *  assuming, so a host that cannot send them still works on one thread — this
+ *  is a speed header, never a correctness one. Every resource Aurora loads
+ *  is same-origin or a data URI, so `require-corp` costs nothing.
+ *
+ *  @type {Record<string,string>} */
+const ISOLATION = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
 };
 
 /* serve.js lives in host/lib/, so the project root is two levels up. `../`
@@ -148,11 +163,26 @@ export async function handler(req) {
     headers: {
       "content-type": mimeOf(target.pathname),
       "cache-control": "no-store",
+      // Cross-origin isolation, so OCR gets threads. See ISOLATION above: a
+      // speed header, and the code copes without it.
+      ...ISOLATION,
       // The instrument loads no remote script, style or frame. Saying so here
       // means a future edit that adds one fails loudly in the packaged app
       // instead of quietly working on the machine that made it.
+      //
+      // `wasm-unsafe-eval` is ONNX Runtime's whole reason for being here: it
+      // compiles a WASM module at load, and `default-src 'self'` refuses that
+      // with "Compiling or instantiating WebAssembly module violates the
+      // following Content Security policy". So the packaged app could not read
+      // a scanned statement at all, while every test passed — the development
+      // server sent no policy at all, so nothing there could catch it.
+      //
+      // It is the narrowest grant that fixes it: `wasm-unsafe-eval` permits
+      // WebAssembly compilation and nothing else. It does NOT enable `eval()`
+      // or `new Function()`, and it does not loosen `default-src`, so the
+      // guarantee above still holds — no remote script, ever.
       "content-security-policy":
-        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:",
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src 'none'; worker-src 'self' blob:",
       "x-content-type-options": "nosniff",
     },
   });

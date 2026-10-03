@@ -129,11 +129,20 @@ async function viaHost(){
   if(!r) return { ok: false, reason: 'no-dialog' };
   if(r.cancelled) return { ok: true, cancelled: true, files: [] };
   if(r.ok === false){
-    /* A host that exists but has no zenity and no kdialog is a Linux box
-       with no file chooser installed. That is worth saying out loud, because
-       the user can install it; the fallback works meanwhile. */
-    return { ok: false, reason: r.reason || 'dialog-failed',
-      reason_es: (r.reason && String(r.reason)) || '' };
+    /* A host that exists but has no screen, or has no zenity and no kdialog,
+       is not a cancellation and not a dead end. Saying so out loud is what
+       makes the fallback — the app's own `<input type="file">`, which opens
+       the same OS picker — reachable instead of skipped.
+
+       `reason` is the machine code; `reason_es` is what the agent says. They
+       were crossed: the host sends both, and this handed the model the code
+       (`no-display`), so the person was told "no-display" instead of a
+       sentence. The sentence is the product; the code is for us. */
+    return {
+      ok: false,
+      reason: r.reason || 'dialog-failed',
+      reason_es: r.reason_es || '',
+    };
   }
   const out = [];
   for(const f of r.files || []){

@@ -111,7 +111,13 @@ const HANDLERS = {
   pick_statements: async () => {
     const { openStatements } = await import("./lib/dialog.js");
     const picked = await openStatements();
-    if (!picked.ok) return fail(picked.reason || "no hay diálogo nativo", { paths: [] });
+    /* Both fields have to survive the trip. `reason` is the machine code the
+       caller branches on; `reason_es` is the sentence the agent says out loud,
+       and `fail()` was dropping it — so the model got `no-display` with no
+       way to turn it into words, and the person heard a code. */
+    if (!picked.ok) {
+      return fail(picked.reason || "no hay diálogo nativo", { paths: [], reason_es: picked.reason_es });
+    }
     if (!picked.paths.length) return { ok: true, cancelled: true, paths: [], files: [] };
     const read = await readAll(picked.paths);
     return { ok: true, cancelled: false, paths: picked.paths, files: read.files };

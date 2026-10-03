@@ -10,6 +10,15 @@
  * `ok: false` with a reason rather than pretending. The caller then falls
  * back to the webview's own `<input type="file">`, which opens the same OS
  * picker, so the user is never blocked by a missing helper.
+ *
+ * "No helper installed" and "there is no screen to show a dialog on" are the
+ * same outcome and the same fallback, and conflating them is worse than it
+ * sounds: `zenity` exits non-zero and prints nothing to stdout when it cannot
+ * open a display, which is byte-identical to a user who closed the dialog. The
+ * old code read that as a cancellation and returned `{ok:true, cancelled:true}`,
+ * so `pick()` returned early, the `<input type="file">` fallback never ran, and
+ * the agent told the person "cerraste el diálogo sin elegir nada" about a dialog
+ * that was never on screen. Headless is the normal case for `deno task app`.
  */
 
 const STATEMENT_FILTER = [
@@ -25,35 +34,71 @@ const STATEMENT_FILTER = [
 
 const os = () => Deno.build.os;
 
+/** What "there is no screen" looks like on the way out. `ok:false` is the
+ *  part that matters: it is what makes `pick()` fall back to the file input
+ *  instead of reporting a cancellation the person never made. */
+const NO_DISPLAY_RESULT = {
+  ok: false,
+  paths: [],
+  reason: "no-display",
+  reason_es: "Esta sesión no tiene pantalla propia, así que no puedo abrir el diálogo del sistema. Te abro el selector de archivos de la app.",
+};
+
 /** @returns {string[]} the argv for a zenity filter pair */
 function zenityFilters() {
   return STATEMENT_FILTER.flatMap(([ext, label]) => [`--file-filter=${label} (*.${ext}) | *.*.${ext}`, `--file-filter=${label} | *.${ext}`]);
 }
 
 /**
+ * Does this failure mean "there was no screen", rather than "the user
+ * cancelled"? Both exit non-zero with empty stdout, so stdout cannot tell
+ * them apart and only the helper's own diagnostic can.
+ *
+ * @param {string} stderr
+ */
+const NO_DISPLAY = /failed to open display|cannot open display|no display|gtk-warning \*?: .*display/i;
+
+/**
  * Run a file-chooser command and read back the chosen paths.
  *
  * @param {string} cmd
  * @param {string[]} args
- * @returns {Promise<string[]>}
+ * @returns {Promise<{paths: string[], noDisplay: boolean}>}
  */
 async function run(cmd, args) {
-  const p = new Deno.Command(cmd, { args, stdout: "piped", stderr: "null" });
+  const p = new Deno.Command(cmd, { args, stdout: "piped", stderr: "piped" });
   const out = await p.output();
+  const stderr = new TextDecoder().decode(out.stderr || new Uint8Array());
   // A user who cancels is a normal outcome, not a failure: zenity and
   // osascript both exit non-zero on cancel, and so does kdialog.
-  if (!out.success) return [];
-  return new TextDecoder().decode(out.stdout).split("\n").map((s) => s.trim()).filter(Boolean);
+  if (!out.success) return { paths: [], noDisplay: NO_DISPLAY.test(stderr) };
+  return {
+    paths: new TextDecoder().decode(out.stdout).split("\n").map((s) => s.trim()).filter(Boolean),
+    noDisplay: NO_DISPLAY.test(stderr),
+  };
 }
 
 /**
- * @returns {Promise<{ok: boolean, paths: string[], reason?: string}>}
+ * @returns {Promise<{ok: boolean, paths: string[], reason?: string, reason_es?: string}>}
  */
 export async function openStatements() {
   try {
+    /* No display is not a cancellation and not a missing helper: it is the
+       known reason this run has no screen at all. Deciding it up front is what
+       lets the caller fall back to the file input, which opens a real picker
+       in a real browser window even when the host is headless. */
+    if (os() === "linux" && !Deno.env.get("DISPLAY") && !Deno.env.get("WAYLAND_DISPLAY")) {
+      return {
+        ok: false,
+        paths: [],
+        reason: "no-display",
+        reason_es: "Esta sesión no tiene pantalla propia, así que no puedo abrir el diálogo del sistema. Te abro el selector de archivos de la app.",
+      };
+    }
     if (os() === "darwin") {
       const script = `choose file with prompt "Elegí tus extractos" of type {"com.microsoft.excel","public.comma-separated-values-text","public.plain-text","public.pdf"} with multiple selections allowed`;
-      const paths = await run("osascript", ["-e", script]);
+      const { paths, noDisplay } = await run("osascript", ["-e", script]);
+      if (noDisplay) return NO_DISPLAY_RESULT;
       return { ok: true, paths };
     }
     if (os() === "windows") {
@@ -64,7 +109,7 @@ export async function openStatements() {
         "$d.Filter = 'Extractos|*.csv;*.pdf;*.xlsx;*.xls;*.ods;*.tsv;*.txt;*.json|Todos|*.*';",
         "if ($d.ShowDialog() -eq 'OK') { $d.FileNames -join \"`n\" }",
       ].join(" ");
-      const paths = await run("powershell", ["-NoProfile", "-Command", ps]);
+      const { paths } = await run("powershell", ["-NoProfile", "-Command", ps]);
       return { ok: true, paths };
     }
     // Linux: zenity first, then kdialog.
@@ -74,7 +119,8 @@ export async function openStatements() {
       "--separator=\n",
       ...zenityFilters(),
     ]);
-    if (zenity.length) return { ok: true, paths: zenity };
+    if (zenity.noDisplay) return NO_DISPLAY_RESULT;
+    if (zenity.paths.length) return { ok: true, paths: zenity.paths };
     /* An empty zenity result is ambiguous: it is either cancel or "zenity is
        not installed", and the difference decides whether to try kdialog or
        give up. Running it with a probe distinguishes them without a second
@@ -86,7 +132,8 @@ export async function openStatements() {
     }).output().catch(() => ({ success: false }));
     if (!probe.success) {
       const kdialog = await run("kdialog", ["--getopenfilename", ".", "Extractos|*.csv *.pdf *.xlsx *.xls *.ods *.tsv *.txt *.json|Todos|*"]);
-      if (kdialog.length) return { ok: true, paths: kdialog };
+      if (kdialog.noDisplay) return NO_DISPLAY_RESULT;
+      if (kdialog.paths.length) return { ok: true, paths: kdialog.paths };
       return {
         ok: false,
         paths: [],

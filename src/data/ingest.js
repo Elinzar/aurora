@@ -203,6 +203,30 @@ function profileTable(grid){
     if(m && (m.date !== undefined || m.amount !== undefined || m.debit !== undefined)){ hi = i; map = m; named = true; break; }
   }
   if(!map || hi < 0){ hi = -1; map = inferColumns(rows, ncol); }
+  else {
+    /* A named header can be PARTLY legible, and that is the normal case for
+     * a scanned statement: the recogniser read `cuenta` and `Fecha` and
+     * turned `Importe` into `lmporte`, because a capital I and an l are the
+     * same nine pixels at 7.2 pt. The named pass returned
+     * `{date, desc, acct}` and the amount was simply absent — so every row
+     * was skipped and the extract was reported as "no signed amounts found",
+     * which is a statement about the user's bank statement and is wrong.
+     *
+     * The fix is to keep everything the header named and infer only what it
+     * missed. The header is trusted for the roles it recognised because a
+     * name is a stronger signal than a type, but it is not treated as
+     * complete.
+     */
+    const guess = inferColumns(rows, ncol);
+    for(const role in guess){
+      if(map[role] === undefined) map[role] = guess[role];
+    }
+    if(map.amount === undefined && (map.credit !== undefined || map.debit !== undefined)){
+      /* Both halves of a debit/credit pair present means the money columns
+       * were found; either half alone is not a pair. */
+      if(map.credit === undefined || map.debit === undefined){ delete map.credit; delete map.debit; }
+    }
+  }
   const start = hi < 0 ? 0 : hi + 1;
   if(map.date === undefined) throw new Error('No encontré una columna de fecha reconocible.');
   const conf = {};

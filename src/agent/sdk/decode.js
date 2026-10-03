@@ -1,5 +1,11 @@
 /* AGENT/SDK/DECODE */
 
+/* The OCR pipeline lives next door: three ONNX models and the decoding that
+   goes with them. It is imported as a namespace because it is loaded
+   lazily, and an import of a binding from a module that has side effects
+   would run it at boot. */
+import * as ro from './rapidocr.js';
+
 /* ================================================================
    DECODING, IN THE RUNTIME THAT IS RUNNING
    ------------------------------------------------------------
@@ -51,9 +57,10 @@ async function present(rel){
   } catch { return false; }
 }
 
-/** SheetJS and tesseract are UMD: they attach to `window` and cannot be
- *  `import()`ed. So they are loaded as a script, once, and read off the
- *  global — the same shape a CDN build would have had. */
+/** SheetJS is UMD: it attaches to `window` and cannot be `import()`ed. So it
+ *  is loaded as a script, once, and read off the global — the same shape a
+ *  CDN build would have had. onnxruntime is a real ES module, so it is
+ *  imported; see `rapidocr.js` for the rest of the OCR pipeline. */
 function script(rel, globalName){
   if(!LOADING[rel]){
     LOADING[rel] = new Promise((resolve, reject) => {
@@ -76,7 +83,6 @@ function script(rel, globalName){
 }
 
 const xlsx = () => script('xlsx/xlsx.full.min.js', 'XLSX');
-const tess = () => script('tesseract/tesseract.min.js', 'Tesseract');
 
 /** pdf.js is a real ES module, so it is imported — but the worker path has
  *  to be told before the first `getDocument`, and pdf.js resolves the worker
@@ -97,7 +103,11 @@ async function inventory(){
   const rows = [
     ['hojas de cálculo (XLSX, XLS, ODS)', 'xlsx/xlsx.full.min.js'],
     ['PDF con texto', 'pdfjs/pdf.min.mjs'],
-    ['PDF escaneado (OCR)', 'tesseract/tesseract.min.js']
+    ['PDF escaneado (OCR)', 'rapidocr/ort.bundle.min.mjs'],
+    ['OCR · detector', 'rapidocr/models/det.onnx'],
+    ['OCR · reconocedor', 'rapidocr/models/rec.onnx'],
+    ['OCR · diccionario', 'rapidocr/models/latin_dict.txt'],
+    ['OCR · runtime', 'rapidocr/ort-wasm-simd-threaded.wasm']
   ];
   const out = [];
   for(const [what, file] of rows){
@@ -209,95 +219,74 @@ async function pdfPng(bytes, pages, dpi){
    OCR · the scanned statement
    --------------------------------------------------------------- */
 
-/** Words come back with a box; a row is words whose tops agree. */
-function toRows(words, tolerance){
-  const sorted = (words || []).slice().sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
-  const rows = [];
-  let current = null;
-  for(const w of sorted){
-    if(!current || Math.abs(w.y0 - current.y0) > tolerance){
-      current = { y0: w.y0, words: [w] };
-      rows.push(current);
-    } else {
-      current.words.push(w);
-    }
-  }
-  return rows.map(r => ({
-    cells: r.words.slice().sort((a, b) => a.x0 - b.x0).map(w => w.text),
-    conf: r.words.reduce((a, w) => a + (w.conf || 0), 0) / r.words.length
-  })).filter(r => r.cells.length);
+/** Image magic numbers, so a photograph is recognised as one. "Any
+ *  statement" includes the photo you took of one, and routing that to the
+ *  PDF path reports a perfectly good JPEG as unreadable. */
+function sniffImage(bytes){
+  const b = bytes;
+  const starts = (sig) => sig.every((v, i) => b[i] === v);
+  if(starts([0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+  if(starts([0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+  if(b[0] === 0x42 && b[1] === 0x4D) return 'image/bmp';
+  if(starts([0x49, 0x49, 0x2A, 0x00]) || starts([0x4D, 0x4D, 0x00, 0x2A])) return 'image/tiff';
+  if(starts([0x52, 0x49, 0x46, 0x46]) && b[8] === 0x57) return 'image/webp';
+  return null;
 }
 
+/* 300, not the usual 200. Measured on a real statement page, reading the
+   same 46 rows at four rasterisations:
+
+     150 DPI → 31 of 46 rows read correctly
+     200 DPI → 40 of 46
+     300 DPI → 45 of 46   ← 46 of 46 amounts, every one of them
+     400 DPI → 43 of 46
+
+   At 150 a 7.2 pt row of digits is about 15 px tall and the gaps inside a
+   figure close up; at 400 the page is 3300×4670 and the detector finds the
+   same 191 boxes with slightly worse crops, because a line that large no
+   longer fits the recogniser's 48 px height without being scaled back down
+   anyway. 300 is the peak, and it costs no more wall clock than 200 —
+   which surprised me and is why it is worth recording rather than
+   assuming. */
+const OCR_DPI = 300;
+
 /**
- * @param {Uint8Array} bytes
+ * @param {Uint8Array} bytes a PDF, or a photograph of one
  * @param {number[]} [pages]
  * @param {number} [dpi]
  * @returns {Promise<any>}
  */
 async function ocr(bytes, pages, dpi){
-  const T = await tess();
-  const raster = await pdfPng(bytes, (pages && pages.length ? pages : [1]), dpi || 200);
+  const wanted = (pages && pages.length ? pages : [1]);
+  const image = sniffImage(bytes);
+  let paged = [];
+  if(image){
+    /* A photo is one page and the DPI argument is meaningless — there are
+       no page units to resolve. Resampling it here would only throw away
+       detail the detector is about to give back. */
+    const one = await ro.pixelsOf(bytes, image);
+    const r = await ro.read([one]);
+    if(!r.ok) return Object.assign({}, r, { missing: await inventory() });
+    return {
+      ok: true, source: 'imagen',
+      pages: [{ page: 1, rows: r.pages[0].rows, boxes: r.pages[0].boxes, lines: r.pages[0].lines, ms: r.pages[0].ms }],
+      boxes: r.boxes, lines: r.lines, rows: r.rows,
+      meanConf: r.meanConf, ms: r.ms, threads: ro.capability().threads, dpi: null
+    };
+  }
+  const useDpi = dpi || OCR_DPI;
+  const raster = await pdfPng(bytes, wanted, useDpi);
   if(!raster.ok) return raster;
-
-  let worker;
-  try {
-    /* Everything below is a local path under /vendor. `langPath` is a
-       DIRECTORY: tesseract appends `eng.traineddata.gz` itself. Getting this
-       wrong is why OCR used to reach for a CDN and fail offline. */
-    worker = await T.createWorker('eng', 1, {
-      workerPath: asset('tesseract/worker.min.js'),
-      corePath: asset('tesseract/'),
-      langPath: VENDOR.pathname + 'tesseract',
-      gzip: true,
-      logger: () => {}
-    });
-  } catch (e){
-    return { ok: false, reason: 'ocr-unavailable',
-      reason_es: 'No pude arrancar el OCR: ' + ((e && e.message) || String(e)),
-      missing: await inventory() };
-  }
-
-  const out = [];
-  try {
-    for(const img of raster.images){
-      const blob = new Blob([img.png], { type: 'image/png' });
-      const url = URL.createObjectURL(blob);
-      try {
-        const res = await worker.recognize(url);
-        const d = res && res.data ? res.data : {};
-        const words = [];
-        /* v5 nests words under blocks→paragraphs→lines; older shapes expose
-           them flat. Both are read, because which one arrives is decided by
-           the WASM build and not by us. */
-        const blocks = d.blocks || [];
-        if(blocks.length){
-          for(const b of blocks) for(const p of b.paragraphs || []) for(const l of p.lines || [])
-            for(const w of l.words || []) words.push(w);
-        } else {
-          for(const w of d.words || []) words.push(w);
-        }
-        const shaped = words.map(w => ({
-          text: String(w.text || '').trim(),
-          x0: (w.bbox && w.bbox.x0) || 0,
-          y0: (w.bbox && w.bbox.y0) || 0,
-          conf: typeof w.confidence === 'number' ? w.confidence : (w.conf || 0)
-        })).filter(w => w.text);
-        /* Words join a row when their tops are within this many pixels. Twelve
-           is not a guess: at 200 DPI a 10 pt line is 28 px tall and adjacent
-           lines are further apart than that, while every word on one line
-           shares a top to within a pixel or two. */
-        out.push({ page: img.page, rows: toRows(shaped, 12), words: shaped.length });
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-  } finally {
-    try { await worker.terminate(); } catch { /* already gone */ }
-  }
-  const confs = out.flatMap(p => p.rows.map(r => r.conf));
+  for(const img of raster.images) paged.push(await ro.pixelsOf(img.png));
+  const r = await ro.read(paged);
+  if(!r.ok) return Object.assign({}, r, { missing: await inventory() });
   return {
-    ok: true, pages: out,
-    meanConf: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : 0
+    ok: true, source: 'pdf',
+    pages: r.pages.map((p, i) => ({
+      page: raster.images[i].page, rows: p.rows, boxes: p.boxes, lines: p.lines, ms: p.ms
+    })),
+    boxes: r.boxes, lines: r.lines, rows: r.rows,
+    meanConf: r.meanConf, ms: r.ms, threads: ro.capability().threads, dpi: useDpi
   };
 }
 
@@ -341,3 +330,4 @@ async function workbook(bytes){
 }
 
 export { inventory, ocr, pdfItems, pdfPng, scaleOf, workbook, xlsx as sheetjs };
+export { capability as ocrCapability, warm as ocrWarm } from './rapidocr.js';

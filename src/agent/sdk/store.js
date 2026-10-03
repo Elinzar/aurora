@@ -170,9 +170,9 @@ function factsOf(id){
       if(seen.has(k)) dup++;
       seen.add(k);
     }
-    const income = rows.filter(r => r.amt > 0).length;
+    const income = rows.filter(r => r.amt > 0);
     if(dup) issues.push({ level: 'warn', text: dup + ' movimientos aparecen dos veces con la misma fecha, importe y concepto.' });
-    if(income === 0) issues.push({ level: 'warn', text: 'No hay un solo ingreso. Un extracto suele traer al menos el sueldo: puede que el signo esté invertido.' });
+    if(income.length === 0) issues.push({ level: 'warn', text: 'No hay un solo ingreso. Un extracto suele traer al menos el sueldo: puede que el signo esté invertido.' });
     if(span > 0 && rows.length / span > 40) issues.push({ level: 'info', text: 'Son ' + rows.length + ' movimientos en ' + Math.round(span) + ' días, que es un volumen alto. Revisá que no estoy contando dos veces la misma cuenta.' });
     const amts = rows.map(r => Math.abs(r.amt)).sort((a, b) => a - b);
     const out99 = amts[Math.floor(amts.length * 0.99)] || 0;
@@ -180,10 +180,18 @@ function factsOf(id){
     return {
       rows: rows.length, accounts: Array.from(new Set(rows.map(r => r.acct))),
       currencies: Array.from(new Set(rows.map(r => r.cur))),
-      span: Math.round(span), duplicates: dup, income, issues
+      span: Math.round(span), duplicates: dup,
+      /* A count, under a name that says so. `income` here meant "how many
+       * deposits", and it reached the model next to `total` as if it were an
+       * amount — twenty-two pesos, or twenty-two deposits, was not something
+       * the reader could resolve. */
+      incomeRows: income.length,
+      incomeTotal: income.reduce((a, r) => a + r.amt, 0),
+      spendTotal: rows.filter(r => r.amt < 0).reduce((a, r) => a + r.amt, 0),
+      issues
     };
   }
-  return { rows: 0, accounts: [], currencies: [], span: 0, duplicates: 0, income: 0, issues };
+  return { rows: 0, accounts: [], currencies: [], span: 0, duplicates: 0, incomeRows: 0, incomeTotal: 0, spendTotal: 0, issues };
 }
 
 export { MAPPINGS, PENDING, banks, committed, drop, factsOf, forget, get, history, hold, loadMaps, mappingOf, remember, rowsOf, take };

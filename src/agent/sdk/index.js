@@ -21,7 +21,21 @@ export {
 export { BY_NAME, GROUPS, TOOLS, commitById, ingestById, inventoryOf, settingsCatalogue, tool } from './tools.js';
 export { bindings, haveHost, host, hostInfo, nativeDialog, resetHostProbe } from './bridge.js';
 export { ACCEPT, forgetFiles, pick, stage, staged, take } from './picker.js';
-export { ocr, pdfItems, pdfPng, sheetjs, workbook } from './decode.js';
+/* `inventory` is aliased on the way out because, next to twenty other
+ * exports, a bare `inventory` does not say whose it is: it reports which
+ * vendored decoders are MISSING, which is the only thing that decides
+ * whether a file can be opened at all. */
+export {
+  inventory as ocrInventory, ocr, ocrCapability, ocrWarm, pdfItems, pdfPng, sheetjs, workbook
+} from './decode.js';
+/* The pipeline itself, exposed so a test can OCR a bare image without
+ * going through a PDF, and so the model registry and the dictionary are
+ * assertable rather than assumed. */
+export {
+  alphabet as ocrAlphabet, classifyCrop as ocrClassify, decodeImage,
+  detectBoxes as ocrDetect, pixelsOf as ocrPixels, read as readOcrPages,
+  recogniseCrop as ocrRecognise
+} from './rapidocr.js';
 export { chat, complete, provider, responses } from './providers.js';
 export { fetchModels, label, normalise, search, testConnection } from './openrouter.js';
 export {
