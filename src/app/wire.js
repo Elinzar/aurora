@@ -247,7 +247,11 @@ function wire(){
       return;
     }
     if(sdkConnected()){
-      setTimeout(() => { sdkRun(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 40);
+      /* No `GEOM.busy('')` here: `runTurn` owns the pill while the turn is
+         alive and clears it when the answer is in. Clearing 40ms after the
+         question — which is all this timeout is — wiped the caption of a
+         folded agent in the middle of the work it was describing. */
+      setTimeout(() => { sdkRun(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 40);
       return;
     }
     setTimeout(() => { answer(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 240);

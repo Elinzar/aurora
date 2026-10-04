@@ -35,6 +35,26 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
+ * Wait for a floating window to stop arriving.
+ *
+ * `floatIn` runs for 220ms and starts six pixels high, so a rect measured
+ * straight after the detach button is measuring the animation. Three
+ * separate tests got that wrong in three different ways — one by three
+ * pixels, one by half a pixel, one by six — so it is one helper now, and
+ * it waits on the animation itself rather than on a number that happens
+ * to be long enough today.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function settled(page: import('@playwright/test').Page){
+  await page.waitForFunction(() => {
+    const el = document.getElementById('console') as HTMLElement & { getAnimations?: () => { playState: string }[] };
+    const running = el.getAnimations ? el.getAnimations() : [];
+    return !running.some(a => a.playState === 'running');
+  }, null, { timeout: 5000 });
+}
+
+/**
  * Ask, and wait for THAT answer.
  *
  * The boot greeting is an agent message too, so `waitForSelector('.msg--a')`
@@ -120,10 +140,7 @@ test('18.4 the panel floats, and the instrument takes the width back', async ({ 
 
 test('18.5 a floating window is dragged by its head and resized by its corner', async ({ page }) => {
   await page.locator('#btn-float-console').click();
-  /* The window settles in over 220ms; measuring it before that measures the
-     animation, which is how the previous version of this test reported the
-     window three pixels taller than it is. */
-  await page.waitForTimeout(320);
+  await settled(page);
   const start = await page.evaluate(() => {
     const r = document.getElementById('console')!.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
@@ -163,7 +180,7 @@ test('18.5 a floating window is dragged by its head and resized by its corner', 
 
 test('18.5b the top-left corner resizes with the bottom-right corner pinned', async ({ page }) => {
   await page.locator('#btn-float-console').click();
-  await page.waitForTimeout(320);
+  await settled(page);
   /* Pinned means pinned: one pixel, not one tolerance, on both edges. The
      old left-edge grip moved the right edge with it, which is how a window
      walks off the screen while you are only trying to make it bigger. */
@@ -210,6 +227,7 @@ test('18.5b the top-left corner resizes with the bottom-right corner pinned', as
 
 test('18.5c the corner is the only resize handle a floating window has', async ({ page }) => {
   await page.locator('#btn-float-console').click();
+  await settled(page);
   /* One handle, one meaning. The left edge is not offered while floating:
      stretching from it takes the right edge with it. */
   await expect(page.locator('#console-grip')).toBeHidden();
@@ -850,4 +868,51 @@ test('18.27 widening the docked panel redraws the donut instead of squashing it'
     return c.right <= m.right + 2 && c.left >= m.left - 2;
   });
   expect(fits).toBe(true);
+});
+
+test('18.28 a folded agent keeps saying what it is doing until the answer is in', async ({ page }) => {
+  /* The pill is the only place a folded agent can be watched. So it has to
+     survive the whole turn: the send handler used to clear it 40ms after the
+     question — which is all its timeout is — and the caption died while the
+     work it described was still running. */
+  await page.route('**/api/v1/chat/completions', async route => {
+    await new Promise(r => setTimeout(r, 1500));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'x', object: 'chat.completion', created: 1, model: 'test',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'El gasto grande fue el alquiler.' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+      }),
+    });
+  });
+  await page.evaluate(() => {
+    (window as any).AV.sdk.configure({ provider: 'openrouter', model: 'test/model', openrouterKey: 'sk-test' }, { persist: false });
+  });
+  await page.locator('#btn-min-console').click();
+  await expect(page.locator('#console-dock')).toBeVisible();
+  /* Sent directly rather than through `askAndWait`: waiting for the answer
+     first and then looking for the work is looking for it after it ended. */
+  await page.fill('#ask-in', '¿En qué gasté más?');
+  await page.press('#ask-in', 'Enter');
+
+  /* Mid-turn: working, and it says what. */
+  await page.waitForTimeout(600);
+  const mid = await page.evaluate(() => ({
+    busy: document.getElementById('console-dock')!.dataset.busy,
+    lbl: document.getElementById('console-dock-lbl')!.textContent,
+    spin: getComputedStyle(document.querySelector('#console-dock .dockpill__spin path')!).animationName
+  }));
+  expect(mid.busy).toBe('true');
+  expect(mid.lbl).not.toBe('Agente');
+  expect(mid.spin).not.toBe('none');
+
+  /* After: idle again, and folded, because nobody unfolded it. */
+  await page.waitForSelector('#log .msg--u .msg__b', { timeout: 20_000 });
+  await expect(page.locator('#console-dock')).toHaveAttribute('data-busy', 'false', { timeout: 20_000 });
+  expect(await page.evaluate(() => document.getElementById('console')!.dataset.min)).toBe('on');
+  await expect(page.locator('#console-dock-lbl')).toHaveText('Agente');
+  const errs = (page as any).__errs as string[];
+  expect(errs.filter(e => !/favicon/.test(e))).toEqual([]);
 });

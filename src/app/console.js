@@ -464,7 +464,9 @@ function key(e, edge){
   } else if(edge === 'tl'){
     /* The same pinning the pointer does: the corner grows the window
        away from itself, and the bottom-right stays exactly where it
-       was. Left/right is width, up/down is height, and up is up. */
+       was. Left/right is width, up/down is height, and up is up.
+       Integer rects, for the same reason as the pointer path: two
+       rounded halves of a sum do not make the sum. */
     const right = r0(G.x) + r0(G.w), bottom = r0(G.y) + r0(G.h);
     const maxX = right - MIN_W, maxY = Math.max(0, bottom - MIN_H);
     let nx = r0(G.x), ny = r0(G.y);
@@ -474,9 +476,10 @@ function key(e, edge){
       if(horizontal) nx = clamp(nx - sign * big, 24, maxX);
       if(vertical) ny = clamp(ny - sign * big, 0, maxY);
     }
-    G.x = nx; G.y = ny;
-    G.w = right - nx;
-    G.h = Math.max(MIN_H, bottom - ny);
+    const ix = Math.round(nx), iy = Math.round(ny);
+    G.x = ix; G.y = iy;
+    G.w = right - ix;
+    G.h = Math.max(MIN_H, bottom - iy);
   } else {
     if(e.key === 'Home') G.w = MIN_W;
     else if(e.key === 'End') G.w = maxW();
