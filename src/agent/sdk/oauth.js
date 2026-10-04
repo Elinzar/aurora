@@ -27,10 +27,15 @@ import { b64u, fromB64u, randomB64u } from '../../../shared/bytes.js';
        claim is believed.
    ================================================================ */
 
+/* These three paths are NOT `/oauth/*`. Sign in with ChatGPT runs its own
+   routes under `/api/accounts`; the generic OAuth ones answer with
+   "Invalid value" about a grant type that this flow never uses. */
 const AUTH = 'https://auth.openai.com';
-const AUTHORIZE = AUTH + '/oauth/authorize';
-const TOKEN = AUTH + '/oauth/token';
+const AUTHORIZE = AUTH + '/api/accounts/authorize';
+const TOKEN = AUTH + '/api/accounts/oauth/token';
 const JWKS = AUTH + '/.well-known/jwks.json';
+/** Required on both the authorize request and the exchange, byte for byte. */
+const RESOURCE = 'https://api.openai.com/v1';
 
 /** The dynamic client placeholder the agent exchanges for a real client id. */
 const DYNAMIC_CLIENT = 'dynamic_agent_client';
@@ -75,38 +80,17 @@ export async function newAttempt(){
   return { verifier: p.verifier, challenge: p.challenge, method: p.method, state: randomB64u(24), nonce: randomB64u(24) };
 }
 
-/**
- * Exchange the placeholder for a real client id.
- *
- * The dynamic client is how a local app gets an identity without the
- * developer having to register one first. What comes back — and only what
- * comes back — is stored: the placeholder is not a credential and must
- * never be treated as one.
- *
- * @param {{name_hint?: string, host_id: string}} opts
- * @param {typeof fetch} [fetchImpl]
- */
-async function dynamicClient(opts, fetchImpl){
-  const f = fetchImpl || fetch;
-  const res = await f(TOKEN, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: DYNAMIC_CLIENT,
-      grant_type: 'client_credentials',
-      agent_name_hint: opts.name_hint || 'Aurora Veil',
-      ext_agent_host_id: opts.host_id
-    }).toString()
-  });
-  const json = await res.json().catch(() => null);
-  const issued = json && (json.client_id || json.clientId || (json.issued_client_id));
-  if(!res.ok || !issued){
-    const detail = (json && json.error && (json.error.message || json.error.description)) || ('HTTP ' + res.status);
-    const err = new Error(detail);
-    /** @type {any} */ (err).status = res.status;
-    throw err;
-  }
-  return issued;
+/* There is deliberately NO registration function here.
+   The first authorization sends `client_id=dynamic_agent_client` together
+   with `agent_name_hint` and `ext_agent_host_id`; the browser comes back
+   with the issued `oaiapp_…` id in the callback. Calling the token endpoint
+   to "register" is what produces
+   `Invalid value: 'client_credentials'` — this flow only ever exchanges an
+   authorization_code or a refresh_token. */
+
+/** The id OpenAI issued in a callback, or '' when it sent none. */
+export function issuedFrom(got){
+  return (got && typeof got.client_id === 'string') ? got.client_id : '';
 }
 
 /**
@@ -121,11 +105,18 @@ export function authorizeUrl(cfg, attempt){
     client_id: cfg.client_id,
     redirect_uri: cfg.redirect_uri,
     scope: cfg.scope || SCOPE_IDENTITY,
+    resource: cfg.resource || RESOURCE,
     state: attempt.state,
     nonce: attempt.nonce,
     code_challenge: attempt.challenge,
     code_challenge_method: attempt.method
   });
+  /* First registration only. Sending `agent_name_hint` again with an issued
+     id re-opens the naming screen instead of just returning. */
+  if(cfg.first_registration && cfg.host_id){
+    p.set('agent_name_hint', cfg.name_hint || 'Aurora Veil');
+    p.set('ext_agent_host_id', cfg.host_id);
+  }
   return AUTHORIZE + '?' + p.toString();
 }
 
@@ -133,7 +124,7 @@ export function authorizeUrl(cfg, attempt){
  * Trade the code for tokens. PKCE verifier is always sent; the host and the
  * redirect must match the authorize request byte for byte.
  *
- * @param {{client_id: string, redirect_uri: string, code: string, verifier: string}} args
+ * @param {{client_id: string, redirect_uri: string, code: string, verifier: string, resource?: string}} args
  * @param {typeof fetch} [fetchImpl]
  */
 async function exchange(args, fetchImpl){
@@ -145,6 +136,7 @@ async function exchange(args, fetchImpl){
       client_id: args.client_id,
       code: args.code,
       redirect_uri: args.redirect_uri,
+      resource: args.resource || RESOURCE,
       code_verifier: args.verifier
     }).toString()
   });
@@ -251,6 +243,6 @@ export function accountOf(claims){
 }
 
 export {
-  AUTHORIZE, AUTH, DYNAMIC_CLIENT, JWKS, TOKEN,
-  b64u, decodeHeader, dynamicClient, exchange, fromB64u, haveHost, host, pkce, refresh, sha256, verifyIdToken
+  AUTHORIZE, AUTH, DYNAMIC_CLIENT, JWKS, RESOURCE, TOKEN,
+  b64u, decodeHeader, exchange, fromB64u, haveHost, host, pkce, refresh, sha256, verifyIdToken
 };

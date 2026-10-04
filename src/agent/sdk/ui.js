@@ -1,6 +1,6 @@
 import { ask, clearMemory, configure, config, load, loadThread, restore, setKey, CHATGPT_MODEL } from './agent.js';
 import { fetchModels, label as modelLabel, search, testConnection } from './openrouter.js';
-import { accountOf, authorizeUrl, dynamicClient, exchange, expiring, fetchJwks, newAttempt, refresh, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
+import { accountOf, authorizeUrl, DYNAMIC_CLIENT, exchange, expiring, fetchJwks, issuedFrom, newAttempt, refresh, RESOURCE, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
 import { host } from './bridge.js';
 import { push, say } from '../places.js';
 import { esc, set } from '../../dom/writer.js';
@@ -63,26 +63,44 @@ async function signIn(){
   if(!hid.ok) return { ok:false, reason:'no-host', reason_es:'La conexión con ChatGPT necesita la aplicación instalada.' };
 
   const store = await sessionState();
-  let clientId = store && store.client_id;
-  if(!clientId){
-    try { clientId = await dynamicClient({ host_id: hid.id, name_hint:'Aurora Veil' }); }
-    catch (e){
-      return { ok:false, reason:'dynamic-client', reason_es:'No pude registrar la aplicación con OpenAI: ' + ((e && e.message) || String(e)) };
-    }
-  }
+  const saved = store && store.client_id;
+  const first = !saved;
+
   const uri = await host('redirect_uri');
   const scope = (store && store.usePlan) ? (SCOPE_IDENTITY + ' ' + SCOPE_PLAN) : SCOPE_IDENTITY;
 
-  const url = authorizeUrl({ client_id: clientId, redirect_uri: uri.uri, scope: scope }, at);
+  const url = authorizeUrl({
+    client_id: saved || DYNAMIC_CLIENT,
+    redirect_uri: uri.uri,
+    scope: scope,
+    resource: RESOURCE,
+    host_id: hid.id,
+    name_hint: 'Aurora Veil',
+    first_registration: first
+  }, at);
   const opened = await host('oauth_open', { url: url });
   if(!opened.ok) return { ok:false, reason:'open-failed', reason_es: opened.reason || 'No pude abrir el navegador.' };
 
   const got = await host('oauth_await', { state: at.state });
   if(!got.ok) return { ok:false, reason:'no-callback', reason_es: got.reason_es || 'No volví a recibir el enlace del navegador.' };
 
+  /* The issued id arrives in the callback. For a first registration its
+     absence means registration did not complete; for a return sign-in a
+     DIFFERENT id than the one we asked with is a different account, and
+     silently adopting it would rebind this host to somebody else. */
+  const issued = issuedFrom(got);
+  const clientId = issued || saved;
+  if(first && !issued){
+    return { ok:false, reason:'registration-incomplete', reason_es:'OpenAI no devolvió el identificador de la aplicación, así que el registro no se completó.' };
+  }
+  if(!first && issued && issued !== saved){
+    return { ok:false, reason:'client-mismatch', reason_es:'OpenAI devolvió un identificador distinto al de esta cuenta. No lo voy a cambiar por tu cuenta.' };
+  }
+  if(!clientId) return { ok:false, reason:'no-client', reason_es:'No tengo un identificador de cliente para canjear este código.' };
+
   let tokens;
   try {
-    tokens = await exchange({ client_id: clientId, redirect_uri: uri.uri, code: got.code, verifier: at.verifier });
+    tokens = await exchange({ client_id: clientId, redirect_uri: uri.uri, code: got.code, verifier: at.verifier, resource: RESOURCE });
   } catch (e){
     return { ok:false, reason:'exchange-failed', reason_es: 'OpenAI no aceptó el canje: ' + ((e && e.message) || String(e)) };
   }

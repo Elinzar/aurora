@@ -190,19 +190,19 @@ export async function stopLoopback() {
  *
  * @param {string} want the state this attempt generated
  * @param {number} [timeoutMs]
- * @returns {Promise<{code: string, state: string}|null>}
+ * @returns {Promise<{code: string, state: string, client_id?: string}|null>}
  */
 export async function awaitCallback(want, timeoutMs = 180_000) {
   await stopLoopback();
 
-  /** @type {(v: {code: string, state: string}|null) => void} */
+  /** @type {(v: {code: string, state: string, client_id?: string}|null) => void} */
   let finish = () => {};
   const arrived = new Promise((resolve) => {
     finish = resolve;
   });
   const timer = setTimeout(() => finish(null), timeoutMs);
 
-  /** @param {{code: string, state: string}|null} v */
+  /** @param {{code: string, state: string, client_id?: string}|null} v */
   const settle = (v) => {
     clearTimeout(timer);
     finish(v);
@@ -229,7 +229,11 @@ export async function awaitCallback(want, timeoutMs = 180_000) {
       settle(null);
       return html("El enlace no coincide con el que esta aplicación abrió. Podés cerrar esta pestaña.");
     }
-    settle({ code, state });
+    /* The issued `client_id` comes back HERE, in the callback — a first
+       registration has no issued id before this point, and OpenAI has no
+       separate registration endpoint. Sending back whatever arrived means
+       the page never has to guess it. */
+    settle({ code, state, client_id: url.searchParams.get("client_id") || undefined });
     return html("Listo. Podés volver a Aurora Veil.");
   });
 

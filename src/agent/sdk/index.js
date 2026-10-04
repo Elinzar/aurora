@@ -39,7 +39,7 @@ export {
 export { chat, complete, provider, responses } from './providers.js';
 export { fetchModels, label, normalise, search, testConnection } from './openrouter.js';
 export {
-  SCOPE_IDENTITY, SCOPE_PLAN, authorizeUrl, accountOf, decodeClaims, dynamicClient,
+  SCOPE_IDENTITY, SCOPE_PLAN, authorizeUrl, accountOf, decodeClaims, issuedFrom, RESOURCE,
   exchange, expiring, newAttempt, pkce, refresh, verifyIdToken
 } from './oauth.js';
 export { ocrToGrid, pdfToGrid, pickSheet, tabularity } from './tables.js';
