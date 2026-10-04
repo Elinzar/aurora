@@ -14,10 +14,16 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'e2e-aurora',
-  /* Los `probe*.spec.ts` no afirman nada: son sondas que imprimen qué decidió
-     el resolver, qué midió un canvas o dónde quedó una caja. Sirven para
-     diagnosticar, no para dar verde, y por eso quedan fuera de `npm test`. */
-  testIgnore: '**/probe*.spec.ts',
+  /* Los `probe` no afirman nada: son sondas que imprimen qué decidió el
+     resolver, qué midió un canvas o dónde quedó una caja. Sirven para
+     diagnosticar, no para dar verde, y por eso quedan fuera de `npm test`.
+
+     Y los `engine` quedan fuera por otra razón: afirman cosas que sólo son
+     ciertas en WebKit — que el user agent no sea Chromium, que el WebGL sea
+     el del motor que se envía — y corren en su propio puerto, en
+     `playwright.webkit.config.ts`. Correrlos acá sólo podría fallar por la
+     aserción de que no están en Chromium. */
+  testIgnore: ['**/probe*.spec.ts', '**/engine*.spec.ts'],
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

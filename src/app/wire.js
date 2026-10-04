@@ -1,6 +1,6 @@
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
-import { list as attached, manifest as attachmentManifest, release as releaseAttachments, wire as wireAttach } from '../agent/sdk/attach.js';
+import { list as attached, manifest as attachmentManifest, detach as detachAttachments, acceptSync as syncAccepted, wire as wireAttach } from '../agent/sdk/attach.js';
 import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { restoreHistory, restoreMaps } from '../agent/sdk/store.js';
 import { restoreMem } from '../agent/sdk/agent.js';
@@ -206,21 +206,40 @@ function wire(){
     e.preventDefault();
     const box0 = $('#ask-in');
     const typed = box0.value.trim();
-    /* An attachment with no question is still an intent — "look at this" —
-       so the panel asks it rather than doing nothing and looking broken. */
     const files = attached();
     if(!typed && !files.length) return;
-    const v = typed || 'Leé los archivos adjuntos y decime qué son y si los puedo usar.';
+
+    /* What the person is asking for, when they only dropped a file.
+     *
+     * This used to be pasted into the transcript as the *user's* words, so a
+     * drop produced a message they never wrote, in their own voice — and the
+     * model, reading a conversation, believed they had asked it. A file with no
+     * question is an intent the app infers, and the app says so, in its own
+     * voice, instead of forging theirs. */
+    const intent = typed || 'La persona adjuntó archivos y no escribió nada: leelos con las herramientas y decile qué son.';
+    const said = typed || (files.length === 1
+      ? 'Leé el archivo adjunto.'
+      : 'Leé los ' + files.length + ' archivos adjuntos.');
     box0.value = '';
     grow(box0);
-    push('msg--u', 'Vos', esc(v) + (files.length
+    push('msg--u', 'Vos', (typed ? esc(typed) : '') + (files.length
       ? '<div class="msg__files">' + files.map(f => esc(f.name)).join(' · ') + '</div>'
       : ''));
+    if(!typed) push('msg--sys', 'Aurora', esc(said));
     /* Descriptors only: the model gets the ids and reads the bytes through
        its own tools. A statement typed into the conversation would end up in
        whatever the provider keeps. */
-    const outbound = v + attachmentManifest();
-    releaseAttachments();
+    const outbound = intent + attachmentManifest();
+    /* Clear the CHIPS, never the bytes. `releaseAttachments()` used to run
+       here, and `release()` drops the staged bytes along with the chip — so
+       every attachment was deleted from memory about a millisecond before
+       the turn that needed to read it started. The tool then answered "No
+       tengo ese archivo" about a file the person was looking at, which is
+       what "arrastré el archivo y no llegó a la IA" looks like from here.
+       The bytes are freed by the tool that finishes with them
+       (`commit_extract`) or by `clear_data`; if the turn dies first, they
+       are freed by the next staging. */
+    detachAttachments();
     logEl.scrollTop = logEl.scrollHeight;
     $('#agent-state').textContent = 'leyendo';
     $('#agent-dot').dataset.busy = 'true';
@@ -271,6 +290,7 @@ function wire(){
   });
   grow(askIn);
   wireAttach();
+  syncAccepted();
   GEOM.wire();
   /* `--console` is the width the whole instrument is laid out against, so a
      dragged edge that does not redraw leaves every panel drawn for the old

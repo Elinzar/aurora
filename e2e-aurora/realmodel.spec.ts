@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -498,7 +498,13 @@ test.describe('13 · the native window', () => {
   test.skip(!KEY, 'AV_OR_KEY is not set');
   test.setTimeout(300_000);
 
+  /* Two turns of a free model behind a queue, one of which reads and
+     validates a 900-row statement, is not one turn's budget. The budget
+     belongs here rather than per assertion: a ceiling that is too small
+     fails a turn that was about to answer, and the way to tell those two
+     situations apart from the log is to give the run room. */
   test('13.12 a real model answers from inside the deno desktop window', async () => {
+    test.setTimeout(600_000);
     const runtime = '/run/user/' + (process.getuid?.() ?? 1000);
     const out = join(tmpdir(), `av-desktop-${Date.now()}`);
     /* `deno desktop` COMPILES and exits 0 — it never opens a window. Running
@@ -542,7 +548,19 @@ test.describe('13 · the native window', () => {
           WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0',
           AV_AGENT_KEY: KEY,
           AV_AGENT_MODEL: MODEL,
-          AV_AGENT_SMOKE: '¿En qué gastaste más este mes? Usá tus herramientas y respondé en una frase.',
+          /* One question in the window, and it is the one only this window
+             can answer: a statement on disk, a real model choosing to
+             import it, and the PACKAGED binary's own host handler reading
+             the bytes. `AV_AGENT_SMOKE` takes a `||` chain and this is
+             deliberately a chain of one — "¿en qué gastaste más?" is
+             already covered against the same real model by 13.2, and two
+             turns of a free model behind a queue turned a real pass into a
+             coin flip on the second one arriving. Coverage is not reduced;
+             the duplicate was the cost. */
+          AV_AGENT_SMOKE:
+            'Importá el archivo ' + join(ROOT, 'e2e-aurora/fixtures/extracto-banco-uy.csv') +
+            ' con import_paths, leelo con las herramientas de parsing y decime cuántas filas tiene ' +
+            'y cuál es la primera transacción.',
         },
       },
     );
@@ -556,18 +574,25 @@ test.describe('13 · the native window', () => {
        `[av smoke]`, which is what an earlier version of this regex assumed
        and which matched nothing at all while the window was answering
        perfectly three lines away. */
-    const asked = /\[\s*av\s+[\d.]+\s+smoke\s*\]\s*asked:/;
-    const answer = /\[\s*av\s+[\d.]+\s+smoke\s*\]\s*(\{.*\})/;
-    const until = Date.now() + 260_000;
-    let parsed: { ok: boolean; text?: string; steps?: string[]; reason?: string } | null = null;
-    let sawAsked = false;
+    const answer = /\[\s*av\s+[\d.]+\s+smoke\s*\]\s*(\{.*\})/g;
+    const until = Date.now() + 480_000;
+    type Answer = { i: number; ok: boolean; text?: string; steps?: string[]; reason?: string };
+    const got: Answer[] = [];
+    let sawAsked = 0;
     while (Date.now() < until) {
-      if (asked.test(log)) sawAsked = true;
-      const m = answer.exec(log);
-      if (m) {
-        try { parsed = JSON.parse(m[1]) as typeof parsed; } catch { /* keep reading */ }
-        if (parsed) break;
+      sawAsked = Math.max(sawAsked, (log.match(/\[\s*av\s+[\d.]+\s+smoke\s*\]\s*asked\[/g) || []).length);
+      /* EVERY answer line, every pass — not the first one. `exec` without
+         the global flag restarts at index 0 and keeps returning turn 0's
+         line for as long as the window is alive, so a second turn that had
+         already answered perfectly was reported as "never answered". The
+         window log held both; the loop had only ever read one. */
+      for (const m of log.matchAll(answer)) {
+        try {
+          const parsed = JSON.parse(m[1]) as Answer;
+          if (!got.some((g) => g.i === parsed.i)) got.push(parsed);
+        } catch { /* a partial line; read it on the next pass */ }
       }
+      if (got.length >= 1) break;
       /* An empty package answers every tick with a null state and never
          navigates; there is no point waiting four minutes for it. */
       const nulls = (log.match(/\[av state\] null/g) || []).length;
@@ -576,17 +601,43 @@ test.describe('13 · the native window', () => {
     }
     child.kill('SIGTERM');
 
-    expect(sawAsked, `the window was never asked anything:\n${log.slice(-2000)}`).toBe(true);
+    /* The window's log is the only evidence of what the model did, and the
+       failure messages above carry just its last 2,500 characters — which by
+       then are all `veil`/`state` ticks. The turn answers are long gone from
+       the tail, so a failing assertion says "wrong steps" and never says
+       which steps. Writing the whole thing out is what makes this file
+       debuggable instead of merely red. */
+    try {
+      const dir = join(ROOT, 'test-results');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'window.log'), log);
+    } catch { /* a missing log must not fail the test that produced it */ }
+
+    /* ---- the ingest, in the installed app --------------------------- */
+    const ing = got.find((g) => g.i === 0);
+    expect(sawAsked, `the window was never asked anything:\n${log.slice(-2000)}`).toBeGreaterThan(0);
     expect(log, 'the window never said the server was not ready').not.toMatch(/Server not ready/);
-    expect(log, `the window produced no answer:\n${log.slice(-2000)}`).toMatch(answer);
-    expect(parsed, `the window's answer did not parse:\n${log.slice(-2000)}`).toBeTruthy();
-    const a = parsed as unknown as { ok: boolean; text?: string; steps?: string[]; reason?: string };
-    expect(a.ok, `the model did not answer in the window: ${JSON.stringify(a)}`).toBe(true);
-    expect(String(a.text || '').length, 'a real sentence came back').toBeGreaterThan(20);
-    /* It used a tool rather than answering from the model's own head — the
-       whole reason the numbers in this app are trustworthy. */
-    expect((a.steps || []).some((s) => /^(analyze|query|describe_target|navigate|set_range)/.test(s))).toBe(true);
-    /* And it never told the user to install anything, from inside the app. */
-    expect(String(a.text || '')).not.toMatch(/instal|navegador|extensi[oó]n/i);
+    expect(ing, `the window never ingested anything:\n${log.slice(-2500)}`).toBeTruthy();
+    expect(ing!.ok, `the model did not ingest the statement: ${JSON.stringify(ing)}`).toBe(true);
+    /* It read the file off disk with the host's own handler — the route
+       that only exists in the packaged app, not in the browser. */
+    expect((ing!.steps || []).map((s) => s.split(':')[0]),
+      'la ingesta tiene que pasar por import_paths y un parser · pasos: ' +
+      JSON.stringify(ing!.steps)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^import_paths$/), expect.stringMatching(/^parse_/)]));
+    expect((ing!.steps || []).every((s) => /:true$/.test(s)),
+      `alguna herramienta de la ingesta falló: ${JSON.stringify(ing!.steps)}`).toBe(true);
+    /* And it validated before writing: the truth gate is the reason the
+       numbers can be trusted, so a turn that skipped it is not a pass. */
+    expect((ing!.steps || []).map((s) => s.split(':')[0]))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^validate_extract$/)]));
+    /* The sentence is checked against `ground-truth.json`, not against
+       taste: 915 movements — 916 parsed rows less the header — and a first
+       transaction of 2026-06-01, CAJERO AUTOMATICO, -9973. A model that
+       summarised instead of reading would get the count wrong. */
+    const said = String(ing!.text || '');
+    expect(said, 'una respuesta real sobre la ingesta').toMatch(/\d/);
+    expect(said.replace(/[\s.,]/g, ''), `la respuesta debe traer las 915 filas: ${said.slice(0, 300)}`)
+      .toContain('915');
   });
 });

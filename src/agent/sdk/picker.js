@@ -1,5 +1,6 @@
 import { nativeDialog } from './bridge.js';
 import { unb64 } from '../../../shared/bytes.js';
+import { EXTENSIONS, TEXT } from '../../../shared/formats.js';
 /* AGENT/SDK/PICKER */
 
 /* ================================================================
@@ -31,9 +32,19 @@ import { unb64 } from '../../../shared/bytes.js';
    and referred to by a short id; `parse_workbook` takes the id.
    ================================================================ */
 
-/** What the decoders accept. Anything else is refused with a reason. */
-const ACCEPT = 'text/csv,.csv,text/plain,.txt,.tsv,application/vnd.ms-excel,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,application/vnd.oasis.opendocument.spreadsheet,.ods,application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg';
-const EXTS = ['csv', 'tsv', 'txt', 'xlsx', 'xls', 'ods', 'pdf', 'png', 'jpg', 'jpeg'];
+/** What the decoders accept. Anything else is refused with a reason.
+ *
+ *  Only extensions, never MIME types. `accept` with a MIME type is a
+ *  *hint* to the picker, and the way different engines turn a mixed list
+ *  of types and extensions into a visible filter is not the same in any two
+ *  of them — which is how a dialog ends up showing one format and calling
+ *  it a bank statement. An extension list is what every engine matches on
+ *  directly. The list itself is shared with the host's native dialog: one
+ *  list, so what the dialog offers and what this reader accepts cannot
+ *  drift apart.
+ */
+const ACCEPT = EXTENSIONS.map((e) => '.' + e).join(',');
+const EXTS = EXTENSIONS;
 
 /** How much can be staged at once. Generous enough for a year of statements. */
 const MAX_FILES = 12;
@@ -64,7 +75,36 @@ function stage(name, bytes){
   return { ok: true, file_id: id, name: String(name), size: bytes.length, kind: ext };
 }
 
-const isText = (ext) => ext === 'csv' || ext === 'tsv' || ext === 'txt';
+const isText = (ext) => TEXT.indexOf(ext) >= 0;
+
+/**
+ * Read a text statement in whatever encoding the bank wrote it.
+ *
+ * The previous version had a windows-1252 fallback sitting behind a
+ * `catch`, and `new TextDecoder('utf-8').decode()` never throws:
+ * invalid bytes come back as U+FFFD. So the fallback was unreachable
+ * code, and a bank export with one accented merchant name — `CAFÉ
+ * MARTÍNEZ`, `ÑANDÚ` — decoded into a table of diamonds.
+ *
+ * The replacement character is the signal instead of the exception. The
+ * fallback is only accepted when it actually removes the damage, so a
+ * genuine utf-8 file that contains one literal U+FFFD keeps its own bytes
+ * rather than being reinterpreted as latin-1.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+function decodeText(bytes){
+  if(bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF){
+    return new TextDecoder('utf-8').decode(bytes.subarray(3));
+  }
+  const utf8 = new TextDecoder('utf-8').decode(bytes);
+  if(utf8.indexOf('\uFFFD') >= 0){
+    const win = new TextDecoder('windows-1252').decode(bytes);
+    if(win.indexOf('\uFFFD') < 0) return win;
+  }
+  return utf8;
+}
 
 /** What the model gets for a staged file: never the bytes. */
 function describe(f){
@@ -84,10 +124,10 @@ function take(id){
   };
   if(isText(f.ext)){
     try {
-      return Object.assign({ ok: true }, f, { text: new TextDecoder('utf-8').decode(f.bytes) });
-    } catch {
-      /* A bank export in windows-1252 is normal, not exceptional. */
-      return Object.assign({ ok: true }, f, { text: new TextDecoder('windows-1252').decode(f.bytes) });
+      return Object.assign({ ok: true }, f, { text: decodeText(f.bytes) });
+    } catch (err) {
+      return Object.assign({ ok: false }, f, { reason: 'undecodable',
+        reason_es: 'No pude decodificar el archivo. Volvelo a guardar como UTF-8 o como Windows-1252.' });
     }
   }
   return Object.assign({ ok: true }, f);
@@ -241,4 +281,4 @@ function stageAll(files){
   return out;
 }
 
-export { ACCEPT, EXTS, describe, forgetFiles, pick, stage, stageAll, staged, take };
+export { ACCEPT, EXTS, decodeText, describe, forgetFiles, pick, stage, stageAll, staged, take };

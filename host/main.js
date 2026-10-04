@@ -157,26 +157,46 @@ if (hasWindow) {
      prints it where stdout survives. So the page logs the answer and the
      host only has to read what it already reads. */
   if (smoke) {
-    let sent = 0;
-    const ask = setInterval(async () => {
-      if (sent || !ready) return;
-      sent = 1;
+    /* Several questions, asked in order, separated by `||`.
+     * ------------------------------------------------------------
+     * One window run used to be one question, which meant that verifying
+     * the agent's file intake in the real app cost a second compile and
+     * a second window — and a compile is minutes. A chain costs neither:
+     * the same packaged binary, the same WebKitGTK, the same real model,
+     * asking in sequence the way a person would.
+     *
+     * The whole chain lives in the PAGE, not here. It was first written
+     * host-side, recursing as soon as `executeJs` returned — and
+     * `executeJs` returns the moment the script returns 'sent', long
+     * before `ask()` settles, so question two was fired while question
+     * one was still reading a file off disk. `executeJs` also cannot await
+     * a promise of its own ("Unsupported result type"), so the sequence
+     * can only be awaited where the promise is. Each result carries its
+     * turn index so the test can tell the answers apart.
+     */
+    const QUESTIONS = String(smoke).split("||").map((q) => q.trim()).filter(Boolean);
+    let started = false;
+    const ask = setInterval(() => {
+      if (started || !ready) return;
+      started = true;
+      clearInterval(ask);
       try {
-        const r = /** @type {{ok: boolean, value?: string}} */ (
-          await win.executeJs(
-            "(function(){var q=" + JSON.stringify(smoke) +
-              ";AV.log.log('smoke','asked: '+q);" +
-              "AV.sdk.ask(q).then(function(r){AV.log.log('smoke',JSON.stringify({ok:r.ok===true," +
-              "text:r.text||'',steps:(r.steps||[]).map(function(s){return s.name+':'+s.ok;})," +
-              "reason:r.reason_es||''}));},function(e){AV.log.log('smoke',JSON.stringify({ok:false," +
-              "reason:String((e&&e.message)||e)}));});return 'sent';})()"
-          )
-        );
-        if (!r || r.ok !== true) console.error("[av smoke] could not ask: " + JSON.stringify(r));
+        win.executeJs(
+          "(async function(){var qs=" + JSON.stringify(QUESTIONS) + ";" +
+            "for(var i=0;i<qs.length;i++){" +
+              "AV.log.log('smoke','asked['+i+']: '+qs[i]);" +
+              "try{var r=await AV.sdk.ask(qs[i]);" +
+                "AV.log.log('smoke',JSON.stringify({i:i,ok:r&&r.ok===true,text:(r&&r.text)||''," +
+                  "steps:((r&&r.steps)||[]).map(function(s){return s.name+':'+s.ok;})," +
+                  "reason:(r&&r.reason_es)||''}));" +
+              "}catch(e){AV.log.log('smoke',JSON.stringify({i:i,ok:false," +
+                "reason:String((e&&e.message)||e)}));}" +
+            "}" +
+            "return 'chain-started';})()"
+        ).catch((e) => console.error("[av smoke] threw: " + (e?.message ?? e)));
       } catch (e) {
         console.error("[av smoke] threw: " + (/** @type {any} */ (e)?.message ?? e));
       }
-      clearInterval(ask);
     }, 500);
   }
 

@@ -53,6 +53,27 @@ async function restoreMaps(){
 function saveMaps(){ write(MAP_KEY, JSON.stringify(MAPPINGS)); }
 
 /**
+ * How many rows of a decoded grid are *movements*.
+ *
+ * The grid starts at the header, so a statement with 915 movements is 916
+ * lines long. `profileTable` reports `start` — the first row after the header —
+ * and that is the only honest place to learn which of the two a caller wants.
+ * A file with no recognisable header has every row as data.
+ *
+ * A derived fact, deliberately not stored on the record: `x.rows` is the
+ * decoded array, and a count written there reads as "already decoded" to the
+ * code that has to decode it.
+ *
+ * @param {string[][]} grid
+ * @param {{start?: number} | null} profile
+ */
+function dataRows(grid, profile){
+  if(!Array.isArray(grid)) return 0;
+  const start = profile && typeof profile.start === 'number' ? profile.start : 0;
+  return Math.max(0, grid.length - start);
+}
+
+/**
  * Hold a decoded grid until it is validated and committed.
  *
  * @param {{name?: string, source?: string, grid: string[][]}} input
@@ -72,6 +93,11 @@ function hold(input){
     grid,
     profile,
     profileError,
+    /* The decoded movements, or null until a mapping has been applied. NOT a
+     * count: `commit_extract` writes `x.rows` into the app and `factsOf` maps
+     * over it, so this field is the array or it is nothing. The count is a
+     * derived fact (`dataRows`) and lives where a count belongs — in what the
+     * tool reports. */
     rows: null,
     mapping: null,
     validation: null,
@@ -214,4 +240,4 @@ function factsOf(id){
   return { rows: 0, accounts: [], currencies: [], span: 0, duplicates: 0, incomeRows: 0, incomeTotal: 0, spendTotal: 0, issues };
 }
 
-export { MAPPINGS, PENDING, banks, committed, drop, factsOf, forget, get, history, hold, mappingOf, remember, restoreHistory, restoreMaps, rowsOf, take };
+export { MAPPINGS, PENDING, banks, committed, dataRows, drop, factsOf, forget, get, history, hold, mappingOf, remember, restoreHistory, restoreMaps, rowsOf, take };

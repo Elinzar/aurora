@@ -1,4 +1,4 @@
-import { forgetFiles, stage } from './picker.js';
+import { ACCEPT, forgetFiles, stage } from './picker.js';
 import { push } from '../places.js';
 import { esc, set } from '../../dom/writer.js';
 import { $ } from '../../util/dom.js';
@@ -108,6 +108,25 @@ function release(file_id){
   render();
 }
 
+/**
+ * Forget the chips, keep the bytes.
+ *
+ * `release()` answers "the person removed this", and it takes the staged bytes
+ * with it. That is right for the × on a chip and wrong for the moment a turn
+ * starts: the chips stop being a thing you can still cancel and become a list
+ * of what this turn is reading, and the bytes have to outlive that moment by
+ * however long the model takes.
+ *
+ * The two are separate because conflating them is what made an attachment
+ * unreadable: the composer cleared the chips by releasing them, the bytes went
+ * with them, and the first tool call came back with "No tengo ese archivo" about
+ * a file that was sitting in the window a moment earlier.
+ */
+function detach(){
+  items = [];
+  render();
+}
+
 function render(){
   const box = $('#ask-files');
   if(!box) return;
@@ -121,6 +140,30 @@ function render(){
         '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>' +
       '</button>' +
     '</span>').join(''));
+}
+
+/**
+ * Put the one accepted-format list on every file input the app owns.
+ *
+ * Both inputs used to carry their own `accept`, written by hand in the
+ * markup, and both were wrong in a different way: the paperclip's list had
+ * drifted from the decoders', and the intake's listed `.csv,.txt,text/csv,
+ * text/plain` — so a person with a spreadsheet or a PDF opened the dialog and
+ * saw nothing that looked like their statement. `accept` is only a hint, but a
+ * hint that hides the file you came for is indistinguishable from a bug.
+ *
+ * There is one list, `ACCEPT`, and it is derived from the extensions the
+ * decoders actually handle.
+ */
+function acceptSync(){
+  for(const id of ['file', 'ask-file']){
+    /* `querySelector` hands back `Element`; this is the one place that knows
+       it asked for an `<input type="file">`, and the annotation says so rather
+       than the assignment quietly doing nothing. */
+    const el = /** @type {HTMLInputElement | null} */ (
+      document.querySelector('input[type="file"]#' + id));
+    if(el) el.accept = ACCEPT;
+  }
 }
 
 /**
@@ -167,8 +210,28 @@ function wire(){
     depth = 0;
     panel.dataset.drop = 'false';
     const files = e.dataTransfer && e.dataTransfer.files;
-    if(files && files.length) attach(files);
+    if(!files || !files.length) return;
+    /* A drop is an instruction, not an attachment.
+     * ------------------------------------------------------------
+     * This handler used to stop at `attach(files)`, which staged the
+     * bytes and drew the chip — and stopped. Nothing started a turn,
+     * because only the form's `submit` handler starts one and a drop
+     * fires no submit. So the file arrived, was proven to have
+     * arrived, and went nowhere: the panel looked like it had eaten
+     * the statement.
+     *
+     * It goes through the composer's own submit rather than a second
+     * path into the loop, because that handler already treats "an
+     * attachment with no question" as an intent — the exact thing a
+     * dropped file is. One door, and the paperclip keeps its
+     * different behaviour on purpose: attaching is an invitation to
+     * type, dropping is a request to be read.
+     */
+    const form = $('#ask');
+    attach(files).then(r => {
+      if(r.added && form) form.requestSubmit();
+    });
   });
 }
 
-export { attach, list, manifest, release, wire };
+export { acceptSync, attach, detach, list, manifest, wire };

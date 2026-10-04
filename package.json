@@ -17,7 +17,8 @@
     "dataset": "node e2e-aurora/emit-dataset.mjs",
     "fixtures": "node e2e-aurora/emit-fixtures.mjs",
     "test:ocr": "playwright test --config playwright.aurora.config.ts e2e-aurora/ocr.spec.ts",
-    "test:real": "playwright test --config playwright.aurora.config.ts e2e-aurora/realmodel.spec.ts"
+    "test:real": "playwright test --config playwright.aurora.config.ts e2e-aurora/realmodel.spec.ts",
+    "test:engine": "playwright test --config playwright.webkit.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

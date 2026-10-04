@@ -366,9 +366,15 @@
   <button class="link" type="button" id="spot-stop">Terminar</button>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+<!-- The intake's file button. Its `accept` is set at boot from the same list
+     the decoders use: this one read `.csv,.txt,text/csv,text/plain`, which
+     excluded every spreadsheet and every PDF — so a person with an Excel
+     opened the dialog, saw nothing that looked like their statement, and
+     concluded the file was missing. A hardcoded copy of a list that lives in
+     a module is the same defect twice. -->
+<input type="file" id="file" hidden>
 <!-- The agent's own door into the same pipeline `pick_statements` uses. -->
-<input type="file" id="ask-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.ods,.pdf,.png,.jpg,.jpeg" multiple hidden>
+<input type="file" id="ask-file" multiple hidden>
 <div class="settings" id="settings" data-od-id="settings" data-open="false" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="settings__scrim" id="set-scrim"></div>
   <div class="settings__panel">

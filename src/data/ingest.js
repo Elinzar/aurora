@@ -43,6 +43,65 @@ function sniffDelim(text){
   for(const ch of head) if(ch in cnt) cnt[ch]++;
   return Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a, ';');
 }
+
+/* ---------------------------------------------------------------
+   Fixed width, and why it is a real case rather than a curiosity.
+   --------------------------------------------------------------
+   A bank that exports a plain text statement very often aligns its
+   columns with runs of spaces instead of writing a delimiter:
+
+       Fecha       Detalle        Cuenta      Moneda  Importe      $
+       2026-06-01  CAJERO AUTOM.  ItaU-9034   UYU     -9973.00     $
+
+   `sniffDelim` counts `;`, `,` and tab, finds none of the three, and
+   falls back to `;` — so the whole line becomes ONE cell. Nothing then
+   parses as a number, the profile reports no amount column, and the
+   verdict says "I found no signed amounts in the file". That is a
+   truthful sentence about the wrong parse, and it is the sentence a
+   person sees when they hand the app a statement it should have read.
+
+   The columns are recovered by position instead: the header's runs of
+   two or more spaces are the gaps, and every row is sliced on those
+   character ranges. It is the same rule a person uses reading a
+   terminal printout, and it is why the `$` sentinel column and the
+   right-aligned amounts land where they belong.
+   -------------------------------------------------------------- */
+
+/** Column ranges from the gaps in the header's runs of 2+ spaces.
+ *  @param {string} text
+ *  @returns {number[]|null} boundaries, or null when this is not fixed width */
+function fixedBounds(text){
+  const first = String(text || '').split('\n')[0] || '';
+  if(/\d{3,}/.test(first)) return null;
+  const bounds = [0];
+  let run = 0;
+  for(let i = 0; i <= first.length; i++){
+    if(first[i] === ' '){ run++; continue; }
+    if(run >= 2){
+      const at = i - run;
+      /* A gap that lands where a value already sits would slice a cell in
+         half; only gaps that separate two words become boundaries. */
+      if(at > bounds[bounds.length - 1]) bounds.push(at);
+    }
+    run = 0;
+  }
+  bounds.push(first.length);
+  return bounds.length >= 4 ? bounds : null;
+}
+
+/** @param {string} text @param {number[]} bounds */
+function splitFixed(text, bounds){
+  const rows = [];
+  for(const line of String(text).split('\n')){
+    if(!line.trim()) continue;
+    const row = [];
+    for(let i = 0; i < bounds.length - 1; i++){
+      row.push(line.slice(bounds[i], bounds[i + 1]).trim());
+    }
+    rows.push(row);
+  }
+  return rows.filter(r => r.some(c => c !== ''));
+}
 const HDR = {
   date:   ['fecha','date','fec','fecha operacion','fecha de operacion','fecha movimiento','fecha valor','f operacion','dia'],
   desc:   ['detalle','descripcion','concepto','glosa','movimiento','referencia','texto','beneficiario','observacion'],
@@ -112,12 +171,27 @@ function parseDate(v){
    Stage 1 · bytes → grid. No interpretation at all.
    --------------------------------------------------------------- */
 function parseDelimited(text){
-  const delim = sniffDelim(String(text || ''));
-  const rows = splitRows(String(text || ''), delim);
+  text = String(text || '');
+  const delim = sniffDelim(text);
+  let rows = splitRows(text, delim);
+  /* No delimiter and no columns means every line came back as a single
+     cell — which is what a fixed-width export looks like to a
+     delimiter sniffer. Column positions are the other way in. */
+  let shape = delim === '\t' ? 'tab' : delim === ',' ? 'coma' : delim === ';' ? 'punto y coma' : delim;
+  if(rows.length && Math.max.apply(null, rows.map(r => r.length)) < 3){
+    const bounds = fixedBounds(text);
+    if(bounds){
+      const fixed = splitFixed(text, bounds);
+      if(fixed.length && Math.max.apply(null, fixed.map(r => r.length)) > Math.max.apply(null, rows.map(r => r.length))){
+        rows = fixed;
+        shape = 'anchos fijos';
+      }
+    }
+  }
   if(rows.length < 2) throw new Error('No encontré filas de datos en el archivo.');
   return {
     rows,
-    delim: delim === '\t' ? 'tab' : delim === ',' ? 'coma' : delim === ';' ? 'punto y coma' : delim,
+    delim: shape,
     ncol: Math.max.apply(null, rows.map(r => r.length))
   };
 }

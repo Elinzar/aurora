@@ -315,7 +315,11 @@ test.describe('El agente · cualquier extracto', () => {
     expect(r.ok).toBe(true);
     /* It chose the sheet with dates and amounts, not the two-row cover. */
     expect(r.sheet).toBe('Portada');
-    expect(r.rows).toBe(5);
+    /* Five lines in the sheet, one of them the header: four movements. It used
+       to report five, counting the header as a movement, and the test pinned
+       that number — so the count a person reads next to their file name was
+       wrong and the test was holding it there. */
+    expect(r.rows).toBe(4);
     /* A ledger with separate Debito and Credito columns is a debit/credit
        PAIR, not one amount column — detecting `amount` here would have
        summed a debit and a credit together on the way in. */
@@ -368,7 +372,10 @@ test.describe('El agente · cualquier extracto', () => {
        leer el archivo" for anything that was not CSV — while the agent, two
        panels away, had promised it could open exactly that. */
     expect(r.ok).toBe(true);
-    expect(r.rows).toBe(5);
+    /* The window's drop parses and commits, and both now count the same: five
+       lines in the sheet, one of them a header, four movements. Parse used to
+       say five and the commit wrote four, in the same answer. */
+    expect(r.rows).toBe(4);
     expect(r.loaded).toBe(4);
     expect(r.source).toBe('arrastrado.xlsx');
     expect(r.committed).toBe(true);

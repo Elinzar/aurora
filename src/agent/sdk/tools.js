@@ -9,10 +9,10 @@ import { save } from '../../app/wire.js';
 import { analyze, explain_category, query } from './analysis.js';
 import { ocr, pdfItems, pdfPng, workbook } from './decode.js';
 import { nativeDialog } from './bridge.js';
-import { forgetFiles, pick, stage, staged, take } from './picker.js';
+import { forgetFiles, pick, stage, staged, take, decodeText } from './picker.js';
 import { run as runSequence } from './sequence.js';
 import { describe_settings, describe_target, find_targets, highlight, navigate, set_currency, set_range, set_setting } from './screen.js';
-import { banks, committed, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
+import { banks, committed, dataRows, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
 import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
 import { imageDataUri, unb64 } from '../../../shared/bytes.js';
 /* AGENT/SDK/TOOLS */
@@ -222,7 +222,13 @@ function finishHold(name, source, grid, extra){
     reason_es:'Del archivo no salieron filas con datos. ¿Es un extracto o es una carátula?' };
   const x = hold({ name:name, source:source, grid: grid });
   return Object.assign({
-    ok:true, extract_id: x.id, name: x.name, rows: grid.length,
+    ok:true, extract_id: x.id, name: x.name,
+    /* Movements, not lines. `grid` starts at the header, so a statement with 915
+       movements is 916 lines; reporting `grid.length` said "leí 916 movimientos"
+       about a file with 915, which is the kind of error that teaches a reader
+       to stop trusting the next number. */
+    rows: dataRows(grid, x.profile),
+    lines: grid.length,
     columns: x.profile ? x.profile.ncol : 0,
     /* The whole point of stopping here: the agent can read the verdict
        before anything is committed. */
@@ -245,9 +251,15 @@ const parse_delimited = {
       ? { ok:true, name: args.name || 'texto', text: String(args.text) }
       : sourceOf(args);
     if(!src.ok) return src;
-    const text = src.text !== undefined
-      ? src.text
-      : new TextDecoder('utf-8').decode(src.bytes);
+    /* One decoder for the whole app. A second `TextDecoder('utf-8')` here
+       is the bug that let a windows-1252 export reach the profiler as a
+       table of replacement characters: `take()` had the right fallback and
+       this line bypassed it. */
+    const text = src.text !== undefined ? src.text : decodeText(src.bytes);
+    if(text.indexOf('\uFFFD') >= 0){
+      return { ok:false, reason:'undecodable',
+        reason_es:'El archivo tiene caracteres que no son texto legible en UTF-8 ni en Windows-1252. Volvelo a exportar como CSV o PDF.' };
+    }
     const grid = [];
     try {
       const mod = await import('../../data/ingest.js');

@@ -473,7 +473,15 @@ test('18.11 the paperclip attaches, and the chip can be taken back out', async (
   await expect(page.locator('#ask-files')).toBeHidden();
 });
 
-test('18.12 a file dropped on the panel attaches', async ({ page }) => {
+/* A drop is an instruction, not an attachment.
+   --------------------------------------------------------------
+   This used to end at `toHaveCount(1)` on the chip: the bytes arrived,
+   the chip proved it, and nothing else happened. No question was asked,
+   because only the composer's `submit` handler starts a turn and a drop
+   fires no submit — so the panel looked like it had eaten the file. The
+   chip is now gone by the time this asserts, because submitting consumes
+   the attachment; what has to be on the transcript is the question. */
+test('18.12 a file dropped on the panel is asked about, not merely attached', async ({ page }) => {
   const bytes = readFileSync(join(ROOT, 'datos-demo-5m.csv'));
   await page.evaluate(async (b64: string) => {
     const bin = atob(b64);
@@ -486,8 +494,22 @@ test('18.12 a file dropped on the panel attaches', async ({ page }) => {
     panel.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
     panel.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   }, bytes.toString('base64'));
-  await expect(page.locator('#ask-files .att')).toHaveCount(1);
-  expect(await page.locator('#ask-files .att b').textContent()).toContain('soltado.csv');
+
+  /* The question is the whole claim: the dropped file's name has to be on
+     the transcript, which is only possible if the drop reached the loop. */
+  await expect(page.locator('.msg--u').filter({ hasText: 'soltado.csv' }).first())
+    .toBeVisible({ timeout: 15000 });
+  /* And the attachment was consumed by that turn rather than left behind
+     as a chip the person has to clear by hand. */
+  await expect(page.locator('#ask-files .att')).toHaveCount(0);
+
+  /* With no model connected that turn runs the app's own chain — decode,
+     profile, validate, write ~1,100 rows — and it keeps running after this
+     test returns. The old version of this test asserted a chip and left
+     nothing behind, so nothing had to be waited for; now it does, and a
+     turn still decoding while a later test measures the panel's geometry
+     fails that test for the wrong reason. */
+  await expect(page.locator('#agent-state')).toHaveText('esperando', { timeout: 30000 });
 });
 
 test('18.13 an unsupported file says why, where the person is looking', async ({ page }) => {
@@ -627,6 +649,14 @@ test('18.19 pulling the pill down deploys the panel at the size and format it ha
   const before = await page.evaluate(() => (window as any).AV.console.rect());
   await expect(page.locator('#console')).toHaveAttribute('data-float', 'on');
 
+  /* The fold is an animation, and the pill is the thing being dragged out of
+     it. Reading its box mid-fold gave a point that was inside the pill when it
+     was measured and outside it by the time the pointer arrived — so `mouse.up`
+     landed on nothing and the panel stayed folded. It passed twice on an idle
+     machine and failed once under the full suite, which is exactly the profile
+     of a timing bug rather than a broken gesture. */
+  await settled(page);
+
   const pill = (await page.locator('#console-dock').boundingBox())!;
   await page.mouse.move(pill.x + pill.width / 2, pill.y + pill.height / 2);
   await page.mouse.down();
@@ -637,7 +667,7 @@ test('18.19 pulling the pill down deploys the panel at the size and format it ha
   await page.mouse.up();
 
   await expect(page.locator('#console')).toHaveAttribute('data-min', 'off');
-  await page.waitForTimeout(400);
+  await settled(page);
   const after = await page.evaluate(() => (window as any).AV.console.rect());
   expect(Math.abs(after.w - before.w)).toBeLessThanOrEqual(2);
   expect(Math.abs(after.h - before.h)).toBeLessThanOrEqual(2);
