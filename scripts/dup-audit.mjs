@@ -48,6 +48,14 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIRS = ['src', 'host', 'shared'];
 const JSON_OUT = process.argv.includes('--json');
 
+/* `npm run audit | head` closes the pipe after six lines, and an EPIPE on
+   stdout is an unhandled `error` event, which kills the process with a
+   non-zero exit — so piping the tool to anything makes it look like it FAILED.
+   That is the same trap as a test suite piped through `tail`: the code you read
+   is the code of the last process in the pipe. Swallowing EPIPE is correct
+   here: the report is already written. */
+process.stdout.on('error', (e) => { if (e && e.code === 'EPIPE') process.exit(0); throw e; });
+
 /** @returns {string[]} */
 function walk(dir) {
   const out = [];
