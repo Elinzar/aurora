@@ -26,6 +26,13 @@
    left of the panel's corner, which is the mark every window manager uses,
    so it is the one people already know without being told. */
 .console__grip--tl{ display:none; }
+/* Both the grid that gives the column back and the panel that goes into
+   the bar are a MOTION, and a motion with no transition is a jump cut:
+   measured, folding changed `clip-path` in one frame and the instrument
+   snapped a column wider at the same instant. `data-geom` arms it after
+   the first layout, so a panel that was ALREADY folded when the app
+   opened does not appear to close itself on the way in. */
+.shell[data-geom="on"]{ transition: grid-template-columns .32s var(--ease); }
 .console__grip--tl::before{
   content:""; position:absolute; left: 6px; top: 6px; width: 13px; height: 13px;
   background:
@@ -110,6 +117,15 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
 }
 .console[data-min="on"] .log,
 .console[data-min="on"] .ask{ opacity: 0; }
+/* Folding is the panel going back UP into the bar, not blinking out of
+   existence. The resting state is fully clipped, and this animation holds
+   its own first frame, so entering the folded state plays the retraction
+   from the panel's own rect instead of snapping to the clipped state. */
+.console[data-min="on"][data-fold="run"]{ animation: foldUp .3s var(--ease) both; }
+@keyframes foldUp{
+  from{ clip-path: inset(0 0 0 0); }
+  to{ clip-path: inset(0 0 100% 0); }
+}
 /* Pulled down off the pill: the reveal tracks the pointer, so the panel
    arrives at its rect instead of jumping there when the finger lifts. */
 .console[data-min="on"][data-deploy="probe"]{
@@ -117,29 +133,74 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
   transform: translateY(min(var(--dock-y, 0px), 10px));
   transition: none;
 }
-.console[data-min="on"][data-deploy="run"]{
-  pointer-events: auto; animation: deploy .3s var(--ease) forwards;
+/* The deploy animation must NOT require `data-min="on"`. It did, and
+   `setMin(false)` writes `data-min="off"` in the same tick that sets
+   `data-deploy="run"` — so the selector never matched, `animation-name`
+   stayed `none` for the whole 385ms, and the only reason it looked
+   animated at all was the pull gesture's own clip. Measured, not assumed. */
+.console[data-deploy="run"]{
+  pointer-events: auto; animation: deploy .3s var(--ease) both;
 }
 .console[data-min="on"][data-deploy="off"]{ animation: none; }
 @keyframes deploy{
   from{ clip-path: inset(0 0 100% 0); transform: translateY(-10px); }
   to{ clip-path: inset(0 0 0 0); transform: none; }
 }
-/* ---- the pill ----
-   It lives where the panel's top edge was, it says in words what the agent
-   is doing, and the ring only turns while there is work. A spinner that
-   spins forever is wallpaper; one that spins on a turn is a heartbeat. */
+/* ---- the tab ----
+   A TAB hangs from the edge it belongs to. The version before this was a
+   bordered rectangle sitting inside the bar, which is a button, and a
+   button in a bar says "press me for a menu" — measured: four borders, no
+   radius, sitting 11px INSIDE the bar rather than hanging from it.
+
+   So: no top edge of its own (the bar's hairline runs straight through it,
+   which is what makes it part of the bar), square top corners because they
+   are the bar's, the bottom two chamfered like everything else in the
+   product, and a handle groove 5px above the bottom edge — the mark every
+   window manager already uses for "this drags". It says in words what the
+   agent is doing, and the ring only turns while there is work: a spinner
+   that spins forever is wallpaper, one that spins on a turn is a
+   heartbeat. */
 .dockpill{
-  display: inline-flex; align-items: center; gap: 8px; flex: none;
-  height: 30px; padding: 0 12px 0 9px; cursor: grab; touch-action: none;
-  border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 60%, transparent);
+  /* A tab interrupts the edge it hangs from — that is the whole of it.
+     `top: 100%` resolves against the topbar's PADDING box, which stops
+     one hairline short of its outer edge, so this covers exactly that
+     border and no more: the rule runs out of the bar, into the tab's side
+     strokes, and out again. At `+1px` the rule ran unbroken straight over
+     the top of the tab and it read as a badge floating under a bar — which
+     is a button with extra steps. Not matching the bar's surface is
+     deliberate and is what a tab is: translucent over a blurred backdrop
+     and filled, the tab reads as attached but still something you can
+     take hold of. */
+  position: absolute; right: var(--gut); top: 100%; z-index: 1;
+  display: inline-flex; align-items: center; gap: 9px;
+  height: 34px; padding: 0 16px 0 13px; cursor: grab; touch-action: none;
+  border: var(--hair) solid var(--border); border-top: 0;
+  border-radius: 0 0 var(--chamfer) var(--chamfer);
+  background: color-mix(in oklch, var(--bg) 88%, var(--surface));
+  box-shadow: 0 10px 22px -12px rgb(0 0 0 / .62);
   transition: border-color .16s var(--ease), background-color .16s var(--ease);
+  animation: tabIn .26s var(--ease) both;
+}
+@keyframes tabIn{
+  from{ clip-path: inset(0 0 100% 0); opacity: 0; }
+  to{ clip-path: inset(0 0 0 0); opacity: 1; }
+}
+/* The handle. A groove, not a notch cut out of the bottom hairline: the
+   bar is translucent with a backdrop blur, so a block painted in the bar's
+   own colour blends with whatever is behind it and the "cut" is not a cut
+   at all. A line inside the tab is unambiguous and cannot leak. */
+.dockpill::before{
+  content:""; position:absolute; left:50%; bottom: 5px; width: 24px; height: 1px;
+  transform: translateX(-50%); border-radius: 1px;
+  background: color-mix(in oklch, var(--muted) 62%, transparent);
+  transition: background-color .16s var(--ease);
 }
 /* `display` on the class beats the `hidden` attribute's UA rule, so without
-   this the pill stays on the top bar after the panel comes back — measured,
-   not guessed: the panel unfolded and the pill did not go away. */
+   this the tab stays on the top bar after the panel comes back — measured,
+   not guessed: the panel unfolded and the tab did not go away. */
 .dockpill[hidden]{ display: none; }
-.dockpill:hover{ border-color: var(--edge); background: color-mix(in oklch, var(--fg) 6%, transparent); }
+.dockpill:hover{ border-color: var(--edge); background: color-mix(in oklch, var(--fg) 5%, var(--bg)); }
+.dockpill:hover::before{ background: var(--fg); }
 .dockpill:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
 .dockpill__spin{ width: 15px; height: 15px; flex: none; fill:none; stroke: var(--muted); stroke-width: 1.7; }
 .dockpill__spin circle{ opacity: .28; }
@@ -149,6 +210,7 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
   animation: dockspin .82s linear infinite;
 }
 .dockpill[data-busy="true"]{ border-color: color-mix(in oklch, var(--accent) 52%, var(--border)); }
+.dockpill[data-busy="true"]::before{ background: color-mix(in oklch, var(--accent) 74%, transparent); }
 @keyframes dockspin{ to{ transform: rotate(360deg); } }
 .dockpill__lbl{
   font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em;

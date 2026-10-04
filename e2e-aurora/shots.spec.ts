@@ -18,6 +18,33 @@ const boot = async (page: Page) => {
   await page.waitForTimeout(2200);          // deja terminar la coreografía
 };
 
+/**
+ * Wait for the rings canvas to be the size it is going to stay.
+ *
+ * `ringGeom` is computed from the canvas's LIVE rect, so a rect measured
+ * while the panel is still arriving describes a geometry that does not
+ * exist: fewer rings than there are, and a pointer position that lands
+ * between them. Measured as a fixed wait, 4.6 and 04b passed on an idle
+ * machine and failed on a loaded one — which is the definition of a test
+ * that cannot fail. Two consecutive identical readings is the same
+ * instrument the geometry actually needs.
+ *
+ * @param {Page} page
+ */
+async function ringsSettled(page: Page){
+  await page.waitForFunction(() => {
+    const w = window as any;
+    const cv = document.getElementById('stage-rings') as HTMLCanvasElement | null;
+    if (!cv) return false;
+    const r = cv.getBoundingClientRect();
+    if (r.width < 40 || r.height < 40){ w.__ring = null; return false; }
+    const k = Math.round(r.width) + 'x' + Math.round(r.height);
+    const same = w.__ring === k;
+    w.__ring = k;
+    return same;
+  }, null, { timeout: 15000 });
+}
+
 test.describe('capturas', () => {
 
   test('01 · la app abre en la respuesta, no en un formulario', async ({ page }) => {
@@ -61,7 +88,7 @@ test.describe('capturas', () => {
     await boot(page);
     const panel = page.locator('#pulso-rings');
     await panel.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1400);
+    await ringsSettled(page);
     /* La relación de tamaño se mide, no se supone: la columna de texto tiene
        que leerse a la distancia a la que se lee el disco, así que el nombre
        tiene que medir al menos dos veces el grosor del trazo. */
@@ -85,12 +112,36 @@ test.describe('capturas', () => {
        ese renglón no entra, el arreglo del texto grande no sirve de nada. */
     const g2 = await page.evaluate(() => {
       const AV = (window as any).AV;
-      const r = (document.getElementById('stage-rings') as HTMLCanvasElement).getBoundingClientRect();
+      const cv = document.getElementById('stage-rings') as HTMLCanvasElement;
+      const r = cv.getBoundingClientRect();
       const g = AV.ringGeom({ width: r.width, height: r.height });
-      return { x: r.left + g.cx - (g.R - 3 * g.step), y: r.top + g.cy };
+      /* The INNERMOST ring that is actually there, not a hardcoded one.
+         The hardcoded version asked for ring four at a viewport where
+         `R - 3×step` is 7.7px against a 9px stroke: it pointed at a band that
+         does not exist, found nothing, and the test reported it as "the
+         amount does not appear when a ring is pointed at" — an alarm about
+         the product, raised by the test. Asking the geometry which rings fit
+         is the same question the geometry already answers. */
+      const cats = (AV.AN.cats || []).length;
+      let hit = -1;
+      for (let i = 0; i < cats; i++){
+        if (g.R - i * g.step < g.TH * 1.06) break;
+        hit = i;
+      }
+      if (hit < 0) return { x: 0, y: 0, rr: 0, TH: g.TH, hit: -1 };
+      const rr = g.R - hit * g.step;
+      return { x: r.left + g.cx - rr, y: r.top + g.cy, rr, TH: g.TH, hit };
     });
+    expect(g2.hit, 'no hay ningún anillo que se pueda señalar').toBeGreaterThanOrEqual(0);
+    expect(g2.rr, 'el anillo señalado es màs fino que el trazo').toBeGreaterThan(g2.TH);
     await page.mouse.move(g2.x, g2.y);
-    await page.waitForTimeout(600);
+    /* Again the cursor, not a clock: it is set the frame the pointer lands
+       on a ring, so polling it cannot read the idle state and call it a
+       hover that did nothing. */
+    await expect.poll(
+      () => page.evaluate(() => getComputedStyle(document.getElementById('stage-rings')!).cursor),
+      { timeout: 5000 },
+    ).toBe('pointer');
     const hov = await page.evaluate(() => {
       const core = document.getElementById('rings-core') as HTMLElement;
       const v = core.querySelector('.ring-core__v') as HTMLElement | null;

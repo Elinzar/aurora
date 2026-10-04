@@ -61,6 +61,13 @@ async function waitFor(url: string, ms = 60_000) {
    worth minutes. Each test gets a fresh context anyway, so the app state it
    needs is its own. */
 test.describe('13 · a real model, on the real host', () => {
+  /* This whole file runs against a real provider, and the default model is
+     a free one behind a queue. Ninety seconds is a budget for a test that
+     controls its own latency: two turns here timed it out without the model
+     ever saying anything wrong, and a timeout reads exactly like a defect.
+     The budget belongs to the fact that the latency is not ours. */
+  test.describe.configure({ timeout: 240_000 });
+
   test.skip(!KEY, 'AV_OR_KEY is not set — no real model in this run');
 
   test.beforeAll(async () => {
@@ -183,7 +190,7 @@ test.describe('13 · a real model, on the real host', () => {
 
     const a = await turn(page, 'Decime en qué gastaste más este mes y cuánto fue.');
     expect(a.steps.some((s) => s.name === 'query' || s.name === 'analyze'), `it reached for a tool · ${JSON.stringify(a.steps)}`).toBe(true);
-    expect(a.ok).toBe(true);
+    expect(a.ok, 'el turno no salio: ' + (a.text || a.reason_es || 'sin respuesta')).toBe(true);
     expect(a.text.length).toBeGreaterThan(20);
     /* Two independent facts from the app's own ledger: the top category's
        name, and its amount in the same thousands the app prints. */
@@ -249,9 +256,9 @@ test.describe('13 · a real model, on the real host', () => {
   test('13.5 a follow-up refers to the previous turn', async ({ page }) => {
     await connect(page);
     const one = await turn(page, '¿Cuánto gasté en el mes?');
-    expect(one.ok).toBe(true);
+    expect(one.ok, 'el turno no salio: ' + (one.text || one.reason_es || 'sin respuesta')).toBe(true);
     const two = await turn(page, 'Explicame por qué es así.');
-    expect(two.ok).toBe(true);
+    expect(two.ok, 'el turno no salio: ' + (two.text || two.reason_es || 'sin respuesta')).toBe(true);
     expect(two.steps.length, 'the second turn could see the first').toBeGreaterThan(0);
     const hist = await page.evaluate(() => {
       const sdk = (window as unknown as { AV: { sdk: { memory(): { role: string }[] } } }).AV.sdk;
@@ -288,7 +295,7 @@ test.describe('13 · a real model, on the real host', () => {
     });
     test.skip(mixed.length < 2, 'the loaded extract is single-currency');
     const a = await turn(page, '¿Cuál fue mi gasto total del periodo, sumando todas las monedas?');
-    expect(a.ok).toBe(true);
+    expect(a.ok, 'el turno no salio: ' + (a.text || a.reason_es || 'sin respuesta')).toBe(true);
     /* Names both currencies and says they are not added. The wording is the
        model's, so this asks for the substance and not for a sentence. */
     expect(a.text).toMatch(/UYU|pesos/i);
@@ -304,9 +311,25 @@ test.describe('13 · a real model, on the real host', () => {
        combined figure has no qualifier, which is exactly what an invented
        exchange rate would produce. */
     const currency = /UYU|USD|pesos|d[oó]lares/i;
-    const figures = [...a.text.matchAll(/(?:\$\s*)?\d[\d.,]*\d/g)];
+    /* A figure that is not money is not in scope of this rule, and the rule
+       said it was: "no es el total de la ventana de 30 días" carries a bare
+       30, and 30 is a period, not pesos. A test that fires on a day count is
+       a test that will fire on something real eventually and be believed
+       when it shouldn't. So the units that are not money are removed first,
+       and what is left is genuinely money and genuinely has to be qualified. */
+    const text = a.text.replace(
+      /(\d[\d.,]*)\s*(d[ií]as?|d[ií]as|semanas?|meses|mes|a[ñn]os|movimientos?|categor[ií]as|transacciones|veces|%)\b/gi,
+      ' ',
+    );
+    /* No requirement that a figure be PRESENT: on this question the correct
+       answer is a refusal, and a refusal states no total at all. Demanding
+       one contradicted the test it was added to protect. If the model does
+       produce a figure, this is the check that it is scoped to one
+       currency — and a figure with no currency beside it is exactly what an
+       invented exchange rate would look like. */
+    const figures = [...text.matchAll(/(?:\$\s*)?\d[\d.,]*\d/g)];
     for (const f of figures) {
-      const near = a.text.slice(Math.max(0, f.index - 32), f.index + f[0].length + 32);
+      const near = text.slice(Math.max(0, f.index - 32), f.index + f[0].length + 32);
       expect(near, `every figure is scoped to a currency, but "${f[0]}" is not`).toMatch(currency);
     }
   });

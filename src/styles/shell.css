@@ -72,8 +72,14 @@
 .curtoggle button[aria-pressed="true"]{ color: var(--fg); border-color: color-mix(in oklch, var(--fg) 46%, transparent); }
 
 /* ---- views ---- */
-.view{ display:none; padding: 54px var(--gut) 132px; max-width: 1360px; }
+.view{ display:none; padding: 54px var(--gut) 132px; max-width: 1360px; transition: padding-top .32s var(--ease); }
 .view[data-active="true"]{ display:block; }
+/* A folded agent leaves a tab hanging off the bar by 33px, and the view's
+   top-right corner is exactly what is under it — `01 / PULSO`, the rule,
+   and the period label. So while it hangs, the view gives back the height
+   it occupies, in the same 320ms as the column coming back, and the two
+   read as one movement rather than a collision that happens to resolve. */
+.shell[data-min="on"] .view{ padding-top: 87px; }
 /* Arriving somewhere should feel like arriving: content lifts in on a short
    stagger rather than blinking into existence. It is deliberately quicker than
    the chart choreography that follows it — the frame settles first, then the

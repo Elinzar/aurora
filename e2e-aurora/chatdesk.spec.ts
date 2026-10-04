@@ -46,12 +46,36 @@ test.beforeEach(async ({ page }) => {
  *
  * @param {import('@playwright/test').Page} page
  */
+/**
+ * Wait for every motion this panel owns to be over.
+ *
+ * It used to wait on the console's animations alone, which was true while
+ * the COLUMN was still travelling: the instrument was measured at 1062px
+ * of a 1440px window because the grid transition had a quarter second
+ * left to run. Three tests read a value mid-gesture and called it a
+ * product bug — twice calling it a rounding error.
+ *
+ * So it waits on the shell too, and not only on its animation list: a
+ * transition can be scheduled and not yet started, so the column is also
+ * required to read the same on two consecutive frames. Waiting on the
+ * animation is right; waiting on a number that happens to be long enough
+ * today is the thing that keeps being wrong.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
 async function settled(page: import('@playwright/test').Page){
   await page.waitForFunction(() => {
-    const el = document.getElementById('console') as HTMLElement & { getAnimations?: () => { playState: string }[] };
-    const running = el.getAnimations ? el.getAnimations() : [];
-    return !running.some(a => a.playState === 'running');
-  }, null, { timeout: 5000 });
+    const w = window as any;
+    const shell = document.getElementById('shell');
+    const con = document.getElementById('console');
+    if (!shell) return true;
+    const running = (el: any) => (el && el.getAnimations ? el.getAnimations().filter((a: any) => a.playState === 'running').length : 0);
+    if (running(con) + running(shell) > 0){ w.__lastGrid = null; return false; }
+    const g = getComputedStyle(shell).gridTemplateColumns;
+    const same = w.__lastGrid === g;
+    w.__lastGrid = g;
+    return same;
+  }, null, { timeout: 6000 });
 }
 
 /**
@@ -122,6 +146,8 @@ test('18.4 the panel floats, and the instrument takes the width back', async ({ 
   const before = await page.evaluate(() => document.getElementById('console')!.getBoundingClientRect().width);
   await page.locator('#btn-float-console').click();
   await expect(page.locator('#console')).toHaveAttribute('data-float', 'on');
+  /* Detaching gives the column back, and the column now travels. */
+  await settled(page);
   /* Fixed, not in the grid any more — that is what floating means. */
   const fixed = await page.evaluate(() => getComputedStyle(document.getElementById('console')!).position);
   expect(fixed).toBe('fixed');
@@ -290,6 +316,8 @@ test('18.7 it docks back and the width is the one that was set', async ({ page }
   await page.locator('#btn-float-console').click();
   await page.locator('#btn-float-console').click();
   await expect(page.locator('#console')).toHaveAttribute('data-float', 'off');
+  /* Docking takes the column back, and the column travels. */
+  await settled(page);
   const w = await page.evaluate(() => document.getElementById('console')!.getBoundingClientRect().width);
   expect(Math.abs(w - 470)).toBeLessThan(4);
   const pos = await page.evaluate(() => getComputedStyle(document.getElementById('console')!).position);
@@ -550,6 +578,9 @@ test('18.17 the panel folds into the top bar and the instrument takes the column
   await page.locator('#btn-min-console').click();
   await expect(page.locator('#console-dock')).toBeVisible();
   await expect(page.locator('#console')).toHaveAttribute('data-min', 'on');
+  /* Folding hands the column back over 320ms now, so the instrument is
+     measured when it has finished arriving rather than on the way. */
+  await settled(page);
   const mainAfter = await page.evaluate(() => document.getElementById('main')!.getBoundingClientRect().width);
   expect(mainAfter).toBeGreaterThan(mainBefore + 300);
   /* Folded is not closed: the rect it had is still there, waiting. */

@@ -264,18 +264,19 @@ test.describe('15 · la bóveda', () => {
       S.memory();
       return { rows: (window as any).AV.TX.txns.length, days: (window as any).AV.TX.days };
     });
-    /* Change something durable, then reload. */
-    await page.evaluate(() => {
+    /* Change something durable, then reload. The writes are awaited, not
+       slept through: the vault seals before it writes, and a 400ms sleep
+       is 400ms on an idle machine and not enough on a loaded one. */
+    await page.evaluate(async () => {
       const AV = (window as any).AV;
       /* Two records, two writers: the rows changed AND the reading changed.
          Calling only one of them is how a test asserts a half-persisted state
          and calls it a round trip. */
       AV.TX.source = 'extracto de prueba';
       AV.TX.days = 90;
-      AV.wireSave();
-      AV.wirePrefs();
+      await AV.wireSave();
+      await AV.wirePrefs();
     });
-    await page.waitForTimeout(400);
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => !!(window as any).AV && (window as any).AV.TX?.loaded, null, { timeout: 30_000 });
     const after = await page.evaluate(() => ({

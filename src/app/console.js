@@ -257,6 +257,34 @@ function announce(){
 }
 
 /* ---------------------------------------------------------------
+   The pump · the instrument has to be re-laid-out on every frame of
+   a motion it did not start
+   ---------------------------------------------------------------
+   `av:geom` is coalesced to one per frame, which is enough when the
+   person is dragging the edge — `paint()` runs per pointer move and
+   the charts are told each frame. The column transition is not that:
+   nothing in this file is running during it, so a single event at its
+   start redraws every chart for the width the column HAD, and the
+   column then keeps growing under them. That is the donut measured in
+   18.27 — stretched by a column one third wider than the one it was
+   drawn for — arriving one motion later, in a gesture nobody made.
+   So the transition itself pumps, and the pump stops when it ends. */
+let pumping = 0;
+function pumpGeom(){
+  if(pumping) return;
+  const step = () => {
+    document.dispatchEvent(new CustomEvent('av:geom'));
+    pumping = requestAnimationFrame(step);
+  };
+  pumping = requestAnimationFrame(step);
+}
+function stopGeomPump(){
+  if(!pumping) return;
+  cancelAnimationFrame(pumping);
+  pumping = 0;
+}
+
+/* ---------------------------------------------------------------
    The pill · the agent folded into the top bar
    --------------------------------------------------------------- */
 function paintPill(){
@@ -280,6 +308,14 @@ function paintPill(){
  * 620×540 in the bottom right, docked or floating exactly as it was,
  * because `min` is the only thing that changed.
  *
+ * Both directions are animated, and neither was. Folding had no
+ * transition at all — the clipped resting state was simply the state
+ * the panel snapped to, one frame after the click, so the agent
+ * disappeared rather than went away — and deploying ran an animation
+ * whose selector required `data-min="on"`, an attribute this function
+ * clears in the same tick. Measured: `animation-name` stayed `none`
+ * for the whole 385ms of the deploy.
+ *
  * @param {boolean} on
  * @param {{label?: string, silent?: boolean, owner?: string}} [o]
  * @returns {boolean} whether it is folded now
@@ -293,20 +329,22 @@ function setMin(on, o){
   if(next) busy(o.label || '', o.owner);
   else if(!o.silent) busy('');
   /* Unfolding from the bar, rather than appearing where it sat: the
-     person pulled it down, so it comes down. */
+     person pulled it down, so it comes down. Folding is the same move
+     played backwards — the panel retracts up into the edge it left. */
   const con = $('#console');
-  if(con && !next && !o.silent){
-    con.dataset.deploy = 'run';
+  if(con && !o.silent){
+    const attr = next ? 'fold' : 'deploy';
+    con.dataset[attr] = 'run';
     const done = () => {
-      if(con.dataset.deploy !== 'run') return;
-      delete con.dataset.deploy;
+      if(con.dataset[attr] !== 'run') return;
+      delete con.dataset[attr];
       con.removeEventListener('animationend', done);
       paint();
     };
     con.addEventListener('animationend', done);
     /* Without an animation to end — reduced motion, a hidden tab — the
        attribute would stay and every later frame would replay it. */
-    setTimeout(() => { if(con.dataset.deploy === 'run') done(); }, 420);
+    setTimeout(() => { if(con.dataset[attr] === 'run') done(); }, 420);
   }
   fit(); paint(); save();
   log('console', next ? 'plegado a la barra' : 'desplegado' + (G.float ? ' flotante ' + r0(G.w) + '×' + r0(G.h) : ' acoplado ' + r0(G.w)));
@@ -549,6 +587,23 @@ function wire(){
   if(fbtn) fbtn.addEventListener('click', () => toggleFloat());
   const mbtn = $('#btn-min-console');
   if(mbtn) mbtn.addEventListener('click', () => setMin(!G.min));
+
+  /* The column motion is the one gesture this file does not drive, so it
+     has to drive the instrument itself. Armed after the first layout: a
+     panel that was already folded when the app opened would otherwise
+     animate the column closed on the way in, which is the jump cut this
+     is here to remove, in the other direction. */
+  const shell = $('#shell');
+  if(shell){
+    shell.addEventListener('transitionrun', e => {
+      if(e.propertyName === 'grid-template-columns') pumpGeom();
+    });
+    shell.addEventListener('transitionend', e => {
+      if(e.propertyName === 'grid-template-columns') stopGeomPump();
+    });
+    shell.addEventListener('transitioncancel', stopGeomPump);
+    requestAnimationFrame(() => { shell.dataset.geom = 'on'; });
+  }
 
   window.addEventListener('resize', () => { fit(); paint(); });
 }

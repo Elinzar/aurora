@@ -346,9 +346,14 @@ function syncConsoleState(){
   btn.setAttribute('aria-pressed', String(open));
   btn.title = open ? 'Ocultar el agente' : 'Mostrar el agente';
 }
-/** Where you were, and which reading. Tiny, and it changes on every click. */
+/** Where you were, and which reading. Tiny, and it changes on every click.
+ *
+ *  Returns the write. A function that persists and says nothing about when
+ *  it did forces every caller to guess — the vault test slept 400ms and
+ *  failed on a loaded machine, which is an alarm that cries wolf in the
+ *  only direction nobody looks at. */
 function savePrefs(){
-  write('view', JSON.stringify({ view: TX.view, cur: TX.cur, days: TX.days }));
+  return write('view', JSON.stringify({ view: TX.view, cur: TX.cur, days: TX.days }));
 }
 /** The rows. Big, and it changes only when the data does.
  *
@@ -360,7 +365,7 @@ function savePrefs(){
  *  gone, and a record that would be a full one the moment the two steps
  *  swapped places. */
 function save(){
-  write('extract', JSON.stringify({
+  return write('extract', JSON.stringify({
     source: TX.source, demo: TX.demo,
     txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
   }));
