@@ -188,6 +188,11 @@ async function put(name, text){
     const key = await browserKey();
     if(!key) return { ok: false, where: s.where, reason: s.reason };
     try {
+      /* Raw, not through the JSON writer: a sealed record is an envelope
+         with its own `av1.` version prefix, and `JSON.stringify` wraps it
+         in quotes — which fails verification on the way back, and the
+         reader's answer to an unverifiable record is to delete it. That
+         happened: eight tests went red and the extract was gone. */
       localStorage.setItem(slot(name), await seal(name, text, key));
       return { ok: true, where: s.where };
     } catch {

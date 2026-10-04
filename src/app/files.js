@@ -54,8 +54,26 @@ async function readFile(f){
     if(box) box.textContent = '';
     return;
   }
+  await ingestStaged(st.file_id, f.name, box);
+}
 
-  const read = await ingestById(st.file_id);
+/**
+ * Everything that happens once the bytes are held: decode, profile,
+ * validate, and — only if the verdict is clean — write the rows.
+ *
+ * This is the half of the chain a chat attachment shares, so it exists
+ * once. `readFile` is the front door that stages a `File` and calls it;
+ * an attachment is already staged by the time it gets here, so it calls it
+ * directly. Two doors, one pipeline: what a dropped PDF means and what a
+ * paperclipped PDF means cannot drift apart, because there is only one
+ * thing that happens next.
+ *
+ * @param {string} file_id
+ * @param {string} name
+ * @param {any} [box] the intake drawer's caption, when one is on screen
+ */
+async function ingestStaged(file_id, name, box){
+  const read = await ingestById(file_id);
   if(!read.ok){
     /* The verdict the decoder produced is already a sentence written for a
        person. Saying it verbatim is both the honest and the shortest
@@ -63,7 +81,7 @@ async function readFile(f){
     toast('No pude leer el archivo');
     push('msg--sys', 'Sistema', esc(read.reason_es || read.reason || 'No pude leer el archivo.'));
     if(box) box.textContent = '';
-    return;
+    return { ok: false, reason: read.reason, reason_es: read.reason_es };
   }
 
   /* The findings are stated BEFORE the rows are written, not after: a warning
@@ -73,21 +91,22 @@ async function readFile(f){
   if(read.verdict === 'no'){
     toast('El archivo tiene problemas');
     push('msg--sys', 'Sistema', esc(said));
-    say('Leí <b>' + n0(read.rows) + '</b> filas de <b>' + esc(f.name) + '</b> pero hay algo que no cierra: ' +
+    say('Leí <b>' + n0(read.rows) + '</b> filas de <b>' + esc(name) + '</b> pero hay algo que no cierra: ' +
       esc(read.verdict_es) + ' <em>No lo cargué. Decime cómo seguimos.</em>');
     if(box) box.textContent = '';
-    return;
+    return { ok: false, reason: 'verdict', verdict: 'no', rows: read.rows };
   }
 
   await commitById(read.extract_id);
   closeIntake(); renderIntake(); go('pulso');
-  toast(n0(read.rows) + ' movimientos leídos de ' + f.name);
+  toast(n0(read.rows) + ' movimientos leídos de ' + name);
   if(box) box.textContent = '';
 
   const an = analyse(30, TX.cur);
-  say('Listo: leí <b>' + n0(read.rows) + '</b> movimientos de <b>' + esc(f.name) + '</b> en ' + TX.currencies.join(' y ') + '. ' +
+  say('Listo: leí <b>' + n0(read.rows) + '</b> movimientos de <b>' + esc(name) + '</b> en ' + TX.currencies.join(' y ') + '. ' +
     (an.income ? 'En ' + perLong(an.days) + ' entrá' + (an.income > 1000 ? 'n' : '') + ' ' + moneyC(an.income, an.cur) + ' y salís con ' + moneyC(an.spend, an.cur) + '.' : 'No veo ingresos en el período.') +
     ' Decime <em>"¿en qué gasté más?"</em> o <em>"señalamé la palanca"</em>.');
+  return { ok: true, rows: read.rows, extract_id: read.extract_id };
 }
 
-export { readFile };
+export { ingestStaged, readFile };

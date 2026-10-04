@@ -9,6 +9,7 @@ import { go } from './nav.js';
 import { renderIntake } from './intake.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$, readTokens, setMotion } from '../util/dom.js';
+import { put as writeStore } from '../util/store.js';
 import { erase, state as vaultState } from './vault.js';
 /* ================================================================
    SETTINGS
@@ -54,9 +55,7 @@ function load(){
     SET[k] = o.indexOf(d[k]) >= 0 ? d[k] : SCHEMA[k].def;
   }
 }
-function persist(){
-  try { localStorage.setItem(KEY, JSON.stringify(SET)); } catch { /* private mode */ }
-}
+function persist(){ writeStore(KEY, SET); }
 function resolvedTheme(){ return SET.theme === 'auto' ? (media && media.matches ? 'light' : 'dark') : SET.theme; }
 
 /* ---------------------------------------------------------------

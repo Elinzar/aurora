@@ -28,7 +28,14 @@
      · Aurora Sans        — Fira Sans 4.301, renamed because the OFL
                             reserves "Fira" for the unmodified font
      · Noto Sans Mono     — Noto Sans Mono 2.014, the figure face
-     · Bitstream Vera Serif— 1.10, the agent's voice and nothing else
+
+   Two families, and the split is a rule rather than a preference: the
+   UI face sets everything a person reads as language — interface, prose,
+   the agent's speech, the note beside a halo — and the mono face sets
+   everything a machine produced: figures, labels, eyebrows, the tool
+   log, timestamps. A third face existed once, for the agent, and it made
+   the panel read as a different application pasted into the side of
+   this one.
    ============================================================ */
 @font-face{ font-family:"Aurora Sans"; font-weight:200; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-200.woff2") format("woff2"); }
 @font-face{ font-family:"Aurora Sans"; font-weight:300; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-300.woff2") format("woff2"); }
@@ -37,8 +44,6 @@
 @font-face{ font-family:"Aurora Sans"; font-weight:600; font-style:normal; font-display:swap; src:url("../../vendor/fonts/aurora-sans-600.woff2") format("woff2"); }
 @font-face{ font-family:"Noto Sans Mono"; font-weight:400; font-style:normal; font-display:swap; src:url("../../vendor/fonts/noto-sans-mono-400.woff2") format("woff2"); }
 @font-face{ font-family:"Noto Sans Mono"; font-weight:700; font-style:normal; font-display:swap; src:url("../../vendor/fonts/noto-sans-mono-700.woff2") format("woff2"); }
-@font-face{ font-family:"Bitstream Vera Serif"; font-weight:400; font-style:normal; font-display:swap; src:url("../../vendor/fonts/vera-serif-400.woff2") format("woff2"); }
-@font-face{ font-family:"Bitstream Vera Serif"; font-weight:700; font-style:normal; font-display:swap; src:url("../../vendor/fonts/vera-serif-700.woff2") format("woff2"); }
 
 :root{
   /* ---- 1 · SURFACE ---- */
@@ -84,7 +89,6 @@
   --font-display: "Aurora Sans", "Fira Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
   --font-ui:      "Aurora Sans", "Fira Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
   --font-mono:    "Noto Sans Mono", "Fira Sans Mono", "FiraCode Nerd Font", "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
-  --font-voice:   "Charter", "Bitstream Vera Serif", "Iowan Old Style", Georgia, "Times New Roman", serif;
 
   --rail: 70px;
   --console: 380px;

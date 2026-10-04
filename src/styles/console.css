@@ -6,6 +6,161 @@
   min-height: 0; background: color-mix(in oklch, var(--bg) 62%, transparent); backdrop-filter: blur(16px);
   transition: opacity .22s var(--ease);
 }
+/* ---- geometry · the panel belongs to the reader ----
+   Docked it is the third grid column and `--console` is its width. The
+   grip is a 14px target on a 1px line: the hairline is what you see, the
+   fourteen pixels are what you can hit. */
+.console__grip{
+  position:absolute; left: -7px; top: 0; bottom: 0; width: 14px; z-index: 3;
+  cursor: col-resize; touch-action: none; background: none;
+}
+.console__grip::after{
+  content:""; position:absolute; left: 6px; top: 0; bottom: 0; width: 2px;
+  background: var(--accent); opacity: 0; transition: opacity .16s var(--ease);
+}
+.console__grip:hover::after, .console__grip:focus-visible::after{ opacity: .8; }
+.console__grip:focus-visible{ outline: none; }
+.console__grip:focus-visible::after{ opacity: 1; box-shadow: 0 0 0 1px var(--bg); }
+/* The corner. Same hairline language as the edge it replaces, plus a mark
+   that says "this one moves both axes": two strokes along the top and the
+   left of the panel's corner, which is the mark every window manager uses,
+   so it is the one people already know without being told. */
+.console__grip--tl{ display:none; }
+.console__grip--tl::before{
+  content:""; position:absolute; left: 6px; top: 6px; width: 13px; height: 13px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 2px 100% no-repeat;
+  opacity: 0; transition: opacity .16s var(--ease);
+}
+
+/* ---- floating · a window, and the instrument takes the width back ----
+   Below the overlay breakpoint the console is already a drawer, so the
+   handles and the detach button are hidden there: resizing a sheet that
+   covers the content is not a feature. */
+@media (min-width: 981px){
+  .console{ position: relative; }
+  .console[data-float="on"]{
+    position: fixed; grid-column: auto; z-index: 90;
+    left: var(--cf-x, 40px); top: var(--cf-y, 72px);
+    width: var(--cf-w, 420px); height: var(--cf-h, 640px);
+    border: var(--hair) solid var(--edge); border-radius: var(--chamfer);
+    background: color-mix(in oklch, var(--bg) 92%, transparent);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    animation: floatIn .22s var(--ease);
+  }
+  @keyframes floatIn{ from{ opacity:0; transform: translateY(-6px); } to{ opacity:1; transform: none; } }
+  .shell[data-float="on"]{ grid-template-columns: var(--rail) minmax(0,1fr) 0px; }
+  .console[data-float="on"] .console__head{ cursor: grab; }
+  .console[data-float="on"][data-dragging="true"] .console__head{ cursor: grabbing; }
+  /* While floating there is no left edge: a window stretched from its
+     left side takes its right side with it, and the right side is where
+     the scrollbar and the screen edge are. */
+  .console[data-float="on"] .console__grip{ display:none; }
+  /* Fully INSIDE the panel, not straddling its edge. Straddling put 22 of
+     the target's 24 pixels outside, and the panel clips — so the handle
+     that exists to make the window bigger was the one part of it the
+     pointer could not reach, measured: two pixels in from the corner the
+     hit test returned the instrument underneath. */
+  .console[data-float="on"] .console__grip--tl{
+    display:block; left: 1px; top: 1px; width: 22px; height: 22px;
+    cursor: nwse-resize; touch-action: none;
+  }
+  .console[data-float="on"] .console__grip--tl::after{
+    content:""; position:absolute; left:0; top:14px; width:2px; height:10px;
+    background: var(--accent); opacity: 0; transition: opacity .16s var(--ease);
+  }
+  .console[data-float="on"] .console__grip--tl::before{ opacity: .75; }
+  .console[data-float="on"] .console__grip--tl:hover::after,
+  .console[data-float="on"] .console__grip--tl:focus-visible::after,
+  .console[data-float="on"] .console__grip--tl:hover::before,
+  .console[data-float="on"] .console__grip--tl:focus-visible::before{ opacity: 1; }
+  /* The icon says what the button does next, not what it did. */
+  .ico-float{ display: none; }
+  .console[data-float="on"] .ico-dock{ display: none; }
+  .console[data-float="on"] .ico-float{ display: block; }
+}
+@media (max-width: 980px){
+  .console__grip, #btn-float-console{ display: none; }
+}
+/* While a gesture is in flight nothing is selected and nothing scrolls:
+   a drag that selects the transcript is a drag that stops working. The
+   cursor rule beats the panel's own `cursor:pointer` through specificity
+   rather than `!important` — two element names plus the attribute is
+   already heavier than a class. */
+body[data-resizing]{ user-select: none; }
+html body[data-resizing="edge"] *{ cursor: col-resize; }
+html body[data-resizing="move"] *{ cursor: grabbing; }
+html body[data-resizing="drop"] *{ cursor: ns-resize; }
+
+/* ---- folded · the agent is in the top bar ----
+   The panel keeps the rect it had — `--cf-*` is written from the geometry,
+   not from a default — and is revealed by a clip, not by `display`, so the
+   deploy animation has something to animate. Clipping from the TOP edge is
+   what makes it read as coming down out of the bar rather than appearing
+   where it sat. The shell gives the column back at the same moment, so the
+   instrument takes the width while the panel is still out of the way. */
+.shell[data-min="on"]{ grid-template-columns: var(--rail) minmax(0,1fr) 0px; }
+.console[data-min="on"]{
+  position: fixed; left: var(--cf-x, 24px); top: var(--cf-y, 0px);
+  width: var(--cf-w, 380px); height: var(--cf-h, 100%);
+  clip-path: inset(0 0 100% 0); pointer-events: none;
+  border: none; box-shadow: none; background: none;
+}
+.console[data-min="on"] .log,
+.console[data-min="on"] .ask{ opacity: 0; }
+/* Pulled down off the pill: the reveal tracks the pointer, so the panel
+   arrives at its rect instead of jumping there when the finger lifts. */
+.console[data-min="on"][data-deploy="probe"]{
+  clip-path: inset(0 0 max(0px, calc(100% - var(--dock-y, 0px))) 0);
+  transform: translateY(min(var(--dock-y, 0px), 10px));
+  transition: none;
+}
+.console[data-min="on"][data-deploy="run"]{
+  pointer-events: auto; animation: deploy .3s var(--ease) forwards;
+}
+.console[data-min="on"][data-deploy="off"]{ animation: none; }
+@keyframes deploy{
+  from{ clip-path: inset(0 0 100% 0); transform: translateY(-10px); }
+  to{ clip-path: inset(0 0 0 0); transform: none; }
+}
+/* ---- the pill ----
+   It lives where the panel's top edge was, it says in words what the agent
+   is doing, and the ring only turns while there is work. A spinner that
+   spins forever is wallpaper; one that spins on a turn is a heartbeat. */
+.dockpill{
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  height: 30px; padding: 0 12px 0 9px; cursor: grab; touch-action: none;
+  border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 60%, transparent);
+  transition: border-color .16s var(--ease), background-color .16s var(--ease);
+}
+/* `display` on the class beats the `hidden` attribute's UA rule, so without
+   this the pill stays on the top bar after the panel comes back — measured,
+   not guessed: the panel unfolded and the pill did not go away. */
+.dockpill[hidden]{ display: none; }
+.dockpill:hover{ border-color: var(--edge); background: color-mix(in oklch, var(--fg) 6%, transparent); }
+.dockpill:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+.dockpill__spin{ width: 15px; height: 15px; flex: none; fill:none; stroke: var(--muted); stroke-width: 1.7; }
+.dockpill__spin circle{ opacity: .28; }
+.dockpill__spin path{ transform-origin: 10px 10px; }
+.dockpill[data-busy="true"] .dockpill__spin path{
+  stroke: var(--accent);
+  animation: dockspin .82s linear infinite;
+}
+.dockpill[data-busy="true"]{ border-color: color-mix(in oklch, var(--accent) 52%, var(--border)); }
+@keyframes dockspin{ to{ transform: rotate(360deg); } }
+.dockpill__lbl{
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--fg);
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ---- a file over the panel ---- */
+.console[data-drop="true"]{ box-shadow: inset 0 0 0 2px var(--accent), var(--shadow); }
+.console[data-drop="true"] .log{ opacity: .3; }
+.ask__box[data-over="true"]{ border-color: var(--accent); }
+
 .console__head{ display:flex; align-items:center; gap:12px; height: 54px; padding: 0 20px; border-bottom: var(--hair) solid var(--border); flex: none; }
 .dot{ width:6px; height:6px; background: var(--accent); flex:none; }
 .dot[data-busy="true"]{ animation: pulse 1.1s infinite var(--ease); }
@@ -13,25 +168,91 @@
 .console__spacer{ flex:1; }
 .iconbtn{
   width: 44px; height: 44px; display:grid; place-items:center; background:none; border:0; cursor:pointer; color: var(--muted);
+  /* The composer measures its icons against the line of text, so each one
+     declares its own height rather than everybody assuming 44. */
+  --btn-h: 44px;
   transition: color .16s var(--ease), background-color .16s var(--ease);
 }
 .iconbtn svg{ width:17px; height:17px; fill:none; stroke: currentColor; stroke-width:1.4; }
 .iconbtn:hover{ color: var(--fg); background: color-mix(in oklch, var(--fg) 8%, transparent); }
+.iconbtn:focus-visible{ outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .log{ flex:1; overflow-y:auto; padding: 24px 20px 12px; display:flex; flex-direction:column; gap: 22px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* ---- typography ----
+   The agent's speech is set in the product's own face, at the same size
+   as every other sentence of prose in the instrument. It used to be the
+   one serif in the product and the user's own questions were set in mono,
+   which made the panel read as a different application pasted into the
+   side of this one. Mono is kept for what is actually machine output:
+   the speaker eyebrow, the tool log, and every figure. */
 .msg__t{ font-family: var(--font-mono); font-size: 9px; letter-spacing:.14em; color: var(--muted); text-transform:uppercase; }
 .msg__b{ margin-top: 8px; }
-.msg--u .msg__b{ font-size: 14px; color: var(--fg); }
-.msg--a .msg__b{ font-family: var(--font-voice); font-size: 15.5px; line-height:1.6; color: color-mix(in oklch, var(--fg) 92%, transparent); }
+.msg--u .msg__b{ font-family: var(--font-ui); font-size: 15px; line-height:1.6; color: var(--fg); }
+.msg--a .msg__b{
+  font-family: var(--font-ui); font-size: 15.5px; line-height:1.62;
+  color: color-mix(in oklch, var(--fg) 92%, transparent); text-wrap: pretty;
+}
 .msg--a .msg__b em{ font-style: normal; color: var(--accent); }
 .msg--a .msg__b b{ font-weight: 600; }
+.msg--a .msg__b code, .msg--u .msg__b code{
+  font-family: var(--font-mono); font-size: .86em; color: var(--fg);
+  border: var(--hair) solid var(--border); padding: 1px 5px;
+}
 .msg__act{ display:flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
 .msg--sys .msg__b{ font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing:.02em; }
+/* What you sent, listed under what you said: a name is not an argument,
+   so it reads as an attachment line and never as part of the sentence. */
+.msg__files{
+  margin-top: 8px; font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: .04em; color: var(--muted); word-break: break-word;
+}
+.msg__files::before{ content: "adjunto · "; color: color-mix(in oklch, var(--muted) 72%, transparent); }
 
 .ask{ flex:none; border-top: var(--hair) solid var(--border); padding: 14px 20px 18px; }
-.ask__box{ display:flex; align-items:flex-end; gap:10px; border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 55%, transparent); padding: 11px 8px 11px 14px; }
+/* ---- attachments ----
+   A chip carries what the file is and how big, and one quiet button to
+   take it back out. The bytes behind it are staged, not shown. */
+.ask__files{ display:flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.att{
+  display:inline-flex; align-items:center; gap: 8px; max-width: 100%;
+  border: var(--hair) solid var(--border); border-radius: 999px;
+  padding: 0 4px 0 12px; height: 30px;
+  background: color-mix(in oklch, var(--fg) 5%, transparent);
+}
+.att b{ font-family: var(--font-ui); font-weight: 500; font-size: 12.5px; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow: ellipsis; max-width: 190px; }
+.att__m{ font-family: var(--font-mono); font-size: 9.5px; letter-spacing:.06em; color: var(--muted); text-transform: uppercase; }
+.att__x{
+  width: 22px; height: 22px; display:grid; place-items:center; flex:none;
+  background:none; border:0; border-radius: 50%; cursor:pointer; color: var(--muted);
+  transition: color .16s var(--ease), background-color .16s var(--ease);
+}
+.att__x svg{ width: 11px; height: 11px; fill:none; stroke: currentColor; stroke-width: 1.8; }
+.att__x:hover{ color: var(--fg); background: color-mix(in oklch, var(--fg) 12%, transparent); }
+.att__x:focus-visible{ outline: 2px solid var(--accent); outline-offset: 1px; }
+.iconbtn--clip{ width: 34px; height: 34px; --btn-h: 34px; margin: -5px 0; }
+.iconbtn--clip svg{ width: 18px; height: 18px; }
+.ask__box{ display:flex; align-items:center; gap:10px; border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 55%, transparent); padding: 11px 8px 11px 14px; }
+/* One line of text, one line of icons, one centre. The clip and the send
+   arrow are 34 and 44px targets against a 22.5px line of text, so left to
+   flex-end they sit a full line lower than the words they belong to.
+   Centred, all four share an axis; the moment the question wraps, the icons
+   drop to the last line — which is where a send arrow belongs once there is
+   a paragraph to send. */
+.ask__box[data-multiline="true"]{ align-items: flex-end; }
+/* Dropped to the last line they still have to SHARE it. A button is
+   taller than the line, so it is pushed down by half the difference: the
+   glyphs centre on the text and the whole target still answers to a
+   finger. `--btn-h` is the button's own height, because the clip and the
+   arrow are not the same size and pretending they are mis-aligns one of
+   them by three millimetres. */
+.ask__box[data-multiline="true"] .iconbtn,
+.ask__box[data-multiline="true"] > .micro{
+  /* Centred would park the chevron halfway down a six-line question. */
+  align-self: flex-end;
+  margin-bottom: calc((var(--ask-lh, 22.5px) - var(--btn-h, 44px)) / 2);
+}
 .ask__box:focus-within{ border-color: var(--accent); }
-.ask__box > .micro{ padding-bottom: 3px; flex:none; }
+.ask__box > .micro{ flex:none; align-self: center; --btn-h: 12px; }
 /* A composer that cannot hold more than one line is a box that answers the
    wrong question: "¿en qué gasté más?" fits, "compará agosto con septiembre
    y decime cuál de los dos Increments más pesó" does not. It grows with the
@@ -39,10 +260,13 @@
    answerable in a column 400px wide. */
 .ask__box textarea{
   flex:1; background:none; border:0; resize:none; min-width:0;
-  font-family: var(--font-mono); font-size: 13px; line-height: 1.5;
+  font-family: var(--font-ui); font-size: 15px; line-height: 1.5;
+  /* The line the composer is measured against, declared once so the icons
+     can be centred on it without anybody repeating the arithmetic. */
+  --ask-lh: 22.5px;
   /* One line of box plus the padding it already has: the height the field
      had before, so nothing moves when nobody has typed. */
-  height: 24px; min-height: 24px; max-height: 168px;
+  height: var(--ask-lh); min-height: var(--ask-lh); max-height: 168px;
   padding: 0; margin: 0; overflow-y: auto; display: block;
 }
 .ask__box textarea:focus{ outline:none; }

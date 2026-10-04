@@ -10,6 +10,7 @@ import { analyze, explain_category, query } from './analysis.js';
 import { ocr, pdfItems, pdfPng, workbook } from './decode.js';
 import { nativeDialog } from './bridge.js';
 import { forgetFiles, pick, stage, staged, take } from './picker.js';
+import { run as runSequence } from './sequence.js';
 import { describe_settings, describe_target, find_targets, highlight, navigate, set_currency, set_range, set_setting } from './screen.js';
 import { banks, committed, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
 import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
@@ -983,12 +984,56 @@ const SCREEN_TOOLS = [
   T_find_targets, T_describe_target, T_highlight, T_navigate,
   T_set_range, T_set_currency, T_set_setting
 ];
+
+/* ---------------------------------------------------------------
+   The agent explaining itself, out of its own panel
+   ------------------------------------------------------------ */
+const walkthrough = {
+  name: 'walkthrough', group: 'self',
+  desc: 'Explicar algo como una secuencia que se reproduce sola: el agente se achica en la barra superior, y cada paso dice su parte ahí y puede señalar o cambiar algo en la pantalla, uno después del otro. ' +
+    'Usala para una explicación que sea un recorrido ("mirá el veredicto, después los anillos, después la palanca"), no para una respuesta: si alcanza con texto, contestá con texto. ' +
+    'Devuelve enseguida, con la reproducción ya empezada — no esperes a que termine para seguir hablando. ' +
+    'Cada paso corre su herramienta en el momento en que se muestra, así que la persona ve la pantalla y la explicación al mismo tiempo.',
+  params: {
+    type: 'object',
+    properties: {
+      steps: {
+        type: 'array',
+        description: 'Los pasos, en orden. Entre 1 y 12.',
+        items: {
+          type: 'object',
+          properties: {
+            say: { type: 'string', description: 'Lo que dice este paso. Sale en la píldora de arriba, corta: un rótulo, no un párrafo.' },
+            tool: { type: 'string', description: 'Herramienta a correr en este paso (navigate, highlight, set_range…). Opcional.' },
+            args: { type: 'object', description: 'Argumentos de esa herramienta. Opcional.' },
+            hold_ms: { type: 'number', description: 'Cuánto se queda el paso en pantalla. Entre 400 y 4000; por defecto 1600.' }
+          },
+          required: ['say']
+        }
+      },
+      reopen: { type: 'boolean', description: 'Si al terminar vuelve el panel (por defecto sí). Poné false para dejarlo arriba.' }
+    },
+    required: ['steps']
+  },
+  run: async (args) => runSequence(args, async (name, a) => {
+    const t = BY_NAME[name];
+    if(!t) return { ok:false, reason:'no-tool', reason_es:'No tengo esa herramienta (' + name + ').' };
+    return await t.run(a || {});
+  })
+};
+
 /* The numbers first, before the file tools: "en qué gastaste más" is a
    question about data already here, and it should not require the model to
    walk the acquisition chain to reach an answer. */
 const ANALYSIS_TOOLS = [analyze, query, explain_category];
-const TOOLS = [...ANALYSIS_TOOLS, ...DATA_TOOLS, ...SCREEN_TOOLS];
 
+/* The agent's own panel. Its own group, because a model told it has a
+   hundred tools will not find one buried among the screens. */
+const SELF_TOOLS = [walkthrough];
+const TOOLS = [...ANALYSIS_TOOLS, ...DATA_TOOLS, ...SCREEN_TOOLS, ...SELF_TOOLS];
+/* The numbers first, before the file tools: "en qué gastaste más" is a
+   question about data already here, and it should not require the model to
+   walk the acquisition chain to reach an answer. */
 const BY_NAME = TOOLS.reduce((m, t) => { m[t.name] = t; return m; }, {});
 const GROUPS = [
   ['analyze','Los números'],
@@ -997,7 +1042,8 @@ const GROUPS = [
   ['schema','Entender las columnas'],
   ['validate','Verificar antes de escribir'],
   ['app','La aplicación'],
-  ['screen','La pantalla']
+  ['screen','La pantalla'],
+  ['self','El agente mismo']
 ];
 
 /** One tool by name, for the loop. */

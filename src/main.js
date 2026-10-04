@@ -1,4 +1,6 @@
 import { answer } from './agent/answer.js';
+import * as ATTACH from './agent/sdk/attach.js';
+import * as SEQ from './agent/sdk/sequence.js';
 import * as SDK from './agent/sdk/index.js';
 import { say } from './agent/places.js';
 import { go } from './app/nav.js';
@@ -6,6 +8,7 @@ import { DENS } from './charts/density.js';
 import { redrawAll } from './app/redraw.js';
 import { SET } from './app/settings.js';
 import { init, save, savePrefs } from './app/wire.js';
+import * as GEOM from './app/console.js';
 import * as VAULT from './app/vault.js';
 import { stage } from './charts/anim.js';
 import { ringAt, ringGeom } from './charts/rings.js';
@@ -62,6 +65,17 @@ import { onRestore, restoreAll } from './gl/core.js';
      question a test cannot answer by poking storage directly any more —
      the plaintext key it used to read is gone, by design. */
   vault: { erase: VAULT.erase, get: VAULT.get, names: VAULT.names, status: VAULT.vaultStatus },
+  /* The chat panel's geometry and its attachments, on the same handle.
+     A test drives the app the way the panel does, not the way its
+     implementation happens to be arranged. Folding, the pill's caption
+     and the rect are on it because all three are the panel's public
+     behaviour, not its internals. */
+  console: {
+    geom: GEOM.G, fit: GEOM.fit, rect: GEOM.rect,
+    toggleFloat: GEOM.toggleFloat, setMin: GEOM.setMin, busy: GEOM.busy
+  },
+  attach: ATTACH,
+  sequence: SEQ,
   sdk: SDK,
   log: LOG,
   registry: null

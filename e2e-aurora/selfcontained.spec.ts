@@ -9,10 +9,12 @@ import { readFileSync } from 'node:fs';
  * has to travel inside it.
  *
  * The typography was the last hole, and it was invisible: there was no
- * `@font-face` anywhere in the project, so the four type roles resolved
+ * `@font-face` anywhere in the project, so the type roles resolved
  * against whatever the host happened to have installed. On the reference
  * machine `--font-mono` fell through to Noto Sans Mono (there is no Fira Sans
- * Mono on a stock Linux) and `--font-voice` resolved to Bitstream Vera Serif.
+ * Mono on a stock Linux), and a third role existed for a serif that nothing
+ * else in the product used — so the agent's panel rendered in a face the
+ * instrument itself never uses.
  * On a machine with neither, the whole visual language quietly changes — and
  * no test in the repo would ever have said so, because every test ran on the
  * one machine that had the fonts.
@@ -46,8 +48,6 @@ const FACES = [
   { file: 'aurora-sans-600.woff2', family: 'Aurora Sans', weight: 600, used: true },
   { file: 'noto-sans-mono-400.woff2', family: 'Noto Sans Mono', weight: 400, used: true },
   { file: 'noto-sans-mono-700.woff2', family: 'Noto Sans Mono', weight: 700, used: false },
-  { file: 'vera-serif-400.woff2', family: 'Bitstream Vera Serif', weight: 400, used: true },
-  { file: 'vera-serif-700.woff2', family: 'Bitstream Vera Serif', weight: 700, used: true },
 ];
 
 /** Every woff2 the stylesheet declares, so a rule pointing at a file that was
@@ -105,21 +105,22 @@ test.describe('el artefacto se sostiene solo', () => {
     }
   });
 
-  test('1.2 the four type roles name a face the product ships', async ({ page }) => {
+  test('1.2 the type roles name a face the product ships', async ({ page }) => {
     await boot(page);
     const roles = await page.evaluate(() => {
       const cs = getComputedStyle(document.documentElement);
       const v = (n: string) => cs.getPropertyValue(n).trim();
       return {
-        display: v('--font-display'), ui: v('--font-ui'), mono: v('--font-mono'), voice: v('--font-voice'),
+        display: v('--font-display'), ui: v('--font-ui'), mono: v('--font-mono'),
         declared: [...document.fonts].map((f) => `${f.family}/${f.weight}`),
       };
     });
 
-    /* The token order stays as authored — Charter before Bitstream Vera
-       Serif, because Charter is a real macOS face. What must not happen is a
-       role that names *no* vendored family at all: that is a role whose
-       rendering is decided by whatever the host owns. */
+    /* The token order stays as authored — a real macOS or Windows face can
+       lead a role, because the vendored one always resolves first anyway.
+       What must not happen is a role that names *no* vendored family at
+       all: that is a role whose rendering is decided by whatever the host
+       owns. */
     const shipped = new Set(FACES.map((f) => f.family));
     for (const [role, stack] of Object.entries(roles).filter(([k]) => k !== 'declared')) {
       const named = (stack as string).split(',').map((s) => s.trim().replace(/^"|"$/g, ''));

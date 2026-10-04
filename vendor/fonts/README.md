@@ -2,12 +2,20 @@
 
 The instrument declares four roles and used to resolve them against **whatever the host machine
 happens to have installed**. On the reference box that meant `--font-mono` silently resolved to
-Noto Sans Mono (there is no Fira Sans Mono anywhere on a stock Linux) and `--font-voice`, the
-serif used only for the agent's speech, fell all the way through to **Noto Sans** — the one voice
-that was designed to be a different voice was rendering in the same sans as everything else.
+Noto Sans Mono (there is no Fira Sans Mono anywhere on a stock Linux) — and `--font-voice`, a
+serif that existed only for the agent's speech, fell all the way through to **Noto Sans**.
 
-These nine files make the typography part of the product instead of part of the environment.
-Nine faces, **154 KB**, no request leaves the app.
+That second one was not only a self-containment bug but a design mistake, and it was measured as
+one: the agent's panel was the only serif in the product and the user's own questions were set in
+mono, so the whole chat read as a different application pasted into the side of this one. It is
+gone. Two families now, split by a rule instead of by taste:
+
+- **Aurora Sans** sets everything a person reads as language — interface, prose, the agent's
+  speech, the note beside a halo.
+- **Noto Sans Mono** sets everything a machine produced — figures, labels, eyebrows, the tool log.
+
+These seven files make the typography part of the product instead of part of the environment.
+Seven faces, **152 KB**, no request leaves the app.
 
 ## What is here
 
@@ -15,7 +23,9 @@ Nine faces, **154 KB**, no request leaves the app.
 |---|---|---|---|
 | `aurora-sans-{200,300,400,500,600}.woff2` | Aurora Sans | `FiraSans-{UltraLight,Light,Book,Medium,SemiBold}.ttf` | 4.301 |
 | `noto-sans-mono-{400,700}.woff2` | Noto Sans Mono | `NotoSansMono-{Regular,Bold}.ttf` | 2.014 |
-| `vera-serif-{400,700}.woff2` | Bitstream Vera Serif | `VeraSe.ttf`, `VeraSeBd.ttf` | 1.10 |
+
+`BitstreamVera-LICENSE.txt` stays as the record of what the subsets were cut from, even though
+the serif itself no longer ships.
 
 ## Why "Aurora Sans" and not "Fira Sans"
 
@@ -29,8 +39,8 @@ Only the name table changed. The outlines, metrics, hinting-independent geometry
 identical to the fonts these were subset from — renaming is what keeps the redistribution legal
 without changing a single pixel of the layout.
 
-Noto Sans Mono and Bitstream Vera Serif are redistributed under their own names: Noto declares no
-reserved font name, and the Bitstream Vera license explicitly permits modification.
+Noto Sans Mono is redistributed under its own name: it declares no reserved font name, exactly
+like the subset it was cut from.
 
 ## How the subsets were produced
 
@@ -55,7 +65,8 @@ host font, and an unexpected glyph still renders somewhere.
 - `OFL.txt` — SIL Open Font License 1.1, verbatim from <https://openfontlicense.org/documents/OFL.txt>.
   Covers the Aurora Sans (Fira) and Noto Sans Mono subsets.
 - `BitstreamVera-LICENSE.txt` — the Bitstream Vera license, extracted verbatim from `name` ID 13
-  of `VeraSe.ttf`, which is the authoritative copy that ships inside the font.
+  of `VeraSe.ttf`, which is the authoritative copy that ships inside the font. Kept as the record
+  of the source the subsets were cut from; no serif ships any more.
 
 Both notices travel with the fonts in the artifact. `deno task build` embeds this whole directory
 through `--include vendor`, so a distributed binary carries the licenses with the files.

@@ -86,10 +86,15 @@ test.describe('13 · a real model, on the real host', () => {
      a profile on this machine. */
   async function connect(page: import('@playwright/test').Page) {
     await page.goto(`${ORIGIN}/index.html`, { waitUntil: 'load' });
+    /* The data, not just the surface. Every test in this file reads the app's
+       own arithmetic to check the model against it, and the extract is
+       restored from the vault asynchronously — 13.2 and 13.8 both read
+       `results[0]` of a query and `txns.length` of an app that had not
+       finished restoring, and failed on data that was on its way. */
     await page.waitForFunction(() => {
-      const av = (window as unknown as { AV?: { sdk?: unknown } }).AV;
-      return !!(av && av.sdk);
-    });
+      const av = (window as unknown as { AV?: { sdk?: unknown; TX?: { loaded?: boolean } } }).AV;
+      return !!(av && av.sdk && av.TX && av.TX.loaded);
+    }, null, { timeout: 30_000 });
     const wired = await page.evaluate(([key, model]) => {
       const sdk = (window as unknown as { AV: { sdk: { configure(p: unknown, o: unknown): void } } }).AV.sdk;
       sdk.configure({ provider: 'openrouter', model, openrouterKey: key, openrouterModel: model }, { persist: false });
@@ -144,7 +149,11 @@ test.describe('13 · a real model, on the real host', () => {
         unreachable: tools.filter((t) => !sdk.tool(t.name)).map((t) => t.name),
       };
     });
-    expect(out.count).toBe(26);
+    /* Twenty-seven: the twenty-six the agent had, plus the one that lets it
+       fold itself away and play a sequence. Asserted by name as well as by
+       count, so a tool cannot go missing quietly. */
+    expect(out.count).toBe(27);
+    expect(out.names).toContain('walkthrough');
     expect(out.dead).toEqual([]);
     expect(out.thin).toEqual([]);
     expect(out.undeclared).toEqual([]);

@@ -49,7 +49,12 @@
 .pin__notehd{ display:flex; align-items:baseline; gap:10px; }
 .pin__no{ font-size: 9px; letter-spacing:.16em; color: var(--accent); }
 .pin__nott{ font-family: var(--font-mono); font-size: 10px; letter-spacing:.14em; text-transform: uppercase; color: var(--accent); }
-.pin__notx{ margin-top: 9px; font-family: var(--font-voice); font-size: 14px; line-height: 1.55; color: color-mix(in oklch, var(--fg) 90%, transparent); }
+/* The note is speech, so it is set like speech everywhere else in the
+   product: the same face and a step below the chat's, because it is
+   read over a panel rather than in it. It was the one place still
+   holding a serif, which made the annotation read as a quotation from
+   somewhere else. Figures stay mono and tabular. */
+.pin__notx{ margin-top: 9px; font-family: var(--font-ui); font-size: 14px; line-height: 1.55; color: color-mix(in oklch, var(--fg) 90%, transparent); }
 .pin__notx b{ font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing:-.01em; }
 .pin__ix{ font-size: 10px; padding: 0 3px; color: color-mix(in oklch, var(--accent) 78%, var(--fg)); }
 .spotbar{

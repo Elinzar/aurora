@@ -63,6 +63,15 @@
         <button type="button" data-cur="UYU" aria-pressed="true">UYU</button>
         <button type="button" data-cur="USD">USD</button>
       </div>
+      <!-- The agent, folded. Not a notification badge: it says what it is
+           doing in words and only spins while there is work, and pulling
+           it down deploys the panel at the size and in the format it had. -->
+      <button class="dockpill" type="button" id="console-dock" hidden data-busy="false" aria-expanded="false"
+              aria-label="El agente está en la barra superior. Bajá para abrirlo." data-od-id="console-dock"
+              data-od-label="el agente minimized · bajalo para abrirlo · el agente está trabajando">
+        <svg class="dockpill__spin" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 7 7"/></svg>
+        <span class="dockpill__lbl" id="console-dock-lbl">Agente</span>
+      </button>
     </div>
 
     <!-- ========================= 02 / PULSO ========================= -->
@@ -234,12 +243,30 @@
   </main>
 
   <!-- ============================ AGENTE ============================ -->
-  <aside class="console" id="console" data-od-id="console" aria-label="Agente" data-od-label="el agente · el chat">
+  <aside class="console" id="console" data-od-id="console" aria-label="Agente" data-od-label="el agente · el chat" data-float="off" data-drop="false">
+    <!-- Two handles and a head, and never all three at once: docked the
+         panel is a column and resizes on its left edge; floating it is a
+         window and resizes on its TOP-LEFT corner with the bottom-right
+         pinned. The left edge is not offered while floating — stretching
+         from there walks the right edge off the screen. -->
+    <div class="console__grip" id="console-grip" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-label="Ancho del agente" aria-valuenow="380" aria-valuemin="320" aria-valuemax="760"
+         aria-valuetext="380 píxeles de ancho" data-od-id="console-grip" data-od-label="el borde del agente · agrandarlo"></div>
+    <div class="console__grip console__grip--tl" id="console-grip-tl" role="separator" tabindex="0"
+         aria-label="Tamaño de la ventana del agente" aria-valuenow="380" aria-valuemin="320" aria-valuemax="760"
+         aria-valuetext="380 de ancho por 640 de alto" data-od-id="console-grip-corner" data-od-label="la esquina · agrandar desde arriba a la izquierda · agrandar y achicar la ventana"></div>
     <div class="console__head">
       <i class="dot" id="agent-dot"></i>
       <span class="micro">Agente</span>
       <div class="console__spacer"></div>
       <span class="micro" id="agent-state" style="letter-spacing:.1em">esperando</span>
+      <button class="iconbtn" type="button" id="btn-float-console" aria-pressed="false" aria-label="Sacar el agente de la ventana" title="Sacar el agente de la ventana" data-od-id="console-float" data-od-label="sacar el agente de la ventana · hacerlo flotante · desacoplar">
+        <svg class="ico-dock" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h16v10H4zM12 5v10"/></svg>
+        <svg class="ico-float" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h16v10H4zM12 5v10M4 5v10"/></svg>
+      </button>
+      <button class="iconbtn" type="button" id="btn-min-console" aria-pressed="false" aria-label="Achicar el agente en la barra superior" title="Achicar el agente en la barra superior" data-od-id="console-min" data-od-label="achicar el agente · minimization · mandarlo a la barra de arriba">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13h12"/></svg>
+      </button>
       <button class="iconbtn" type="button" id="btn-clear-console" aria-label="Empezar una conversación nueva" title="Empezar una conversación nueva" data-od-id="console-new" data-od-label="empezar de nuevo · borrar la conversación">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M8 6V4h4v2M6 6l1 11h6l1-11"/></svg>
       </button>
@@ -249,7 +276,11 @@
     </div>
     <div class="log" id="log" data-od-id="console-log" role="log" aria-live="polite" data-od-label="la conversación · lo que dijo el agente"></div>
     <form class="ask" id="ask" autocomplete="off">
+      <div class="ask__files" id="ask-files" hidden aria-label="Archivos adjuntos"></div>
       <div class="ask__box" id="ask-box">
+        <button class="iconbtn iconbtn--clip" type="button" id="btn-attach" aria-label="Adjuntar un archivo" title="Adjuntar un extracto, un PDF o una hoja de cálculo" data-od-id="console-attach" data-od-label="adjuntar un archivo · subir un extracto · el clip">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 8.5l-5 5a3 3 0 01-4.2-4.2l6-6a2 2 0 012.8 2.8l-5.8 5.8a1 1 0 01-1.4-1.4l5-5"/></svg>
+        </button>
         <span class="micro" style="color:var(--accent)">›</span>
         <textarea id="ask-in" rows="1" placeholder="Preguntale a tus números" aria-label="Escribile al agente" data-od-id="console-input" data-od-label="el campo para preguntarle al agente · escribirle"></textarea>
         <button class="iconbtn" type="submit" aria-label="Enviar">
@@ -336,6 +367,8 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+<!-- The agent's own door into the same pipeline `pick_statements` uses. -->
+<input type="file" id="ask-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.ods,.pdf,.png,.jpg,.jpeg" multiple hidden>
 <div class="settings" id="settings" data-od-id="settings" data-open="false" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="settings__scrim" id="set-scrim"></div>
   <div class="settings__panel">

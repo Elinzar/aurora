@@ -2,6 +2,7 @@ import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
 import { host, hostInfo } from './bridge.js';
 import { chat, complete, provider, responses } from './providers.js';
 import { log } from '../../util/log.js';
+import { put as writeStore } from '../../util/store.js';
 import { get, write } from '../../app/vault.js';
 /* AGENT/SDK/AGENT */
 
@@ -95,10 +96,7 @@ function save(){
      a bank statement's provider credential.
      So the writer is where the promise is kept: whatever calls `save`, the
      key does not go with it. `CFG` keeps it in memory for the session. */
-  try {
-    const safe = Object.assign({}, CFG, { openrouterKey:'' });
-    localStorage.setItem(KEY, JSON.stringify(safe));
-  } catch { /* private mode */ }
+  writeStore(KEY, Object.assign({}, CFG, { openrouterKey:'' }));
 }
 /**
  * The API key never touches `localStorage`.

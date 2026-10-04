@@ -1,14 +1,16 @@
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
+import { list as attached, manifest as attachmentManifest, release as releaseAttachments, wire as wireAttach } from '../agent/sdk/attach.js';
 import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { restoreHistory, restoreMaps } from '../agent/sdk/store.js';
 import { restoreMem } from '../agent/sdk/agent.js';
 import { restoreKey } from '../agent/sdk/agent.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
-import { readFile } from './files.js';
+import { ingestStaged, readFile } from './files.js';
 import { log } from '../util/log.js';
 import { closeIntake, intakeOpen, openIntake, renderIntake, syncCur, syncPeriod, toast } from './intake.js';
 import { go } from './nav.js';
+import * as GEOM from './console.js';
 import { redrawAll } from './redraw.js';
 import { extend, toggle as toggleSettings, wireSettings } from './settings.js';
 import { DENS, drawDens } from '../charts/density.js';
@@ -203,11 +205,22 @@ function wire(){
   $('#ask').addEventListener('submit', e => {
     e.preventDefault();
     const box0 = $('#ask-in');
-    const v = box0.value.trim();
-    if(!v) return;
+    const typed = box0.value.trim();
+    /* An attachment with no question is still an intent — "look at this" —
+       so the panel asks it rather than doing nothing and looking broken. */
+    const files = attached();
+    if(!typed && !files.length) return;
+    const v = typed || 'Leé los archivos adjuntos y decime qué son y si los puedo usar.';
     box0.value = '';
     grow(box0);
-    push('msg--u', 'Vos', esc(v));
+    push('msg--u', 'Vos', esc(v) + (files.length
+      ? '<div class="msg__files">' + files.map(f => esc(f.name)).join(' · ') + '</div>'
+      : ''));
+    /* Descriptors only: the model gets the ids and reads the bytes through
+       its own tools. A statement typed into the conversation would end up in
+       whatever the provider keeps. */
+    const outbound = v + attachmentManifest();
+    releaseAttachments();
     logEl.scrollTop = logEl.scrollHeight;
     $('#agent-state').textContent = 'leyendo';
     $('#agent-dot').dataset.busy = 'true';
@@ -215,12 +228,29 @@ function wire(){
        deterministic one that has always been here: it reads the same
        numbers off the same functions and needs no key, no network and no
        consent. Connecting a model replaces the route, it does not add a
-       second place to ask. */
-    if(sdkConnected()){
-      setTimeout(() => { sdkRun(v); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 40);
+       second place to ask.
+       One exception, and it is not an exception: a file needs the
+       decoders, and the decoders are the app's own. With no model
+       connected an attachment goes down the same chain a drop on the
+       window goes down — profile, validate, rows — because that path
+       needs no intelligence at all. */
+    if(!sdkConnected() && files.length){
+      setTimeout(async () => {
+        for(const f of files){
+          const got = await ingestStaged(f.file_id, f.name);
+          if(!got.ok && got.reason_es) toast(got.reason_es);
+        }
+        $('#agent-state').textContent = 'esperando';
+        $('#agent-dot').dataset.busy = 'false';
+        GEOM.busy('');
+      }, 40);
       return;
     }
-    setTimeout(() => { answer(v); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 240);
+    if(sdkConnected()){
+      setTimeout(() => { sdkRun(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 40);
+      return;
+    }
+    setTimeout(() => { answer(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 240);
   });
   ['#spot-next', '#spot-stop'].forEach(s => $(s).setAttribute('type', 'button'));
   /* The composer is a textarea, so it grows with the question instead of
@@ -236,6 +266,14 @@ function wire(){
     $('#ask').dispatchEvent(new Event('submit', { cancelable:true }));
   });
   grow(askIn);
+  wireAttach();
+  GEOM.wire();
+  /* `--console` is the width the whole instrument is laid out against, so a
+     dragged edge that does not redraw leaves every panel drawn for the old
+     column — the concentration disc squeezes instead of growing, and the
+     donut's readout is positioned against a box it no longer fits in. One
+     coalesced redraw per frame of the gesture, not one per pointer event. */
+  document.addEventListener('av:geom', () => { redrawAll(); syncConsoleState(); });
 
   window.addEventListener('pointermove', e => Veil.pointer(e.clientX, e.clientY), { passive:true });
   window.addEventListener('keydown', e => {
@@ -265,6 +303,12 @@ function grow(el){
   if(!el) return;
   el.style.height = 'auto';
   el.style.height = el.scrollHeight + 'px';
+  /* One line or more, and the composer moves its icons with it: centred on
+     a single line, dropped to the last line once the question wraps. The
+     stylesheet cannot know this — a textarea reports its height, not its
+     line count — so the number that decides it is measured here. */
+  const box = $('#ask-box');
+  if(box) box.dataset.multiline = el.scrollHeight > 32 ? 'true' : 'false';
 }
 function openConsole(){ $('#shell').dataset.console = 'open'; $('#btn-console').setAttribute('aria-pressed', 'true'); }
 /* At the overlay width the agent is a drawer, not a column, and the app opens
@@ -350,6 +394,10 @@ async function init(){
   mountConnect();
   syncPeriod(); syncCur();
   wire();
+  /* The panel's geometry comes back before anything measures it: a restored
+     width that arrives after the first paint is a layout jump on every boot,
+     and the charts are sized from the column they sit next to. */
+  GEOM.load();
   syncConsoleState();
   /* Crossing into or out of the overlay range changes what the button means,
      and nothing is pressed to make that happen. */
@@ -392,7 +440,9 @@ async function init(){
      store it there in the first place. */
   restoreKey();
   if(TX.loaded){
-    openConsoleIfDocked();
+    /* A floating panel is a window, not a column, so only the docked one
+       opens itself on boot. */
+    if(!GEOM.G.float) openConsoleIfDocked();
     go(TX.view);
     if(!resumed){
       setTimeout(() => say('Recuperé tu extracto anterior: <b>' + n0(TX.txns.length) + '</b> movimientos. ¿Por dónde empezamos?', { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' }), 300);

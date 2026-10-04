@@ -5,6 +5,7 @@ import { host } from './bridge.js';
 import { push, say } from '../places.js';
 import { esc, set } from '../../dom/writer.js';
 import { $ } from '../../util/dom.js';
+import { busy as pillBusy } from '../../app/console.js';
 /* AGENT/SDK/UI */
 
 
@@ -342,8 +343,15 @@ function restoreThread(){
   for(const r of rows){
     /* `push(cls, who, inner)` — three arguments. Called with two, the text
        landed in the speaker slot and `undefined` was written into the body,
-       so every restored message read as "¿en qué gasté más?undefined". */
-    push(r.role === 'user' ? 'msg--me' : 'msg--ag',
+       so every restored message read as "¿en qué gasté más?undefined".
+
+       And the two class names used to be `msg--me` / `msg--ag`, which no
+       stylesheet has ever defined: a restored conversation came back with
+       the agent's speech set as unstyled body text and the user's question
+       with no size at all. The live path writes `msg--u` / `msg--a`, so the
+       restored path has to write the same two, or a chat looks like a
+       different application after a reload than it did before. */
+    push(r.role === 'user' ? 'msg--u' : 'msg--a',
       r.role === 'user' ? 'Vos' : 'Agente',
       mdToHtml(r.content));
   }
@@ -377,21 +385,29 @@ async function runTurn(text){
   const dot = $('#agent-dot'), state = $('#agent-state');
   if(dot) dot.dataset.busy = 'true';
   if(state) state.textContent = 'pensando';
+  /* Folded into the top bar there is no transcript to watch, so the pill
+     carries the same three signals the panel does: that it is working, and
+     what it is working on. One line, replaced by every step. */
+  pillBusy('leyendo tu pregunta');
   const res = await ask(text, {
     session: session,
     confirm: askConfirm,
     onStep: ({ call, tool: t, result }) => {
+      const name = (t && t.name) || (call && call.name) || 'desconocida';
+      pillBusy(result === undefined ? name : (result && result.ok === false ? name + ' · no se pudo' : name));
       if(result === undefined) return;
       const bad = result && result.ok === false;
       /* The name travels even when the registry has no such tool — `t` is
          null there, and a name the model invented is the thing worth
          showing in the log. */
-      const name = (t && t.name) || (call && call.name) || 'desconocida';
       push('msg--sys', 'Herramienta', esc(name) + ' · ' + (bad ? (result.reason_es || result.reason || 'falló') : 'listo'));
     }
   });
   if(dot) dot.dataset.busy = 'false';
   if(state) state.textContent = 'esperando';
+  /* The pill goes idle when the turn is over — unless a sequence this turn
+     asked for is still narrating, in which case the label it owns stays. */
+  pillBusy('');
   if(!res.ok){
     /* In the agent's voice, because it is the agent's failure and it is the
        one message on this screen that the user will actually act on. */
