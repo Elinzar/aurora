@@ -9,6 +9,7 @@ import { go } from './nav.js';
 import { renderIntake } from './intake.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$, readTokens, setMotion } from '../util/dom.js';
+import { erase, state as vaultState } from './vault.js';
 /* ================================================================
    SETTINGS
    ------------------------------------------------------------
@@ -97,13 +98,34 @@ function dataBlock(){
     '<div><div class="k">Monedas</div><div class="v">' + esc(TX.currencies.join(' + ') || '—') + '</div></div>' +
     '<div><div class="k">Periodo</div><div class="v">' + lo + ' → ' + hi + '</div></div>' +
     '<div><div class="k">Origen</div><div class="v">' + esc(TX.source || '—') + '</div></div>' +
+    '<div><div class="k">Cifrado</div><div class="v">' + vaultLine() + '</div></div>' +
     '</div>';
+}
+/* What the app is ACTUALLY doing, said out loud. "Guardado en este
+   dispositivo" was true and useless: it reads the same whether the bytes on
+   disk are sealed with a key from the OS keystore or sitting in cleartext in
+   `localStorage`. This says which one it is, and when it is neither, says
+   that too rather than implying a protection that is not there. */
+function vaultLine(){
+  const s = vaultState();
+  if(s.mode === 'host' && s.protected) return 'bóveda del sistema · ' + esc(s.where);
+  if(s.mode === 'browser') return 'clave del navegador · no exportable';
+  return '<b style="color:var(--neg)">sin cifrar</b> · ' + esc(s.where) +
+    (s.reason ? ' · ' + esc(s.reason) : '');
 }
 const DF_S_SHORT = new Intl.DateTimeFormat('es-UY', { day:'2-digit', month:'2-digit', year:'2-digit' });
 
 function exportCsv(){
   const head = 'fecha;concepto;categoria;cuenta;moneda;importe';
-  const rows = TX.txns.map(t => [DF_S_ISO.format(day0(t.date)), t.desc, t.cat, t.acct, t.cur, String(Math.round(t.amt))]
+  /* `String(Math.round(t.amt))` used to sit in this line too. The app stopped
+     rounding on the way IN — a bank statement says `-9973,47`, not `-9973` —
+     so rounding on the way OUT drops the same cents the user just got back, in
+     a file whose whole purpose is to be the portable copy of their data.
+
+     Two decimals with a dot: unambiguous with a `;` separator, and it is the
+     form the app's own `parseNum` reads back, so an export is a round trip
+     rather than a lossy summary. */
+  const rows = TX.txns.map(t => [DF_S_ISO.format(day0(t.date)), t.desc, t.cat, t.acct, t.cur, t.amt.toFixed(2)]
     .map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';'));
   const blob = new Blob(['﻿' + [head].concat(rows).join('\r\n')], { type:'text/csv;charset=utf-8' });
   const a = document.createElement('a');
@@ -114,8 +136,15 @@ function exportCsv(){
 }
 const DF_S_ISO = new Intl.DateTimeFormat('en-CA', { year:'numeric', month:'2-digit', day:'2-digit' });
 
-function clearData(reload){
-  try { localStorage.removeItem('av.v1'); } catch { /* nothing to clear */ }
+async function clearData(reload){
+  /* Erase every record the vault owns, not one key: the extract, the thread,
+     the bank mappings and the history are four separate sealed files, and
+     removing only the extract would leave the conversation — where the agent
+     repeated your merchants back to you — sitting on disk. */
+  await erase('extract');
+  await erase('thread');
+  await erase('maps');
+  await erase('extracts');
   TX.txns = []; TX.loaded = false; TX.source = ''; TX.demo = false;
   if(reload === false){
     /* The agent clearing the extract is not the user throwing the app away:
@@ -127,7 +156,9 @@ function clearData(reload){
   close();
   location.reload();
 }
-function resetData(){ clearData(); }
+/* Awaited before the reload: erasing four sealed records takes a tick, and a
+   reload that beat the erase would restore what the user just deleted. */
+async function resetData(){ await clearData(); }
 
 /* ---------------------------------------------------------------
    The panel
@@ -173,7 +204,13 @@ function render(){
     '<button class="sbtn" type="button" id="set-export">Descargar CSV</button>' +
     '<button class="sbtn sbtn--danger" type="button" id="set-reset">Borrar</button>' +
     '</div></div>' + dataBlock() +
-    '<div class="srow__d" style="grid-column:1/-1;margin-top:14px">El extracto se procesa entero en el navegador y queda guardado en este dispositivo. No se sube a ningún servidor, y <b>Borrar</b> lo elimina junto con la sesión.</div>' +
+    '<div class="srow__d" style="grid-column:1/-1;margin-top:14px">El extracto se procesa entero en el navegador y no se sube a ningún servidor. Queda cifrado en este dispositivo: ' +
+    (vaultState().mode === 'host'
+      ? 'la clave vive en el almacén de credenciales del sistema y nunca entra a la página.'
+      : vaultState().mode === 'browser'
+        ? 'la clave es del navegador y <b>no se puede exportar</b>, así que ningún script puede leerla.'
+        : 'en este runtime no hay dónde guardar una clave, así que <b>no se guarda nada</b>: queda sólo en memoria hasta que cierres.') +
+    ' <b>Borrar</b> elimina el extracto cifrado y la conversación.</div>' +
     '</div>' +
 
     '<div class="sgroup"><div class="sgroup__k"><span class="micro">Atajos</span><hr class="rule"></div>' +
@@ -193,7 +230,7 @@ function render(){
     set_(i.dataset.sw, i.checked);
   });
   const ex = $('#set-export'); if(ex) ex.addEventListener('click', exportCsv);
-  const rs = $('#set-reset'); if(rs) rs.addEventListener('click', resetData);
+  const rs = $('#set-reset'); if(rs) rs.addEventListener('click', () => { resetData(); });
   /* The connection group goes FIRST, above Apariencia. Whether the agent
      can answer at all is a bigger question than which colour it is, and it
      used to be the last thing in a 4000-pixel scroll — which is the same as

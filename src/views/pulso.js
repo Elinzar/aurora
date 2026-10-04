@@ -106,29 +106,61 @@ function renderPulso(){
 }
 function renderLever(an){
   const cur = an.cur, say = $('#lever-say'), rng = $('#lever-range');
-  const cap = Math.max(1, Math.round(an.excess * 1.8));
-  rng.max = String(cap); rng.step = String(Math.max(1, Math.round(cap / 400)));
-  if(+rng.value > cap) rng.value = String(Math.round(cap * 0.7));
+  /* El tope tiene que llegar hasta donde llega la decisión, y la decisión
+     tiene dos lados.
+
+       · Si gastás por encima de tu equilibrio, la decisión es "bajá $excess
+         por día" y el tope es algo más que eso, para poder pasarte y cerrar
+         en verde.
+       · Si estás por debajo —que es el caso sano y el del extracto de
+         demostración— la decisión no es "bajá": es "cuánto de tu margen te
+         gastás". Bajar un peso por día cuando sobran trescientos no es una
+         palanca, es un adorno.
+
+     El mismo control, los dos lados, y el centro es "no cambiar nada".
+
+     El bug: el tope se calculaba con el signo de `excess` hacia arriba, así
+     que con `excess` negativo —es decir, siempre que estás bien— daba
+     Math.max(1, negativo) = 1. La palanca quedaba muerta en las cuatro
+     ventanas, no en dos: `max="1"` no se mueve. */
+  const cap = Math.max(2, Math.round(Math.abs(an.excess) * 1.8));
+  /* Un paso que no divide el tope deja el 0 —la posición "no cambio nada"—
+     inalcanzable, y con ella el centro sin detente. */
+  const step = Math.max(1, Math.round(cap / 400));
+  const top = Math.ceil(cap / step) * step;
+  rng.min = String(-top); rng.max = String(top); rng.step = String(step);
+  rng.value = '0';
+  const n = an.span || an.days;
   if(an.income === 0){
     set(say, 'Sin ingresos de <b>' + esc(cur) + '</b> en el período no hay punto de equilibrio que calcular. Mirá <b>sólo las salidas</b>: ' +
-      '<span class="lever__num">' + money(an.burn, cur) + '</span> por día.');
+      '<span class="lever__num">' + money(an.burn, cur) + '</span> por día. Sin ingresos no hay equilibrio, y sin equilibrio no hay palanca.');
   } else if(an.excess > 0){
     set(say, 'Tu equilibrio diario es <span class="lever__num">' + money(an.eq, cur) + '</span>. Estás <b>' +
-      money(an.excess, cur) + '</b> por día por encima: bajalos y el período cierra en verde.');
+      money(an.excess, cur) + '</b> por día por encima: a la derecha de la palanca, bajá y el período de ' + n + ' días cierra en verde.');
   } else {
     set(say, 'Hoy estás <b>' + money(-an.excess, cur) + '</b> por día <i>por debajo</i> de tu equilibrio de <span class="lever__num">' +
-      money(an.eq, cur) + '</span>. Tenés margen antes de quedarte sin margen.');
+      money(an.eq, cur) + '</span>. A la izquierda, gastá de ese margen; a la derecha, cerrá el período en ' + n + ' días.');
   }
   leverSync();
 }
+/** How far the period moves per unit of daily change. One formula, both
+ *  directions: cutting spending by `cut` adds `cut` per day to the result;
+ *  spending `cut` more subtracts it. The sign does the work, so there is no
+ *  second code path that can disagree with the first. */
 function leverSync(){
   const an = AN; if(!an) return;
-  const cut = +$('#lever-range').value;
-  /* El signo va hacia arriba: `cut` es lo que bajás por día, así que la
-     proyección MEJORA. Con el signo invertido la palanca hundía el resultado
-     mientras el texto de al lado decía que lo subía. */
-  const proj = an.net + cut * an.days;
-  $('#lever-amt').textContent = (cut > 0 ? '−' : '') + money(cut, an.cur) + ' / día';
+  const rng = $('#lever-range');
+  const cut = +rng.value;               /* >0 bajás · <0 gastás más */
+  const n = an.span || an.days;
+  const proj = an.net + cut * n;
+  const dir = cut > 0 ? 'bajás ' : cut < 0 ? 'gastás ' : '';
+  set($('#lever-dir'), cut === 0 ? 'La palanca · sin cambios todavía'
+    : cut > 0 ? 'La palanca · ' + dir + money(cut, an.cur) + ' por día'
+    : 'La palanca · ' + dir + money(-cut, an.cur) + ' por día más');
+  set($('#lever-amt'), (cut > 0 ? '−' : cut < 0 ? '+' : '') + money(Math.abs(cut), an.cur) + ' / día');
+  rng.setAttribute('aria-valuetext', (cut === 0 ? 'sin cambios'
+    : (cut > 0 ? 'bajás ' : 'gastás ') + money(Math.abs(cut), an.cur) + ' por día')
+    + '; el período proyecta ' + money(proj, an.cur));
   const el = $('#lever-proj');
   el.textContent = money(proj, an.cur);
   el.style.color = proj >= 0 ? 'var(--pos)' : 'var(--neg)';

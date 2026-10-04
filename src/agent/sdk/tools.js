@@ -2,7 +2,7 @@ import { openConsole } from '../../app/wire.js';
 import { clearData, exportCsv } from '../../app/settings.js';
 import { analyse, filterRows, recurrences } from '../../data/analytics.js';
 import { TX, reindex } from '../../data/state.js';
-import { day0, dkey, n0, rowId, sum } from '../../format.js';
+import { day0, daySpan, dkey, n0, rowId, sum } from '../../format.js';
 import { setAnalysis, setRecurrences } from '../../views/pulso.js';
 import { redrawAll } from '../../app/redraw.js';
 import { save } from '../../app/wire.js';
@@ -13,6 +13,7 @@ import { forgetFiles, pick, stage, staged, take } from './picker.js';
 import { describe_settings, describe_target, find_targets, highlight, navigate, set_currency, set_range, set_setting } from './screen.js';
 import { banks, committed, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
 import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
+import { imageDataUri, unb64 } from '../../../shared/bytes.js';
 /* AGENT/SDK/TOOLS */
 
 
@@ -135,9 +136,9 @@ const import_paths = {
     const files = [];
     for(const f of r.files || []){
       if(!f.ok){ files.push({ name: f.name, ok: false, reason: f.reason }); continue; }
-      const bin = typeof f.bytes === 'string' ? atob(f.bytes) : '';
-      const bytes = new Uint8Array(bin.length);
-      for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      /* One decoder, from `shared/bytes.js`. This loop was a third copy of the
+         same base64 walk, in a file that also had a fourth. */
+      const bytes = typeof f.bytes === 'string' ? unb64(f.bytes) : new Uint8Array();
       /* Staged through the same registry as the picker, so a path-imported
          file and a dialog-chosen file are indistinguishable downstream. */
       const s = stage(f.name, bytes);
@@ -428,12 +429,10 @@ const pdf_pages_as_images = {
   }
 };
 
-function bytesToDataUri(bytes){
-  let s = '';
-  const chunk = 0x8000;
-  for(let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  return 'data:image/png;base64,' + btoa(s);
-}
+/* This had its own chunked byte-to-base64 loop, identical to the one
+   `host/bindings.js` carried and to the one `shared/bytes.js` now owns. Three
+   copies of one codec is three places for a RangeError to hide. */
+function bytesToDataUri(bytes){ return imageDataUri(bytes, 'image/png'); }
 
 /* ---------------------------------------------------------------
    C · schema inference
@@ -755,8 +754,8 @@ const forget = {
       doomed = filterRows({
         cur: args.currency ? String(args.currency).toUpperCase() : undefined,
         cat: args.category, acct: args.account, q: args.contains,
-        from: args.from ? Math.round((day0(new Date(args.from + 'T00:00:00')).getTime() - TX.today.getTime()) / 864e5) : undefined,
-        to: args.to ? Math.round((day0(new Date(args.to + 'T00:00:00')).getTime() - TX.today.getTime()) / 864e5) : undefined
+        from: args.from ? daySpan(TX.today, args.from + 'T00:00:00') : undefined,
+        to: args.to ? daySpan(TX.today, args.to + 'T00:00:00') : undefined
       }).map(t => TX.txns.indexOf(t)).filter(i => i >= 0);
     }
     if(!doomed.length)
@@ -795,7 +794,9 @@ const clear_extract = {
   params: { type:'object', properties:{}, additionalProperties:false },
   run: async () => {
     const had = TX.txns.length;
-    clearData(false);
+    /* Awaited: the tool's return value says the data is gone, and that has to
+       be true by the time it is returned rather than one microtask later. */
+    await clearData(false);
     /* Staged files go with the extract. "Borrar el extracto" that leaves the
        PDF on disk in memory, still readable by the agent, is not a deletion. */
     forgetFiles();

@@ -4,7 +4,7 @@ import { filterRows } from '../data/analytics.js';
 import { category as categoryFacts } from '../data/facts.js';
 import { TX } from '../data/state.js';
 import { esc, html, set } from '../dom/writer.js';
-import { DF_L, DF_S, NF, money, moneyC, n0, n1 } from '../format.js';
+import { DF_L, DF_S, NF, money, moneyC, n0, n1, plusDays } from '../format.js';
 import { Spot } from '../spot/spot.js';
 import { $ } from '../util/dom.js';
 /* VIEWS/REGISTRO */
@@ -29,7 +29,7 @@ function passFilters(){
   return filterRows({
     q: FILT.q, cat: FILT.cat, acct: FILT.acct,
     from: FILT.from, to: FILT.to,
-    anchor: new Date(TX.today.getTime() - 89 * 864e5)
+    anchor: plusDays(TX.today, -89)
   });
 }
 function fillSelects(){

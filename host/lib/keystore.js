@@ -26,6 +26,8 @@
 
 const SERVICE = "aurora-veil";
 
+import { b64 } from "../../shared/bytes.js";
+
 /**
  * @param {string[]} cmd
  * @param {Record<string,string>} [env]
@@ -130,11 +132,15 @@ function ps(script) {
 
 /** @param {string} name @param {string} value */
 async function putWindows(name, value) {
-  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+  /* `String.fromCharCode(...bytes)` spreads the whole value onto the argument
+     stack and throws a RangeError past roughly 65k characters. An API key is
+     small today; the extract this host also writes is not, and the codec that
+     handles both is `shared/bytes.js`. */
+  const encoded = b64(new TextEncoder().encode(value));
   const script = [
     '$ErrorActionPreference = "Stop"',
     `$v = New-Object Windows.Security.Credentials.PasswordVault`,
-    `$c = New-Object Windows.Security.Credentials.PasswordCredential("${SERVICE}", "${SERVICE}/${name}", [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("${b64}")))`,
+    `$c = New-Object Windows.Security.Credentials.PasswordCredential("${SERVICE}", "${SERVICE}/${name}", [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("${encoded}")))`,
     `$c.RetrievePassword()`,
     `$v.Add($c)`,
   ].join("; ");

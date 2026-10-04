@@ -1,6 +1,6 @@
 import { VIEWS, VLAB } from '../agent/places.js';
 import { redrawAll } from './redraw.js';
-import { save } from './wire.js';
+import { savePrefs } from './wire.js';
 import { TX } from '../data/state.js';
 import { fitCanvas } from '../gl/core.js';
 import { Spot } from '../spot/spot.js';
@@ -39,7 +39,10 @@ function go(view, o){
     if(b.dataset.nav === view) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
   });
   $('#topbar-title').textContent = VLAB[view];
-  save();
+  /* The reading you were on, not the data: persisting here used to rewrite
+     every movement you have loaded, which is a re-encryption of half a
+     megabyte on each click, and it made "Borrar" unable to stay deleted. */
+  savePrefs();
   /* Arrive at the top of the new screen, every time — landing mid-paragraph
      is the fastest way to make navigation feel broken. */
   if(!same || o.top) $('#main').scrollTo({ top: 0, left: 0, behavior: o.silent ? 'auto' : 'smooth' });

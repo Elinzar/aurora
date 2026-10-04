@@ -1,6 +1,8 @@
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
 import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
+import { restoreHistory, restoreMaps } from '../agent/sdk/store.js';
+import { restoreMem } from '../agent/sdk/agent.js';
 import { restoreKey } from '../agent/sdk/agent.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
 import { readFile } from './files.js';
@@ -19,6 +21,7 @@ import { CAP, DF_L, day0, moneyC, n0 } from '../format.js';
 import { Veil } from '../gl/veil.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$, clamp } from '../util/dom.js';
+import { get, migrateLegacy, vaultStatus, write } from './vault.js';
 import { AN, INS, leverSync } from '../views/pulso.js';
 import { FILT, drillTo, openDrill, renderRegistro } from '../views/registro.js';
 /* APP/WIRE */
@@ -48,7 +51,7 @@ function setRange(days){
   if(!TX.loaded){ toast('Cargá un extracto primero.'); return { ok:false, reason:'no-extract' }; }
   const d = +days;
   if([7, 30, 90, 150].indexOf(d) < 0){ return { ok:false, reason:'unknown-range', days:days }; }
-  TX.days = d; syncPeriod(); save(); go(TX.view);
+  TX.days = d; syncPeriod(); go(TX.view);
   return { ok:true, days:TX.days };
 }
 function setCurrency(cur){
@@ -59,7 +62,7 @@ function setCurrency(cur){
   }
   if(cur === TX.cur) return { ok:true, cur:cur, unchanged:true,
     reason_es: 'Ya estabas en ' + cur + '. No cambió nada, y no es un error: si esperabas un cambio, decime a qué moneda cambiar.' };
-  TX.cur = cur; syncCur(); save(); go(TX.view);
+  TX.cur = cur; syncCur(); go(TX.view);
   return { ok:true, cur:TX.cur };
 }
 function wire(){
@@ -295,48 +298,59 @@ function syncConsoleState(){
   btn.setAttribute('aria-pressed', String(open));
   btn.title = open ? 'Ocultar el agente' : 'Mostrar el agente';
 }
-function save(){
-  try {
-    localStorage.setItem('av.v1', JSON.stringify({
-      view: TX.view, cur: TX.cur, days: TX.days, source: TX.source, demo: TX.demo,
-      txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
-    }));
-  } catch { /* storage may be unavailable */ }
+/** Where you were, and which reading. Tiny, and it changes on every click. */
+function savePrefs(){
+  write('view', JSON.stringify({ view: TX.view, cur: TX.cur, days: TX.days }));
 }
-function restore(){
+/** The rows. Big, and it changes only when the data does.
+ *
+ *  These are two records and not one because `go()` persists the view, and
+ *  with a single record every navigation re-encrypted six hundred kilobytes of
+ *  somebody's bank statement. Worse, it made deletion impossible: "Borrar"
+ *  erases the extract and then navigates, and that navigation wrote the record
+ *  straight back — an empty one, but a record the user had just asked to have
+ *  gone, and a record that would be a full one the moment the two steps
+ *  swapped places. */
+function save(){
+  write('extract', JSON.stringify({
+    source: TX.source, demo: TX.demo,
+    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
+  }));
+}
+async function restore(){
+  /* The view comes first and is independent: it is true even with no extract. */
+  try {
+    const pv = await get('view');
+    if(pv.ok && pv.text){
+      const v = JSON.parse(pv.text);
+      TX.view = VIEWS.indexOf(v.view) >= 0 ? v.view : 'pulso';
+      TX.cur = v.cur || 'UYU';
+      TX.days = [7, 30, 90, 150].indexOf(v.days) >= 0 ? v.days : 30;
+    }
+  } catch { /* corrupt or absent: the defaults below are fine */ }
+  const r = await get('extract');
+  if(!r.ok || !r.text) return false;
   let d = null;
-  try { d = JSON.parse(localStorage.getItem('av.v1') || 'null'); } catch { /* corrupt or absent */ }
-  if(!d || !d.txns || !d.txns.length) return;
+  try { d = JSON.parse(r.text); } catch { return false; /* corrupt or absent */ }
+  if(!d || !d.txns || !d.txns.length) return false;
   TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5] }))
     .filter(t => !isNaN(t.amt) && t.date.getTime() > 0);
-  if(!TX.txns.length) return;
+  if(!TX.txns.length) return false;
   TX.loaded = true; TX.source = d.source || 'sesión anterior'; TX.demo = !!d.demo;
-  TX.view = VIEWS.indexOf(d.view) >= 0 ? d.view : 'pulso';
-  TX.cur = d.cur || 'UYU'; TX.days = [7, 30, 90, 150].indexOf(d.days) >= 0 ? d.days : 30;
   reindex();
-  log('ingest', 'restored from storage · rows=' + TX.txns.length + ' · ' + TX.source);
+  log('ingest', 'restaurado de la bóveda · rows=' + TX.txns.length + ' · ' + TX.source);
+  return true;
 }
-function init(){
+async function init(){
   wireSettings();
   /* The agent's own settings group registers itself as an extension of the
      dialog, and its connect block goes into the composer. Both are inert
      until somebody connects a model. */
   extend(wireSettingsAgent());
   mountConnect();
-  restore();
   syncPeriod(); syncCur();
   wire();
   syncConsoleState();
-  /* The conversation comes back with the window. It is restored BEFORE the
-     greeting below, because the greeting is only true on a first run — an
-     agent that reloads and then says "cargué una demostración, preguntame"
-     into the middle of an existing conversation is announcing it forgot. */
-  const resumed = restoreThread();
-  /* The key comes back out of the platform credential store at boot. It is
-     never written to `localStorage`, so without this the user would have to
-     paste it again after every restart — which is what made it tempting to
-     store it there in the first place. */
-  restoreKey();
   /* Crossing into or out of the overlay range changes what the button means,
      and nothing is pressed to make that happen. */
   if(window.matchMedia){
@@ -345,6 +359,38 @@ function init(){
     if(mq.addEventListener) mq.addEventListener('change', onChange);
     else if(mq.addListener) mq.addListener(onChange);
   }
+
+  /* ---- the vault, and everything that lives in it ----
+     Async, and it has to finish before the first render: whether the app opens
+     on your extract or on the sample, and whether the agent greets you or picks
+     up a conversation in progress, are both questions about what was restored.
+     Deciding them before the restore landed is how an app forgets out loud. */
+  const status = await vaultStatus();
+  log('vault', status.protected
+    ? 'registros cifrados · ' + status.where
+    : 'SIN CIFRAR · ' + status.where + ' · ' + (status.reason || ''));
+  if(status.mode !== 'host'){
+    const moved = await migrateLegacy();
+    if(moved.removed.length) log('vault', 'migrados de texto plano: ' + moved.migrated.join(', '));
+  }
+  await restoreMaps();
+  await restoreHistory();
+  await restore();
+  /* The conversation comes back with the window. It is restored BEFORE the
+     greeting below, because the greeting is only true on a first run — an
+     agent that reloads and then says "cargué una demostración, preguntame"
+     into the middle of an existing conversation is announcing it forgot. */
+  const resumed = await restoreMem();
+  /* Then the panel is painted from it. Loading and painting are separate
+     steps now because the load is asynchronous; keeping them together is what
+     let the panel draw an empty transcript for a frame before the real one
+     arrived. */
+  if(resumed) restoreThread();
+  /* The key comes back out of the platform credential store at boot. It is
+     never written to `localStorage`, so without this the user would have to
+     paste it again after every restart — which is what made it tempting to
+     store it there in the first place. */
+  restoreKey();
   if(TX.loaded){
     openConsoleIfDocked();
     go(TX.view);
@@ -369,4 +415,4 @@ function init(){
 }
 /* A single handle for end-to-end tests: every part of the app is reachable
    from here, which is also how the agent's registry enumerates the screen. */
-export { grow, init, openConsole, restore, save, setCurrency, setRange, toggleConsole, wire };
+export { grow, init, openConsole, restore, save, savePrefs, setCurrency, setRange, toggleConsole, vaultStatus, wire };

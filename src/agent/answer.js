@@ -5,11 +5,11 @@ import { TOURS, findTour, runTour, tourById } from './tours.js';
 import { openIntake, syncPeriod, toast } from '../app/intake.js';
 import { go } from '../app/nav.js';
 
-import { grow, save } from '../app/wire.js';
+import { grow } from '../app/wire.js';
 import { analyse, recurrences } from '../data/analytics.js';
 import { TX } from '../data/state.js';
 import { esc } from '../dom/writer.js';
-import { DF_L, DF_S, money, moneyC, n0, n1, norm, perShort, sum } from '../format.js';
+import { DF_L, DF_S, money, moneyC, n0, n1, norm, perShort, plusDays, sum } from '../format.js';
 import { Spot } from '../spot/spot.js';
 import { $ } from '../util/dom.js';
 import { setAnalysis, setRecurrences } from '../views/pulso.js';
@@ -32,8 +32,14 @@ function paretoNote(an){
    17.4 · conversation
    --------------------------------------------------------------- */
 const PREV = (an) => {
-  const a = new Date(an.first.getTime() - 864e5);
-  const rows = TX.txns.filter(t => t.cur === an.cur && t.date > new Date(a.getTime() - (an.days - 1) * 864e5) && t.date <= a);
+  /* El período anterior tiene el largo REAL del actual (`span`), no el número
+     que lo pidió. Con "5 M" son 125 días antes del 1º de junio; con `days-1`
+     el agente comparaba contra una ventana más ancha que la del gráfico de
+     arriba, y los dos números no podían coincidir. */
+  const span = an.span || an.days;
+  const a = plusDays(an.first, -1);
+  const from = new Date(a); from.setDate(from.getDate() - (span - 1));
+  const rows = TX.txns.filter(t => t.cur === an.cur && t.date > from && t.date <= a);
   return { spend: -sum(rows.filter(t => t.amt < 0).map(t => t.amt)), income: sum(rows.filter(t => t.amt > 0).map(t => t.amt)) };
 };
 const tourHint = '<br>También podés escribir <em>"recorremé la app"</em>, <em>"señalamé la palanca"</em> o <em>"¿en qué gasté más?"</em>.';
@@ -213,7 +219,9 @@ function answer(q){
 
   function n_period(d){
     if([7, 30, 90, 150].indexOf(d) < 0) return false;
-    TX.days = d; syncPeriod(); save(); go(TX.view, { silent: true });
+    /* No explicit save: `go()` persists the reading, and persisting it here
+       too re-encrypted every movement for a change that touches none of them. */
+    TX.days = d; syncPeriod(); go(TX.view, { silent: true });
     const an2 = analyse(d, TX.cur);
     const lbl = d === 150 ? '150 días · cinco meses' : d + ' días';
     say('Cambié la lectura a <b>' + lbl + '</b>. Resultado: ' + (an2.net < 0 ? 'en rojo por ' + money(-an2.net, cur) : 'en verde por ' + money(an2.net, cur)) + '. Te señalo el veredicto y el flujo.',

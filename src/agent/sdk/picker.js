@@ -1,4 +1,5 @@
 import { nativeDialog } from './bridge.js';
+import { unb64 } from '../../../shared/bytes.js';
 /* AGENT/SDK/PICKER */
 
 /* ================================================================
@@ -108,12 +109,7 @@ function forgetFiles(id){ return id ? STAGED.delete(id) : STAGED.clear(); }
 function toBytes(raw){
   if(!raw) return new Uint8Array();
   if(raw instanceof Uint8Array) return raw;
-  if(typeof raw === 'string'){
-    const bin = atob(raw);
-    const out = new Uint8Array(bin.length);
-    for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
+  if(typeof raw === 'string') return unb64(raw);
   if(raw instanceof ArrayBuffer) return new Uint8Array(raw);
   if(Array.isArray(raw)) return Uint8Array.from(raw);
   return new Uint8Array();

@@ -1,5 +1,5 @@
 import { TX } from './state.js';
-import { day0, dkey, median, merchant, norm, sum } from '../format.js';
+import { day0, daySpan, dkey, median, merchant, norm, plusDays, sum } from '../format.js';
 /* DATA/ANALYTICS */
 
 
@@ -31,14 +31,21 @@ function analyse(days, cur){
   const spend  = -sum(rows.filter(t => t.amt < 0).map(t => t.amt));
   const end = day0(TX.today);
   const start = windowStart(days, end);
+  /* El largo real de la ventana, que no es el número que la pidió.
+     "5 M" es de calendario: del 1º de junio a hoy son 125 días, no 150.
+     Repartir el gasto entre 150 cuando sólo hubo 125 subestima el gasto
+     diario en un 20% — y deja 25 columnas siempre vacías al final del
+     gráfico, que es lo que hace que la ventana se vea rota. Para 7, 30 y
+     90 los dos números coinciden y nada cambia. */
+  const span = Math.max(1, daySpan(start, end) + 1);
   const byDay = [];
-  for(let i = 0; i < days; i++){
+  for(let i = 0; i < span; i++){
     const d = new Date(start); d.setDate(d.getDate() + i);
     byDay.push({ date: d, inc: 0, out: 0, n: 0 });
   }
   rows.forEach(t => {
-    const k = dkey(t.date), i = Math.round((k - dkey(start)) / 86400000);
-    if(i >= 0 && i < days){ byDay[i].n++; if(t.amt > 0) byDay[i].inc += t.amt; else byDay[i].out -= t.amt; }
+    const i = daySpan(start, t.date);
+    if(i >= 0 && i < span){ byDay[i].n++; if(t.amt > 0) byDay[i].inc += t.amt; else byDay[i].out -= t.amt; }
   });
   const mean = byDay.map((_, i) => {
     const lo = Math.max(0, i - 6);
@@ -50,9 +57,13 @@ function analyse(days, cur){
   const cats = Object.keys(byCat).map(k => ({ cat:k, v:byCat[k], share: spend ? byCat[k] / spend : 0 })).sort((a, b) => b.v - a.v);
   const byAcct = {};
   rows.forEach(t => { byAcct[t.acct] = (byAcct[t.acct] || 0) + (t.amt < 0 ? -t.amt : 0); });
-  const burn = spend / days, eq = income / days;
+  const burn = spend / span, eq = income / span;
   return {
-    days, cur, rows, income, spend, net: income - spend, burn, eq, excess: burn - eq,
+    /* `days` es la ventana que pidió la persona — 7/30/90/150 — y es lo que
+       la prosa nombra ("los cinco meses"). `span` es cuántos días cubre de
+       verdad, y es lo único con el que se puede dividir. Confundir los dos
+       es lo que hacía que la palanca naciera muerta. */
+    days, span, cur, rows, income, spend, net: income - spend, burn, eq, excess: burn - eq,
     byDay, mean, cats,
     accounts: Object.keys(byAcct).map(k => ({ acct:k, v:byAcct[k] })).sort((a, b) => b.v - a.v),
     n: rows.length,
@@ -93,8 +104,8 @@ function filterRows(f){
      brush already produces and what a spoken "la semana pasada" becomes. */
   const anchor = f.anchor || TX.today;
   if(f.from != null || f.to != null){
-    const lo = f.from == null ? -Infinity : new Date(anchor.getTime() + f.from * 864e5);
-    const hi = f.to == null ? Infinity : new Date(anchor.getTime() + f.to * 864e5);
+    const lo = f.from == null ? -Infinity : plusDays(anchor, f.from);
+    const hi = f.to == null ? Infinity : plusDays(anchor, f.to);
     rows = rows.filter(t => t.date >= lo && t.date <= hi);
   }
   return rows;
@@ -119,7 +130,7 @@ function recurrences(){
     if(med <= 0) continue;
     if(median(amts.map(a => Math.abs(a - med))) > med * 0.2) continue;
     const gaps = [];
-    for(let i = 1; i < arr.length; i++) gaps.push(Math.round((arr[i].date - arr[i-1].date) / 86400000));
+    for(let i = 1; i < arr.length; i++) gaps.push(daySpan(arr[i - 1].date, arr[i].date));
     const step = Math.round(median(gaps));
     if(step < 20 || step > 40) continue;
     /* A bill recurs on a schedule. Judging only by the median gap, two

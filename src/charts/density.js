@@ -1,6 +1,6 @@
 import { axisRow, stage } from './anim.js';
 import { TX } from '../data/state.js';
-import { CAP, DF_S, dkey } from '../format.js';
+import { CAP, DF_S, daySpan, plusDays } from '../format.js';
 import { $, A, T } from '../util/dom.js';
 /* CHARTS/DENSITY */
 
@@ -19,7 +19,7 @@ function drawDens(){
   const counts = new Array(n).fill(0), spends = new Array(n).fill(0);
   TX.txns.forEach(t => {
     if(t.date < s || t.date > TX.today) return;
-    const i = Math.round((dkey(t.date) - dkey(s)) / 86400000);
+    const i = daySpan(s, t.date);
     if(i < 0 || i >= n) return;
     counts[i]++;
     if(t.amt < 0) spends[i] -= t.amt;
@@ -38,11 +38,11 @@ function drawDens(){
   }
   st.end();
   axisRow(cv, [
-    { t: DF_S.format(s), p: 2 }, { t: DF_S.format(new Date(s.getTime() + 45 * 864e5)), p: 50 },
+    { t: DF_S.format(s), p: 2 }, { t: DF_S.format(plusDays(s, 45)), p: 50 },
     { t: DF_S.format(TX.today), p: 98 }
   ]);
-  const from = DENS.from != null ? new Date(s.getTime() + DENS.from * 864e5) : null;
-  const to   = DENS.to   != null ? new Date(s.getTime() + DENS.to   * 864e5) : null;
+  const from = DENS.from != null ? plusDays(s, DENS.from) : null;
+  const to   = DENS.to   != null ? plusDays(s, DENS.to)   : null;
   $('#reg-rangehint').textContent = from ? (CAP(DF_S.format(from)) + ' → ' + DF_S.format(to) + ' · click para soltar') : 'arrastrá para acotar un rango';
 }
 const TAU_ = Math.PI * 2;

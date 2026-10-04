@@ -278,7 +278,16 @@ function applyMapping(rows, prof, opts){
       else if(/uyu|peso/.test(cv)) rowCur = 'UYU';
     }
     const rowAcct = (map.acct !== undefined ? String(r[map.acct] || '').trim() : '') || acctName;
-    out.push({ date: day0(d), desc: String(desc).trim(), cat: classify(desc, amt), acct: rowAcct, cur: rowCur, amt: Math.round(amt) });
+    /* NO rounding here. `Math.round(amt)` used to sit in this line, and it is
+       invisible in every fixture — the generated statements write whole pesos
+       with two decimals (`-9.973,00`), so rounding a thousand rows changes
+       nothing and the drift measures exactly zero.
+
+       A real statement says `-9.973,47`. Then every row loses up to half a
+       peso, and across three thousand rows the app's total stops agreeing with
+       the bank's by an amount nobody can explain. Rounding is DISPLAY's job and
+       `money()` already does it; arithmetic has to be the file's arithmetic. */
+    out.push({ date: day0(d), desc: String(desc).trim(), cat: classify(desc, amt), acct: rowAcct, cur: rowCur, amt });
   }
   if(!out.length) throw new Error('No encontré importes con signo en el archivo. Revisá la columna de monto.');
   return out;

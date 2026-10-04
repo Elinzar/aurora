@@ -1,5 +1,12 @@
 /* AGENT/SDK/TABLES */
 
+/* `median` used to be defined here, verbatim, and also in `format.js`. Two
+   copies of a statistic is two copies to change — and the one that mattered
+   was not the copy, it was the reminder that a third copy existed somewhere.
+   The format module owns it; this file has two hundred lines of geometry and
+   no business owning an arithmetic primitive. */
+import { median } from '../../format.js';
+
 /* ================================================================
    REBUILDING A TABLE FROM POSITIONED TEXT
    ------------------------------------------------------------
@@ -23,12 +30,7 @@
 const TOL_MIN = 1.6;
 const TOL_MAX = 16;
 
-function median(a){
-  if(!a.length) return 0;
-  const s = a.slice().sort((x, y) => x - y);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
+
 
 /** Merge values that fall within `tol` of each other. */
 function cluster(values, tol){

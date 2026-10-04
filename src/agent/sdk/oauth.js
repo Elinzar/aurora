@@ -1,4 +1,5 @@
 import { host, haveHost } from './bridge.js';
+import { b64u, fromB64u, randomB64u } from '../../../shared/bytes.js';
 /* AGENT/SDK/OAUTH */
 
 /* ================================================================
@@ -41,23 +42,12 @@ export const SCOPE_PLAN = 'offline_access resource.invoke chatgpt.tokens.use.dir
 /* ---------------------------------------------------------------
    base64url + PKCE
    --------------------------------------------------------------- */
-function b64u(bytes){
-  let s = '';
-  for(let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function fromB64u(str){
-  const pad = str.replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(pad + '==='.slice((pad.length + 3) % 4));
-  const out = new Uint8Array(bin.length);
-  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-function randomB64u(n){
-  const b = new Uint8Array(n);
-  crypto.getRandomValues(b);
-  return b64u(b);
-}
+/* base64url lived here and standard base64 lived in four other files, each with
+   its own byte loop. The alphabet genuinely differs — a challenge is not a
+   ciphertext — but the loop underneath does not, and now neither does it.
+   `b64u`, `fromB64u` and `randomB64u` all come from `shared/bytes.js`; keeping
+   a local `randomB64u` next to the imported one is a redeclaration, not a
+   preference. */
 async function sha256(text){
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return new Uint8Array(digest);

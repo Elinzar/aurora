@@ -5,7 +5,8 @@ import { go } from './app/nav.js';
 import { DENS } from './charts/density.js';
 import { redrawAll } from './app/redraw.js';
 import { SET } from './app/settings.js';
-import { init } from './app/wire.js';
+import { init, save, savePrefs } from './app/wire.js';
+import * as VAULT from './app/vault.js';
 import { stage } from './charts/anim.js';
 import { ringAt, ringGeom } from './charts/rings.js';
 import { analyse, recurrences } from './data/analytics.js';
@@ -50,8 +51,17 @@ import { onRestore, restoreAll } from './gl/core.js';
   FILT, DENS,
   go, answer, say, Spot, Halo, Veil, stage,
   ringGeom, ringAt,
+  /* The extract writer, on the public surface so a test can prove that what
+     survives a reload is what the vault sealed — without a button to press. */
+  wireSave: save,
+  wirePrefs: savePrefs,
   analyse, recurrences, redrawAll, openDrill,
   settings: SET,
+  /* The vault, on the same handle. Every part of the app is meant to be
+     reachable from here, and "where did my transcript go" is exactly the
+     question a test cannot answer by poking storage directly any more —
+     the plaintext key it used to read is gone, by design. */
+  vault: { erase: VAULT.erase, get: VAULT.get, names: VAULT.names, status: VAULT.vaultStatus },
   sdk: SDK,
   log: LOG,
   registry: null
@@ -70,4 +80,11 @@ LOG.logGL();
    awaited: the program objects belonged to the context that died. */
 onRestore(function(){ restoreAll(); });
 
-init();
+/* `init()` restores the extract, the transcript, the bank mappings and the
+   extract history out of the vault before it decides what to draw, so it is
+   asynchronous. A boot that throws used to leave a blank instrument with no
+   explanation; this one says what went wrong and still shows something. */
+init().catch((e) => {
+  LOG.log('boot', 'FALLO al arrancar: ' + ((e && e.message) || e));
+  try { say('No pude levantar el arma: <b>' + ((e && e.message) || e) + '</b>. Recargá la ventana.'); } catch { /* nothing left to draw with */ }
+});

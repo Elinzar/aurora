@@ -130,11 +130,29 @@ test.describe('El agente · memoria', () => {
     await boot(page);
     await watch(page, [{ say: 'Gastás más en août.' }]);
     await ask1(page, '¿en qué gasté más?');
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('av.agent.thread') || '[]'));
-    expect(saved.length).toBeGreaterThanOrEqual(2);
+    /* Through the vault, not `localStorage`: the transcript used to be read
+       from a plaintext key and no longer exists in one. Asserting on the old
+       key would pass against a build that had thrown the conversation away,
+       which is the failure this test exists to catch. */
+    /* Polled, not read once: the loop persists through the vault, whose writes
+       are deliberately unawaited so a keystroke never waits on an encryption.
+       Sealing a transcript takes a tick, and reading immediately after the
+       answer lands finds an empty record — which is indistinguishable from the
+       bug this test is looking for. */
+    await expect.poll(async () => page.evaluate(async () => {
+      const r = await (window as any).AV.vault.get('thread');
+      return r.ok ? JSON.parse(r.text).length : 0;
+    }), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
 
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => (window as any).AV && (window as any).AV.AN);
+    /* `AV.AN` is set by the first render, which now happens AFTER the vault
+       restore — boot is asynchronous. Waiting only for the module graph would
+       read an empty panel and blame the restore for a race in the test. */
+    await page.waitForFunction(
+      () => (window as any).AV && (window as any).AV.AN && (window as any).AV.sdk.memory().length > 0,
+      null,
+      { timeout: 20_000 }
+    );
     await page.waitForTimeout(700);
 
     /* Both halves are back ON SCREEN, not just in storage. */
@@ -171,7 +189,15 @@ test.describe('El agente · memoria', () => {
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => (window as any).AV.sdk.memory().length)).toBe(0);
     expect(await page.evaluate(() => document.querySelectorAll('#log .msg').length)).toBe(0);
-    expect(await page.evaluate(() => localStorage.getItem('av.agent.thread'))).toBe('[]');
+    /* The record itself, not the memory in RAM: "empezar de nuevo" that
+       empties the panel and leaves the transcript on disk is the bug. */
+    const rec = await page.evaluate(async () => (window as any).AV.vault.get('thread'));
+    expect(rec.ok, 'el registro sigue existiendo y es legible').toBe(true);
+    expect(JSON.parse(rec.text || '[]'), 'y está vacío').toEqual([]);
+    expect(
+      await page.evaluate(() => localStorage.getItem('av.agent.thread')),
+      'y no quedó una copia en claro'
+    ).toBeNull();
   });
 });
 

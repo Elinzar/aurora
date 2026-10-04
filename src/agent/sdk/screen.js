@@ -6,7 +6,7 @@ import { open as settingsOpen, SCHEMA, set_ } from '../../app/settings.js';
 import { setCurrency, setRange } from '../../app/wire.js';
 import { TX } from '../../data/state.js';
 import { windowStart } from '../../data/analytics.js';
-import { isoDay, norm } from '../../format.js';
+import { daySpan, isoDay, norm } from '../../format.js';
 import { Spot } from '../../spot/spot.js';
 import { contentOf } from './content.js';
 /* AGENT/SDK/SCREEN */
@@ -307,13 +307,13 @@ function set_range(args){
   return Object.assign({}, res, {
     label: d === 150 ? 'cinco meses' : d + ' días',
     from: isoDay(from), to: isoDay(to),
-    spanDays: Math.round((to.getTime() - from.getTime()) / 864e5) + 1,
+    spanDays: daySpan(from, to) + 1,
     /* `days` is the LENGTH OF THE WINDOW, whatever the window is. It used to
        be the internal handle, so "cinco meses" answered `days:150` — the
        exact number the report said was a lie, still there after the fix that
        added `spanDays` beside it. Two fields, one of them wrong, is worse
        than one. `window` keeps the handle for anything that needs it. */
-    days: Math.round((to.getTime() - from.getTime()) / 864e5) + 1,
+    days: daySpan(from, to) + 1,
     window: d,
     calendar: d === 150
       ? 'Cinco meses calendario: del 1º del mes de hace cuatro meses hasta hoy. No son 150 días fijos.'

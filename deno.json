@@ -4,8 +4,8 @@
   "exports": "./host/main.js",
   "tasks": {
     "app": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --check host/main.js",
-    "build": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --include index.html --include src --include vendor -o aurora-veil host/main.js",
-    "pack": "deno compile --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --include index.html --include src --include vendor -o /tmp/av-packed host/main.js",
+    "build": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --include index.html --include src --include vendor --include shared -o aurora-veil host/main.js",
+    "pack": "deno compile --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --include index.html --include src --include vendor --include shared -o /tmp/av-packed host/main.js",
     "desktop": "deno task build && ./aurora-veil/aurora-veil",
     "run": "./aurora-veil/aurora-veil",
     "check": "deno check host/main.js"
@@ -14,10 +14,26 @@
   "nodeModulesDir": "none",
   "vendor": false,
   "compilerOptions": {
-    "lib": ["deno.ns", "deno.window", "deno.desktop", "dom", "dom.iterable", "esnext"],
+    "lib": [
+      "deno.ns",
+      "deno.window",
+      "deno.desktop",
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "strict": true,
     "noImplicitAny": false
   },
-  "fmt": { "lineWidth": 110, "semiColons": true },
-  "exclude": ["node_modules", "src", "e2e-aurora", "capturas", "test-results"]
+  "fmt": {
+    "lineWidth": 110,
+    "semiColons": true
+  },
+  "exclude": [
+    "node_modules",
+    "src",
+    "e2e-aurora",
+    "capturas",
+    "test-results"
+  ]
 }

@@ -97,11 +97,11 @@
           <div class="lever__grid">
             <p class="lever__say" id="lever-say">—</p>
             <div>
-              <div style="display:flex;justify-content:space-between;align-items:baseline">
-                <span class="micro">La palanca · cuánto bajás por día</span>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:14px">
+                <span class="micro" id="lever-dir">La palanca · sin cambios todavía</span>
                 <span class="num" id="lever-amt" style="font-size:13px">$0</span>
               </div>
-              <input type="range" id="lever-range" min="0" max="1000" value="0" step="1" aria-label="Cuánto bajar por día" data-od-id="lever-range" data-od-label="el control de la palanca · el rango de la palanca">
+              <input type="range" id="lever-range" min="-1000" max="1000" value="0" step="1" aria-label="Cuánto cambiar por día: a la derecha bajás el gasto, a la izquierda lo aumentás" data-od-id="lever-range" data-od-label="el control de la palanca · el rango de la palanca">
               <div class="lever__out">
                 <span class="micro">Proyección del período</span>
                 <span class="lever__outval num" id="lever-proj">—</span>

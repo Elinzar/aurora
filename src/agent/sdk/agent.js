@@ -2,6 +2,7 @@ import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
 import { host, hostInfo } from './bridge.js';
 import { chat, complete, provider, responses } from './providers.js';
 import { log } from '../../util/log.js';
+import { get, write } from '../../app/vault.js';
 /* AGENT/SDK/AGENT */
 
 /* ================================================================
@@ -269,20 +270,40 @@ const MEMORY = [];
 
 /** Where the transcript survives a reload. The loop owns it, not the panel:
  *  a conversation that only persisted when somebody happened to type into
- *  the chat UI was not persistent, it was incidental. */
-const THREAD_KEY = 'av.agent.thread';
+ *  the chat UI was not persistent, it was incidental.
+ *
+ *  It lives in the vault rather than `localStorage` because a transcript is
+ *  the agent reading your merchants and account numbers back to you in its
+ *  own words. Same category as the extract; same protection. */
+const THREAD_KEY = 'thread';
 
 function persist(){
-  try { localStorage.setItem(THREAD_KEY, JSON.stringify(MEMORY)); }
-  catch { /* private mode: the conversation still lives for this session */ }
+  /* Serialized and never rejecting — see `write()`. A dropped write leaves
+     the previous transcript, which is the correct failure. */
+  write(THREAD_KEY, JSON.stringify(MEMORY));
 }
 
 /** @returns {{role: string, content: string}[]} */
 function loadThread(){
+  return MEMORY.slice();
+}
+
+/**
+ * Bring the transcript back from the vault. Async because the vault is: the
+ * browser path has to fetch a key out of IndexedDB first.
+ *
+ * @returns {Promise<boolean>} whether anything was restored
+ */
+async function restoreMem(){
+  const r = await get(THREAD_KEY);
+  if(!r.ok || !r.text) return false;
   try {
-    const raw = JSON.parse(localStorage.getItem(THREAD_KEY) || '[]');
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+    const raw = JSON.parse(r.text);
+    if(!Array.isArray(raw) || !raw.length) return false;
+    MEMORY.length = 0;
+    raw.forEach(m => { if(m && typeof m.role === 'string' && typeof m.content === 'string') MEMORY.push(m); });
+    return MEMORY.length > 0;
+  } catch { return false; }
 }
 
 /**
@@ -500,4 +521,4 @@ async function ask(text, hooks){
   return { ok:true, text: final, steps: used, failures, history: memory() };
 }
 
-export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, chat, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, save, setKey, restoreKey, status, stop, tool };
+export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, chat, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, restoreMem, save, setKey, restoreKey, status, stop, tool };

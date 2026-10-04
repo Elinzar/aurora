@@ -31,6 +31,51 @@ const n0 = v => NI.format(Math.round(v));
 const n1 = v => new Intl.NumberFormat('es-UY', { minimumFractionDigits:1, maximumFractionDigits:1 }).format(v);
 const day0 = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
 const dkey = d => day0(d).getTime();
+
+/* ---------------------------------------------------------------
+   Day arithmetic. Two shapes, twenty-two call sites, one owner.
+   ---------------------------------------------------------------
+   The duplication audit found this: "how many days apart are these" and "the
+   date N days from here" were written out by hand in nine files. And the two
+   shapes were not even consistent with each other — some sites added
+   `864e5 * n` milliseconds to a timestamp and some went through `day0()`
+   first.
+
+   That inconsistency is the bug. `getTime() + 864e5` on a local midnight
+   lands on 23:00 the day before a daylight-saving change, or 01:00 after one,
+   and a filter written as `t.date > new Date(TX.today.getTime() - 29*864e5)`
+   then quietly includes or drops a day depending on which month the user
+   happens to be looking at. Uruguay has no DST, so it would have been
+   invisible here and real for anyone who opened the app in a country that
+   does.
+
+   `plusDays` walks the calendar with `setDate`, which is what "30 days ago"
+   means to a person, and `daySpan` counts calendar days the same way. Neither
+   can be off by an hour, let alone a day. */
+
+const DAY_MS = 864e5;
+
+/**
+ * Whole calendar days from `a` to `b`. Negative when `b` is before `a`.
+ *
+ * @param {Date|number|string} a
+ * @param {Date|number|string} b
+ * @returns {number}
+ */
+const daySpan = (a, b) => Math.round((dkey(b) - dkey(a)) / DAY_MS);
+
+/**
+ * The same wall-clock day, `n` days away. DST-safe.
+ *
+ * @param {Date|number|string} d
+ * @param {number} n
+ * @returns {Date}
+ */
+function plusDays(d, n){
+  const x = day0(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
 /**
  * A calendar day as `YYYY-MM-DD`.
  *
@@ -101,4 +146,4 @@ function rowId(t){
   return 'mv-' + h.toString(36);
 }
 
-export { CAP, CAPU, CURNAME, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, dkey, isoDay, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, rowId, sum };
+export { CAP, CAPU, CURNAME, DAY_MS, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, daySpan, dkey, isoDay, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, plusDays, rowId, sum };

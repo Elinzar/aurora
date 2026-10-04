@@ -5,7 +5,7 @@ import { TX } from './state.js';
    "dead code that looks wired" — the reason `sum` in `format.js` looked
    unused here when it is not. `sum`, `median`, `merchant` and `dkey` are the
    ones this module actually calls. */
-import { dkey, median, merchant, sum } from '../format.js';
+import { daySpan, dkey, median, merchant, plusDays, sum } from '../format.js';
 /* DATA/FACTS */
 
 /* ================================================================
@@ -127,10 +127,11 @@ function concentration(an){
   const cut = top ? top.v * 0.2 : 0;
   const netAfter = an.net + cut;
   const rec = recurrences().filter(r => r.cur === an.cur);
-  const recInPeriod = rec.length ? sum(rec.map(r => r.monthly)) * an.days / 30 : 0;
+  const recInPeriod = rec.length ? sum(rec.map(r => r.monthly)) * (an.span || an.days) / 30 : 0;
   return {
     cur: an.cur,
     days: an.days,
+    span: an.span || an.days,
     total: an.spend,
     count: cats.length,
     /* How many rings carry 80%. Zero is not "80% is nowhere" — it is "there
@@ -236,8 +237,9 @@ function category(cat){
   const total = -sum(spend.map(t => t.amt));
   const cur = spend[0] ? spend[0].cur : (income[0] ? income[0].cur : TX.cur);
   const sorted = spend.slice().sort((a, b) => a.amt - b.amt);
-  const last30 = all.filter(t => t.date > new Date(TX.today.getTime() - 29 * 864e5) && t.amt < 0);
-  const prev30 = all.filter(t => t.date <= new Date(TX.today.getTime() - 29 * 864e5) && t.date > new Date(TX.today.getTime() - 59 * 864e5) && t.amt < 0);
+  const cut = plusDays(TX.today, -29);
+  const last30 = all.filter(t => t.date > cut && t.amt < 0);
+  const prev30 = all.filter(t => t.date <= cut && t.date > plusDays(TX.today, -59) && t.amt < 0);
   const t30 = -sum(last30.map(t => t.amt));
   const p30 = -sum(prev30.map(t => t.amt));
   /* Ninety days of daily spend, which is what the little bar strip in the
@@ -245,7 +247,7 @@ function category(cat){
      instead of only the total. */
   const s = new Date(TX.today); s.setDate(s.getDate() - 89);
   const days = new Array(90).fill(0);
-  spend.forEach(t => { const i = Math.round((dkey(t.date) - dkey(s)) / 864e5); if(i >= 0 && i < 90) days[i] -= t.amt; });
+  spend.forEach(t => { const i = daySpan(s, t.date); if(i >= 0 && i < 90) days[i] -= t.amt; });
   const busiest = days.indexOf(Math.max.apply(null, days));
   return {
     cat,
@@ -260,7 +262,7 @@ function category(cat){
     delta30: p30 ? (t30 - p30) / p30 : null,
     days,
     busiestDay: busiest >= 0 && days[busiest] > 0
-      ? { date: new Date(s.getTime() + busiest * 864e5), amount: days[busiest] }
+      ? { date: plusDays(s, busiest), amount: days[busiest] }
       : null,
     /* The merchants behind the category, so "dónde se me va" has an answer. */
     merchants: (function(){
@@ -289,7 +291,7 @@ function fixedCosts(cur){
     monthly,
     median: rec.length ? median(rec.map(r => r.monthly)) : 0,
     shareOfSpend: an.spend ? monthly / an.spend : 0,
-    newCount: rec.filter(r => (TX.today - r.first) / 864e5 < 60).length,
+    newCount: rec.filter(r => daySpan(r.first, TX.today) < 60).length,
     heavyCount: rec.length ? rec.filter(r => r.monthly > median(rec.map(x => x.monthly)) * 1.6).length : 0,
     byCurrency: all.reduce((acc, r) => {
       acc[r.cur] = (acc[r.cur] || 0) + 1;

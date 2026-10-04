@@ -38,6 +38,12 @@
 /** @param {string} msg */
 const fail = (msg, extra = {}) => ({ ok: false, reason: msg, ...extra });
 
+/* The byte codec is `shared/bytes.js`, not this file. It used to have its own
+   chunked copy here, and so did `tools.js` and `oauth.js` and `seal.js` — four
+   of them, two of them without chunking, which is the version that throws on a
+   statement bigger than the test fixtures. */
+import { b64 } from "../shared/bytes.js";
+
 /**
  * @param {any} bytes
  * @returns {Uint8Array|null}
@@ -83,15 +89,7 @@ async function readAll(paths) {
   };
 }
 
-/** @param {Uint8Array} bytes */
-function b64(bytes) {
-  let s = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    s += String.fromCharCode.apply(null, /** @type {any} */ (bytes.subarray(i, i + chunk)));
-  }
-  return btoa(s);
-}
+
 
 /** @type {Record<string, (args: any) => Promise<any>>} */
 const HANDLERS = {
@@ -127,6 +125,44 @@ const HANDLERS = {
     const paths = Array.isArray(args?.paths) ? args.paths.filter((p) => typeof p === "string") : [];
     if (!paths.length) return fail("No me diste ninguna ruta.");
     return await readAll(paths);
+  },
+
+  /* ---- the vault: the personal data at rest ------------------------ */
+  /* These four are not "host capabilities" in the same sense as the file
+     dialog. They are here because the KEY has to live somewhere the page
+     cannot reach, and the OS credential store is the only such place there
+     is. The page seals and unseals through these and never holds the key. */
+  vault_status: async () => {
+    const { status } = await import("./lib/vault.js");
+    const s = await status();
+    return { ok: true, ...s };
+  },
+
+  vault_put: async (args) => {
+    const { put } = await import("./lib/vault.js");
+    const name = String(args?.name || "");
+    if (!/^[a-z0-9_-]{1,48}$/i.test(name)) return fail("Nombre de registro inválido.");
+    if (typeof args?.text !== "string") return fail("No me diste texto para guardar.");
+    return await put(name, args.text);
+  },
+
+  vault_get: async (args) => {
+    const { get } = await import("./lib/vault.js");
+    const name = String(args?.name || "");
+    if (!/^[a-z0-9_-]{1,48}$/i.test(name)) return fail("Nombre de registro inválido.");
+    return await get(name);
+  },
+
+  vault_erase: async (args) => {
+    const { erase, list } = await import("./lib/vault.js");
+    const name = String(args?.name || "");
+    if (name === "*") {
+      const names = await list();
+      for (const n of names) await erase(n);
+      return { ok: true, erased: names.length };
+    }
+    if (!/^[a-z0-9_-]{1,48}$/i.test(name)) return fail("Nombre de registro inválido.");
+    return await erase(name);
   },
 
   /* ---- the ChatGPT session ----------------------------------------- */
@@ -226,4 +262,4 @@ export async function invoke(name, args) {
   }
 }
 
-export { HANDLERS, asBytes, b64, fail, readAll };
+export { HANDLERS, asBytes, fail, readAll };

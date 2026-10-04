@@ -16,7 +16,7 @@
 
 export {
   ask, available, clearMemory, config, configure, context, isBusy, load,
-  memory, restore, status, stop
+  memory, restore, restoreMem, status, stop
 } from './agent.js';
 export { BY_NAME, GROUPS, TOOLS, commitById, ingestById, inventoryOf, settingsCatalogue, tool } from './tools.js';
 export { bindings, haveHost, host, hostInfo, nativeDialog, resetHostProbe } from './bridge.js';
@@ -43,5 +43,5 @@ export {
   exchange, expiring, newAttempt, pkce, refresh, verifyIdToken
 } from './oauth.js';
 export { ocrToGrid, pdfToGrid, pickSheet, tabularity } from './tables.js';
-export { MAPPINGS, banks, forget, history, mappingOf, remember } from './store.js';
+export { MAPPINGS, banks, forget, history, mappingOf, remember, restoreHistory, restoreMaps } from './store.js';
 export { mountConnect, runTurn, settingsMarkup, signIn, signOut, syncConnect } from './ui.js';

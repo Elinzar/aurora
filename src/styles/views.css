@@ -43,6 +43,21 @@ input[type="range"]::-webkit-slider-thumb{
 }
 input[type="range"]::-moz-range-thumb{ width:3px; height:26px; background: var(--accent); border:0; border-radius:0; }
 
+/* The lever is the one control in the product with two directions, and a scale
+   with two directions needs its origin marked: a thumb standing on the middle
+   is not a reference you can find again once you have moved off it. The
+   centre tick is the reference; the two tinted halves say which way is which
+   — accent where spending comes down, negative where it goes up. */
+#lever-range{
+  background-image:
+    linear-gradient(color-mix(in oklch, var(--fg) 70%, transparent), color-mix(in oklch, var(--fg) 70%, transparent)),
+    linear-gradient(to left,  color-mix(in oklch, var(--accent) 34%, transparent), transparent),
+    linear-gradient(to right, color-mix(in oklch, var(--neg) 26%, transparent), transparent);
+  background-size: 1px 13px, 50% 2px, 50% 2px;
+  background-position: center, left center, right center;
+  background-repeat: no-repeat;
+}
+
 /* ---- stages (WebGL) ---- */
 .stage{ position:relative; margin-top: 18px; }
 .stage__cap{ display:flex; align-items:baseline; gap: 16px; margin-bottom: 12px; }

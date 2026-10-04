@@ -1,6 +1,10 @@
 /* AGENT/SDK/STORE */
 
 import { applyMapping, profileTable } from '../../data/ingest.js';
+/* Aliased: this module already has a `get(id)` for the pending extract, and a
+   second `get` in the same scope is a SyntaxError, not a merge conflict. */
+import { get as vaultGet, write } from '../../app/vault.js';
+import { daySpan } from '../../format.js';
 
 /* ================================================================
    WHAT THE AGENT IS HOLDING
@@ -27,22 +31,26 @@ const HISTORY = [];
 /** @type {Record<string, any>} bank name → column mapping */
 const MAPPINGS = {};
 
-const MAP_KEY = 'av.bankmaps';
+const MAP_KEY = 'maps';
+const HISTORY_KEY = 'extracts';
 let seq = 0;
 
 function nextId(prefix){
   seq++;
-  return prefix + '-' + Date.now().toString(36) + '-' + seq;
+  return `${prefix}-${Date.now().toString(36)}-${seq}`;
 }
-function loadMaps(){
+/* Both records hold the shape of a bank statement: merchant names, columns,
+   account identifiers. They live in the vault, not in `localStorage`. */
+async function restoreMaps(){
+  const r = await vaultGet(MAP_KEY);
+  if(!r.ok || !r.text) return 0;
   try {
-    const raw = JSON.parse(localStorage.getItem(MAP_KEY) || '{}');
+    const raw = JSON.parse(r.text);
     if(raw && typeof raw === 'object') for(const k in raw) MAPPINGS[k] = raw[k];
-  } catch { /* corrupt or absent; the maps are a convenience, not state */ }
+    return Object.keys(MAPPINGS).length;
+  } catch { return 0; /* corrupt: the maps are a convenience, not state */ }
 }
-function saveMaps(){
-  try { localStorage.setItem(MAP_KEY, JSON.stringify(MAPPINGS)); } catch { /* private mode */ }
-}
+function saveMaps(){ write(MAP_KEY, JSON.stringify(MAPPINGS)); }
 
 /**
  * Hold a decoded grid until it is validated and committed.
@@ -129,7 +137,19 @@ function forget(bank){ delete MAPPINGS[bank]; saveMaps(); }
 function committed(id, name, rows){
   HISTORY.unshift({ id, name, source: name, rows, at: Date.now() });
   while(HISTORY.length > 12) HISTORY.pop();
-  try { localStorage.setItem('av.extracts', JSON.stringify(HISTORY.slice(0, 12))); } catch { /* private mode */ }
+  write(HISTORY_KEY, JSON.stringify(HISTORY.slice(0, 12)));
+}
+async function restoreHistory(){
+  const r = await vaultGet(HISTORY_KEY);
+  if(!r.ok || !r.text) return 0;
+  try {
+    const raw = JSON.parse(r.text);
+    if(!Array.isArray(raw)) return 0;
+    for(const e of raw.slice(0, 12)){
+      if(e && typeof e.id === 'string') HISTORY.push(e);
+    }
+    return HISTORY.length;
+  } catch { return 0; }
 }
 function history(){
   if(HISTORY.length) return HISTORY.slice();
@@ -155,25 +175,25 @@ function factsOf(id){
   if(x.profileError) issues.push({ level: 'bad', text: x.profileError });
   if(p){
     for(const role of p.roles){
-      if(role.confidence < 0.6) issues.push({ level: 'warn', text: 'La columna ' + (role.col + 1) + ' la tomé como ' + role.label + ' y sólo ' + Math.round(role.confidence * 100) + '% de las filas encajan.' });
+      if(role.confidence < 0.6) issues.push({ level: 'warn', text: `La columna ${role.col + 1} la tomé como ${role.label} y sólo ${Math.round(role.confidence * 100)}% de las filas encajan.` });
     }
     if(p.sign.invert) issues.push({ level: 'warn', text: p.sign.note });
     if(!p.named) issues.push({ level: 'info', text: 'No encontré una fila de encabezados; inferí las columnas por el contenido.' });
   }
   if(rows.length){
     const dates = rows.map(r => r.date.getTime()).sort((a, b) => a - b);
-    const span = (dates[dates.length - 1] - dates[0]) / 86400000;
+    const span = daySpan(dates[0], dates[dates.length - 1]);
     const seen = new Set();
     let dup = 0;
     for(const r of rows){
-      const k = r.date.getTime() + '|' + r.amt + '|' + r.desc;
+      const k = `${r.date.getTime()}|${r.amt}|${r.desc}`;
       if(seen.has(k)) dup++;
       seen.add(k);
     }
     const income = rows.filter(r => r.amt > 0);
-    if(dup) issues.push({ level: 'warn', text: dup + ' movimientos aparecen dos veces con la misma fecha, importe y concepto.' });
+    if(dup) issues.push({ level: 'warn', text: `${dup} movimientos aparecen dos veces con la misma fecha, importe y concepto.` });
     if(income.length === 0) issues.push({ level: 'warn', text: 'No hay un solo ingreso. Un extracto suele traer al menos el sueldo: puede que el signo esté invertido.' });
-    if(span > 0 && rows.length / span > 40) issues.push({ level: 'info', text: 'Son ' + rows.length + ' movimientos en ' + Math.round(span) + ' días, que es un volumen alto. Revisá que no estoy contando dos veces la misma cuenta.' });
+    if(span > 0 && rows.length / span > 40) issues.push({ level: 'info', text: `Son ${rows.length} movimientos en ${Math.round(span)} días, que es un volumen alto. Revisá que no estoy contando dos veces la misma cuenta.` });
     const amts = rows.map(r => Math.abs(r.amt)).sort((a, b) => a - b);
     const out99 = amts[Math.floor(amts.length * 0.99)] || 0;
     if(out99 > 0 && amts.some(a => a > out99 * 50)) issues.push({ level: 'warn', text: 'Hay importes muy por encima del resto. Un 1 pegado donde no va parece una fila mal leída.' });
@@ -194,4 +214,4 @@ function factsOf(id){
   return { rows: 0, accounts: [], currencies: [], span: 0, duplicates: 0, incomeRows: 0, incomeTotal: 0, spendTotal: 0, issues };
 }
 
-export { MAPPINGS, PENDING, banks, committed, drop, factsOf, forget, get, history, hold, loadMaps, mappingOf, remember, rowsOf, take };
+export { MAPPINGS, PENDING, banks, committed, drop, factsOf, forget, get, history, hold, mappingOf, remember, restoreHistory, restoreMaps, rowsOf, take };

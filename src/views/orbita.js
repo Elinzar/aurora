@@ -3,7 +3,7 @@ import { analyse, recurrences } from '../data/analytics.js';
 import { fixedCosts } from '../data/facts.js';
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
-import { CURNAME, DF_S, median, money, n0, n1, sum } from '../format.js';
+import { CURNAME, DF_S, daySpan, median, money, n0, n1, sum } from '../format.js';
 import { $ } from '../util/dom.js';
 import { REC_TOP, setRecurrences } from './pulso.js';
 /* VIEWS/ORBITA */
@@ -48,7 +48,7 @@ function renderOrbita(){
      muestran 18, la línea dice cuál es el total y cuántos no entran. */
   const rest = rec.length - list.length;
   set($('#orbita-list'), list.map((r, i) => {
-    const tag = (TX.today - r.first) / 864e5 < 60 ? '<span class="tag" data-tone="new">nuevo</span>'
+    const tag = daySpan(r.first, TX.today) < 60 ? '<span class="tag" data-tone="new">nuevo</span>'
       : (r.monthly > medM * 1.6 ? '<span class="tag" data-tone="up">peso</span>' : '');
     return '<div class="rec" id="rec-' + i + '" data-od-id="recurring-' + i + '">' +
       '<div><div class="rec__name">' + esc(r.desc) + ' ' + tag + '</div>' +
