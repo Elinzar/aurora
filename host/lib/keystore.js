@@ -187,7 +187,7 @@ export async function probe() {
     await which.get("aurora-veil-probe");
     probed = { ok:true, backend:platform() };
   } catch (e) {
-    const msg = String((e && e.message) || e);
+    const msg = String((/** @type {any} */ (e) && /** @type {any} */ (e).message) || e);
     probed = {
       ok:false, backend:"none",
       reason: platform() === "linux"
@@ -201,7 +201,7 @@ export async function probe() {
 /**
  * @param {string} name
  * @param {string} value
- * @returns {Promise<{ stored:boolean, where:string }>}
+ * @returns {Promise<{ stored:boolean, where:string, reason?:string }>}
  */
 export async function secretPut(name, value) {
   const p = await probe();

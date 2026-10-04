@@ -151,3 +151,29 @@ ES modules nativos, las hojas son CSS plano y los decodificadores están en
 Instalado como app, el host es Deno (`deno task app` sin ventana, `deno task
 desktop` con ventana nativa) y manda `Cross-Origin-Opener-Policy` y
 `Cross-Origin-Embedder-Policy` para que el OCR corra con 4 hilos.
+
+### Hablarle a la ventana sin pegarle una clave
+
+La ventana nativa no tiene dónde pegar una clave: no hay consola, ni un
+diálogo de ajustes al que llegar antes de que la app arranque, y las dos
+respuestas obvias están mal. Escribir la clave en el almacén del sistema desde
+una prueba instala una credencial en la máquina de alguien como efecto
+colateral; guardarla en `localStorage` es justo lo que `setKey` se niega a
+hacer. Así que el host puede entregarle una clave que **sólo existe en
+memoria**, mientras la ventana viva:
+
+```sh
+AV_AGENT_KEY=<clave> \
+AV_AGENT_MODEL=stealth/space-bunny-alpha \
+AV_AGENT_SMOKE='¿En qué gastaste más este mes?' \
+deno task desktop
+```
+
+`AV_AGENT_KEY` y `AV_AGENT_MODEL` Reachan el `configure(patch, {persist:false})`
+del propio SDK — la misma ruta que la app, con la persistencia apagada. La
+clave no llega a `localStorage` ni al keystore, y desaparece con la ventana.
+`AV_AGENT_SMOKE` es una sola pregunta, preguntada dentro de la ventana con su
+propio motor (WebKitGTK, el CSP del paquete, la red real) y contestada por
+stdout, que es el único lugar donde sobrevive un log de una ventana nativa.
+Es lo que permite verificar el agente en modo escritorio de verdad en vez de
+medir el navegador suponiendo que el producto es el mismo.

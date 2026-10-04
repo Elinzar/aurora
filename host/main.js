@@ -73,6 +73,35 @@ if (hasWindow) {
      structurally impossible rather than guarded against. */
   win.navigate(`${origin}/index.html`);
 
+  /* ------------------------------------------------- session config ---
+     A native window has no place to paste a key: there is no dev server
+     console, no settings dialog you can reach before the app boots, and the
+     two obvious answers are both wrong. Writing the key into the platform
+     credential store from a test would install a credential on somebody's
+     machine as a side effect of running one. Putting it in the page's
+     `localStorage` is the thing `setKey` refuses to do on purpose.
+
+     So the host can hand the window a key that exists only in memory, for
+     as long as the window lives. `configure(patch, { persist: false })` is
+     the only route to it, so the key never reaches `localStorage`, never
+     reaches the keystore, and is gone the moment the window closes. This is
+     how the real-model tests drive the actual `deno desktop` window rather
+     than a browser pretending to be one. */
+  const key = Deno.env.get("AV_AGENT_KEY");
+  const model = Deno.env.get("AV_AGENT_MODEL");
+  if (key) {
+    console.error(
+      "[av agent] session key for " + (model || "default") +
+        " — in memory only, nothing stored",
+    );
+  }
+
+  /* One question, asked in the window's own engine, printed to stdout.
+     The whole point of a native window is that it is the one runtime the
+     suite cannot reach: WebKitGTK, the packaged CSP, the real network. A
+     green suite run against Chromium says nothing about any of that. */
+  const smoke = Deno.env.get("AV_AGENT_SMOKE");
+
   /* --------------------------------------------------- diagnostics ---
      A native window is the only place in this product where a thrown
      error has nowhere to go: there is no console and no devtools wired
@@ -85,6 +114,72 @@ if (hasWindow) {
      wrong, but because the page-side reporter was an inline <script>
      and the CSP is `script-src 'self'`, so the browser blocked it
      before it ran. The log is now a module and this is the transport. */
+  /* Wait for the app to be the thing that exists before touching it: the
+     window is pointed at the page and the page's modules are still
+     evaluating. `executeJs` on a page with no `AV` is not an error worth
+     reporting — it is the first second of boot. */
+  let ready = 0;
+  const arm = setInterval(async () => {
+    if (ready || !key) return;
+    try {
+      const r = /** @type {{ok: boolean, value?: string}} */ (
+        await win.executeJs(
+          "(window.AV && AV.sdk) ? 'yes' : null",
+        )
+      );
+      if (!r || r.ok !== true || r.value !== "yes") return;
+      const cfg = JSON.stringify({
+        provider: "openrouter",
+        model: model || "",
+        openrouterKey: key,
+        openrouterModel: model || "",
+      });
+      const c = await win.executeJs(
+        "AV.sdk.configure(" + cfg + ", {persist:false}); 'ok'",
+      );
+      ready = 1;
+      console.error("[av agent] configured · " + JSON.stringify(c));
+    } catch {
+      /* Mid-navigation. The next tick finds the page again. */
+    }
+  }, 400);
+
+  /* One question, asked in the window's own engine, answered over the log.
+     The whole point of a native window is that it is the one runtime the
+     suite cannot reach: WebKitGTK, the packaged CSP, the real network. A
+     green suite run against Chromium says nothing about any of that.
+
+     It cannot come back through `executeJs`: that call does not await, and a
+     Promise comes back as `{"ok":false,"value":"Unsupported result type"}` —
+     which is exactly what it did, so the window ran a real turn against a
+     real model and the answer was discarded. The page's own log is the
+     channel that works: the pump above already drains it every 900ms and
+     prints it where stdout survives. So the page logs the answer and the
+     host only has to read what it already reads. */
+  if (smoke) {
+    let sent = 0;
+    const ask = setInterval(async () => {
+      if (sent || !ready) return;
+      sent = 1;
+      try {
+        const r = /** @type {{ok: boolean, value?: string}} */ (
+          await win.executeJs(
+            "(function(){var q=" + JSON.stringify(smoke) +
+              ";AV.log.log('smoke','asked: '+q);" +
+              "AV.sdk.ask(q).then(function(r){AV.log.log('smoke',JSON.stringify({ok:r.ok===true," +
+              "text:r.text||'',steps:(r.steps||[]).map(function(s){return s.name+':'+s.ok;})," +
+              "reason:r.reason_es||''}));},function(e){AV.log.log('smoke',JSON.stringify({ok:false," +
+              "reason:String((e&&e.message)||e)}));});return 'sent';})()"
+          )
+        );
+        if (!r || r.ok !== true) console.error("[av smoke] could not ask: " + JSON.stringify(r));
+      } catch (e) {
+        console.error("[av smoke] threw: " + (/** @type {any} */ (e)?.message ?? e));
+      }
+      clearInterval(ask);
+    }, 500);
+  }
+
   const PUMP = setInterval(async () => {
     try {
       const r = /** @type {{ok: boolean, value: string} | null} */ (
@@ -125,6 +220,7 @@ if (hasWindow) {
   win.addEventListener("close", () => {
     clearInterval(PUMP);
     clearInterval(REPORT);
+    clearInterval(arm);
   });
 }
 

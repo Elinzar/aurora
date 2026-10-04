@@ -252,7 +252,23 @@ function highlight(args){
   /* The `view` argument is now optional: a target found anywhere is travelled
    to automatically. It stays in the schema because a model that knows it
      is on another screen may as well say so. */
-  return { ok: started, mode: ids.length > 1 ? 'group' : 'single', ids: ids,
+  if(!started){
+    /* `ok:false` with nothing else is the only silent failure left in the
+       screen tools: the model gets a refusal with no reason, no ids, and no
+       next step, so it either invents a different id or tells the user
+       nothing happened while the halo simply never appeared. Name the ids
+       that do not exist and hand back the ones that do. */
+    const known = ids.filter(id => !!document.getElementById(id));
+    const missing = ids.filter(id => !document.getElementById(id));
+    return {
+      ok:false, reason:'not-found', ids: ids, missing: missing, resolvable: known,
+      reason_es: 'No encounteron ' + (missing.length ? missing.join(', ') : 'ninguno de esos ids') +
+        ' en la pantalla. ' + (known.length
+          ? 'Estos sí existen: ' + known.join(', ') + '.'
+          : '') + 'Usá find_targets con una palabra para buscarlo, o pasame el id exacto.'
+    };
+  }
+  return { ok: true, mode: ids.length > 1 ? 'group' : 'single', ids: ids,
     view: view || TX.view, live: Spot.live };
 }
 
@@ -292,6 +308,13 @@ function set_range(args){
     label: d === 150 ? 'cinco meses' : d + ' días',
     from: isoDay(from), to: isoDay(to),
     spanDays: Math.round((to.getTime() - from.getTime()) / 864e5) + 1,
+    /* `days` is the LENGTH OF THE WINDOW, whatever the window is. It used to
+       be the internal handle, so "cinco meses" answered `days:150` — the
+       exact number the report said was a lie, still there after the fix that
+       added `spanDays` beside it. Two fields, one of them wrong, is worse
+       than one. `window` keeps the handle for anything that needs it. */
+    days: Math.round((to.getTime() - from.getTime()) / 864e5) + 1,
+    window: d,
     calendar: d === 150
       ? 'Cinco meses calendario: del 1º del mes de hace cuatro meses hasta hoy. No son 150 días fijos.'
       : undefined

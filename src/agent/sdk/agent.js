@@ -66,7 +66,13 @@ const DEFAULTS = {
   provider: '',            // '' until somebody signs in
   model: '',
   openrouterKey: '',
-  openrouterModel: ''
+  openrouterModel: '',
+  /* Whether the key reached a platform credential store. Persisted (it is not
+     a secret) so the settings dialog can say WHERE the key lives instead of
+     claiming it is saved: in a browser with no store the key is only ever in
+     memory for the session, and saying "clave guardada" there is a lie the
+     user finds out about at the next restart. */
+  keyStored: false
 };
 
 let CFG = Object.assign({}, DEFAULTS);
@@ -80,7 +86,18 @@ function load(){
   } catch { CFG = Object.assign({}, DEFAULTS); }
 }
 function save(){
-  try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch { /* private mode */ }
+  /* The key is stripped HERE, at the only place that writes. `setKey`'s
+     docstring has claimed for a while that the key never touches
+     `localStorage`, and the line below it wrote the whole config — key
+     included — on every save. A browser profile is the easiest file on a
+     personal machine for anything running as that user to read, and this is
+     a bank statement's provider credential.
+     So the writer is where the promise is kept: whatever calls `save`, the
+     key does not go with it. `CFG` keeps it in memory for the session. */
+  try {
+    const safe = Object.assign({}, CFG, { openrouterKey:'' });
+    localStorage.setItem(KEY, JSON.stringify(safe));
+  } catch { /* private mode */ }
 }
 /**
  * The API key never touches `localStorage`.
@@ -96,13 +113,20 @@ function save(){
  */
 async function setKey(key){
   CFG.openrouterKey = key || '';
+  if(!key) CFG.keyStored = false;
   /* Persist the *fact* that a key exists, never the key. */
-  save();
   if(key){
-    const r = await host('token_put', { auth: { client_id:'openrouter', openrouter_key:key, host_id:'' } });
-    return r.ok;
+    try {
+      const r = await host('token_put', { auth: { client_id:'openrouter', openrouter_key:key, host_id:'' } });
+      CFG.keyStored = !!(r && r.ok === true);
+    } catch {
+      /* No host: a browser cannot reach the platform store. The key still
+         works for this session, and the dialog is told the truth about it. */
+      CFG.keyStored = false;
+    }
   }
-  return true;
+  save();
+  return CFG.keyStored;
 }
 
 /**
@@ -119,8 +143,23 @@ async function restoreKey(){
 }
 
 function config(){ return Object.assign({}, CFG); }
-/** @param {Partial<typeof CFG>} patch */
-function configure(patch){ CFG = Object.assign({}, CFG, patch); save(); }
+/**
+ * Change how the agent talks to a model.
+ *
+ * `persist` defaults to true because that is what every caller in the app
+ * wants. It can be false for a key that belongs to this session only: the
+ * value stays in memory for as long as the page lives and is never written
+ * to `localStorage`, which is what makes it safe to hand the agent a key on
+ * a shared machine — and what lets the real-model tests run against the
+ * product's own provider layer without leaving a credential behind.
+ *
+ * @param {Partial<typeof CFG>} patch
+ * @param {{persist?: boolean}} [opts]
+ */
+function configure(patch, opts){
+  CFG = Object.assign({}, CFG, patch);
+  if(!opts || opts.persist !== false) save();
+}
 function stop(){ ABORT = true; }
 function isBusy(){ return BUSY; }
 

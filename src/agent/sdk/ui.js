@@ -504,8 +504,14 @@ function modelsBlock(){
  */
 function openrouterBlock(){
   const key = config().openrouterKey || '';
+  const stored = config().keyStored === true;
+  const where = stored
+    ? 'Guardada en el almacén de credenciales de este dispositivo. No sale de acá.'
+    : 'Sólo queda en memoria mientras la app esté abierta: no hay almacén de credenciales donde guardarla, así que al cerrar se pierde.';
   const note = MODEL_NOTE || (key
-    ? 'Clave guardada. Tocá <b>Actualizar la lista</b> para consultar qué modelos hay.'
+    ? (stored
+        ? 'Clave guardada. Tocá <b>Actualizar la lista</b> para consultar qué modelos hay.'
+        : 'Clave de esta sesión. Tocá <b>Actualizar la lista</b> para consultar qué modelos hay.')
     : 'Sin clave no hay modelos que elegir: la lista se consulta con ella.');
   return '<div class="srow srow--stack" id="set-openrouter-block">' +
     '<div class="srow__k"><div class="srow__l">OpenRouter</div><span class="srow__tag">Clave propia</span></div>' +
@@ -514,7 +520,7 @@ function openrouterBlock(){
       '<label class="sfld__l" for="set-or-key">Clave de API</label>' +
       '<input id="set-or-key" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false"' +
         (key ? ' value="' + esc(key) + '"' : '') + '>' +
-      '<span class="sfld__h">Se guarda en este dispositivo. No sale de acá.</span>' +
+      '<span class="sfld__h">' + where + '</span>' +
     '</div>' +
     '<div class="srow__d srow__d--tight" id="set-or-state" style="grid-column:1/-1">' + note + '</div>' +
     (key ? modelsBlock() : '') +

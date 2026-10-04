@@ -2,7 +2,7 @@ import { openConsole } from '../../app/wire.js';
 import { clearData, exportCsv } from '../../app/settings.js';
 import { analyse, filterRows, recurrences } from '../../data/analytics.js';
 import { TX, reindex } from '../../data/state.js';
-import { day0, dkey, n0, rowId } from '../../format.js';
+import { day0, dkey, n0, rowId, sum } from '../../format.js';
 import { setAnalysis, setRecurrences } from '../../views/pulso.js';
 import { redrawAll } from '../../app/redraw.js';
 import { save } from '../../app/wire.js';
@@ -484,7 +484,12 @@ const profile_table = {
       weakest: (() => {
         const w = p.roles.slice().sort((a, b) => a.confidence - b.confidence)[0];
         if(!w) return null;
-        return { role:w.role, column:w.column, confidence: Math.round(w.confidence * 100) };
+        /* `w.col`, not `w.column`. The mapped roles above publish `column`
+           as `r.col + 1` precisely because the model is told columns are
+           1-based; a role object has `col`, so reading `column` here
+           returned `undefined` — the one field a person needs in order to
+           go and look at the column the agent was least sure about. */
+        return { role:w.role, column: w.col + 1, label: w.label, confidence: Math.round(w.confidence * 100) };
       })(),
       scale: '0-100'
     };
@@ -522,9 +527,14 @@ const apply_mapping = {
        * named for what they count, and both totals are here as sums. */
       incomeRows: income.length,
       spendRows: spend.length,
-      incomeTotal: income.reduce((a, r) => a + r.amt, 0),
-      spendTotal: spend.reduce((a, r) => a + r.amt, 0),
-      total: rows.reduce((a, r) => a + r.amt, 0),
+      /* `sum` is the one summing mechanism in the product — it already lives
+       * in `format.js` and the panels use it through `facts.js`. These three
+       * totals were the remaining inline `.reduce`s in the tool layer, so the
+       * validation a model reads before committing an extract was computed by
+       * code that exists nowhere else. Same operation, same implementation. */
+      incomeTotal: sum(income.map(r => r.amt)),
+      spendTotal: sum(spend.map(r => r.amt)),
+      total: sum(rows.map(r => r.amt)),
       currencies: Array.from(new Set(rows.map(r => r.cur))),
       accounts: Array.from(new Set(rows.map(r => r.acct))),
       /* The two numbers that catch an inverted ledger immediately. */

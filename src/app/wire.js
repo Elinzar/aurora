@@ -57,7 +57,8 @@ function setCurrency(cur){
     toast('Tu extracto no tiene movimientos en ' + cur + '.');
     return { ok:false, reason:'missing-currency', cur:cur, available:TX.currencies.slice() };
   }
-  if(cur === TX.cur) return { ok:true, cur:cur, unchanged:true };
+  if(cur === TX.cur) return { ok:true, cur:cur, unchanged:true,
+    reason_es: 'Ya estabas en ' + cur + '. No cambió nada, y no es un error: si esperabas un cambio, decime a qué moneda cambiar.' };
   TX.cur = cur; syncCur(); save(); go(TX.view);
   return { ok:true, cur:TX.cur };
 }

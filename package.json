@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Aurora Veil — instrumento WebGL de lectura de extractos bancarios, con un agente que explica los números y los encuadra en pantalla.",
+  "description": "Aurora Veil \u2014 instrumento WebGL de lectura de extractos bancarios, con un agente que explica los n\u00fameros y los encuadra en pantalla.",
   "scripts": {
     "dev": "node scripts/static-server.mjs 4321",
     "test": "playwright test --config playwright.aurora.config.ts",
@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit && deno check --check-js host/main.js",
     "dataset": "node e2e-aurora/emit-dataset.mjs",
     "fixtures": "node e2e-aurora/emit-fixtures.mjs",
-    "test:ocr": "playwright test --config playwright.aurora.config.ts e2e-aurora/ocr.spec.ts"
+    "test:ocr": "playwright test --config playwright.aurora.config.ts e2e-aurora/ocr.spec.ts",
+    "test:real": "playwright test --config playwright.aurora.config.ts e2e-aurora/realmodel.spec.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

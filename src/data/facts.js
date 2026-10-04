@@ -1,6 +1,11 @@
 import { analyse, recurrences, slice } from './analytics.js';
 import { TX } from './state.js';
-import { DF_S, dkey, median, merchant, money, moneyC, n1, norm, sum } from '../format.js';
+/* Six names were imported here and never used. It read like the file was
+   reaching for formatters it did not call, and it is the exact shape of
+   "dead code that looks wired" — the reason `sum` in `format.js` looked
+   unused here when it is not. `sum`, `median`, `merchant` and `dkey` are the
+   ones this module actually calls. */
+import { dkey, median, merchant, sum } from '../format.js';
 /* DATA/FACTS */
 
 /* ================================================================
