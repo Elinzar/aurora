@@ -1,4 +1,4 @@
-import { mdToHtml } from '../prose.js';
+import { mdToHtml, renderStreamingProse } from '../prose.js';
 import { newConversation } from '../chat-history.js';
 import { P, setAccountName } from '../../app/prefs.js';
 import { revealEnd } from '../stream-reveal.js';
@@ -180,7 +180,6 @@ async function runTurn(text){
   let frame = 0;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let lastFrame = 0;
-  const letters = new Intl.Segmenter(undefined, { granularity:'grapheme' });
   function renderStreaming(now = performance.now(), flush = false){
     frame = 0;
     const log = $('#log');
@@ -193,36 +192,7 @@ async function runTurn(text){
       const end = flush || reducedMotion.matches ? entry.text.length : revealEnd(entry.text, entry.shown, elapsed);
       if(end > entry.shown){
         const body = $('.msg__b', entry.node);
-        const chunk = entry.text.slice(entry.shown, end);
-        if(flush || reducedMotion.matches){
-          body.appendChild(document.createTextNode(chunk));
-        } else {
-          let index = 0;
-          for(const { segment } of letters.segment(chunk)){
-            if(/\s/u.test(segment)){
-              body.appendChild(document.createTextNode(segment));
-              entry.word = null;
-              continue;
-            }
-            // Keep letters of a word together when wrapping, across chunks.
-            if(!entry.word){
-              entry.word = document.createElement('span');
-              entry.word.className = 'msg__word';
-              body.appendChild(entry.word);
-            }
-            const word = entry.word;
-            const letter = document.createElement('span');
-            letter.className = 'msg__reveal';
-            letter.textContent = segment;
-            letter.style.animationDelay = Math.min(index++ * 4, 40) + 'ms';
-            word.appendChild(letter);
-            letter.addEventListener('animationend', () => {
-              if(!letter.isConnected) return;
-              letter.replaceWith(document.createTextNode(segment));
-              word.normalize();
-            }, { once:true });
-          }
-        }
+        renderStreamingProse(body, entry.text.slice(0, end), entry, !flush && !reducedMotion.matches);
         entry.shown = end;
         layoutMessage(entry.node);
       }

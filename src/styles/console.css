@@ -436,3 +436,6 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
 .chat-history time{ font:10px var(--font-mono); color:var(--muted); }
 .chat-home__empty{ font-size:13px; }
 @media(prefers-reduced-motion:reduce){ .msg,.chat-home,.thinking-dots i{ animation:none; } }
+
+.msg--a .msg__b ul, .msg--a .msg__b ol{ margin:8px 0; padding-left:20px; }
+.msg--a .msg__b li{ margin:4px 0; }
