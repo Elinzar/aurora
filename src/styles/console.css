@@ -266,7 +266,7 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
   color: color-mix(in oklch, var(--fg) 92%, transparent); text-wrap: pretty;
 }
 .msg--a .msg__b em{ font-style: normal; color: var(--accent); }
-.msg--a .msg__b b{ font-weight: 600; }
+.msg--a .msg__b b, .msg--a .msg__b strong{ font-weight: 600; color: var(--accent); }
 .msg--a .msg__b code, .msg--u .msg__b code{
   font-family: var(--font-mono); font-size: .86em; color: var(--fg);
   border: var(--hair) solid var(--border); padding: 1px 5px;

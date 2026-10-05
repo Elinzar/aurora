@@ -54,3 +54,9 @@ Use WebKit through local compatible launcher. Cover cancellation during initial 
 - [x] Keep dashboard full width regardless of floating chat placement.
 - [x] Default Settings/chat name from the signed-in OpenAI identity; custom name takes precedence, empty resets to account name or Tu.
 - [x] Check layout and name behavior; rebuild desktop and synchronize production.
+
+## Follow-up: accents and highlight text
+- [x] Restore bold and italic emphasis through the selected accent.
+- [x] Format highlight and resumed-history messages consistently.
+- [x] Measure highlight text with Pretext before placement.
+- [x] Check all accents, history formatting and safe text; rebuild and sync production.

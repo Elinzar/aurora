@@ -55,7 +55,7 @@
    holding a serif, which made the annotation read as a quotation from
    somewhere else. Figures stay mono and tabular. */
 .pin__notx{ margin-top: 9px; font-family: var(--font-ui); font-size: 14px; line-height: 1.55; color: color-mix(in oklch, var(--fg) 90%, transparent); }
-.pin__notx b{ font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing:-.01em; }
+.pin__notx b, .pin__notx strong{ color:var(--accent); font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing:-.01em; }
 .pin__ix{ font-size: 10px; padding: 0 3px; color: color-mix(in oklch, var(--accent) 78%, var(--fg)); }
 .spotbar{
   position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 124; display: none;
@@ -80,3 +80,5 @@
 .note{ font-family: var(--font-mono); font-size: 11px; color: var(--muted); line-height:1.7; max-width: 62ch; letter-spacing:.01em; }
 .stack{ display:flex; flex-direction: column; gap: 14px; }
 .foot{ margin-top: 70px; border-top: var(--hair) solid var(--border); padding-top: 22px; display:flex; gap: 30px; flex-wrap: wrap; }
+
+.pin__notx em{ font-style:normal; color:var(--accent); }

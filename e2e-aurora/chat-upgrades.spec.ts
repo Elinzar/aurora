@@ -61,7 +61,7 @@ test('the welcome replaces demo chat, fades as soon as the person types, and res
   await expect(welcome).toHaveAttribute('inert', '');
   await expect(welcome).toHaveCount(0);
 
-  await answerWith(page, 'Quedó clara y ordenada.');
+  await answerWith(page, 'Quedó **clara** y ordenada.');
   await page.click('#ask button[type=submit]');
   await expect(page.locator('.msg--a .msg__b').filter({ hasText:'Quedó clara y ordenada.' })).toHaveCount(1);
   await page.waitForFunction(() => localStorage.getItem('av.vault.chats')?.startsWith('av1.') === true);
@@ -75,6 +75,7 @@ test('the welcome replaces demo chat, fades as soon as the person types, and res
   await history.click();
   await expect(page.locator('.msg--u .msg__b').filter({ hasText:'¿Cómo quedó mi lectura?' })).toHaveCount(1);
   await expect(page.locator('.msg--a .msg__b').filter({ hasText:'Quedó clara y ordenada.' })).toHaveCount(1);
+  await expect(page.locator('.msg--a .msg__b b')).toHaveText('clara');
   expect(await page.evaluate(() => (window as any).AV.sdk.memory().map((row: any) => row.role))).toEqual(['user', 'assistant']);
 });
 

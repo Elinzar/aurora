@@ -1,3 +1,4 @@
+import { mdToHtml } from '../prose.js';
 import { newConversation } from '../chat-history.js';
 import { P, setAccountName } from '../../app/prefs.js';
 import { revealEnd } from '../stream-reveal.js';
@@ -300,13 +301,6 @@ async function runTurn(text){
   } finally { clearThinking(); working = false; workingUI(false); }
 }
 
-function mdToHtml(text){
-  let out = esc(String(text || ''));
-  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-  out = out.replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-  return out.replace(/\n{2,}/g, '<br><br>').replace(/\n/g, ' ');
-}
 
 function scopesLine(){
   const s = (SESSION && SESSION.scope) || SCOPE_IDENTITY;

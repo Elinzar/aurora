@@ -1,3 +1,4 @@
+import { mdToHtml } from '../prose.js';
 import { P } from '../../app/prefs.js';
 import { TX } from '../../data/state.js';
 import { Spot } from '../../spot/spot.js';
@@ -17,7 +18,7 @@ function visible(id){
   return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && rect.bottom > 54 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
 }
 function action(message, label, run){
-  const node = push('msg--a', 'Aurora', esc(message || 'Puedo mostrártelo en pantalla.'));
+  const node = push('msg--a', 'Aurora', mdToHtml(message || 'Puedo mostrártelo en pantalla.'));
   const button = document.createElement('button'); button.type = 'button'; button.className = 'link link--acc'; button.textContent = label;
   button.addEventListener('click', run);
   const controls = document.createElement('div'); controls.className = 'msg__act'; controls.appendChild(button); node.querySelector('.msg__b').appendChild(controls);
@@ -32,7 +33,7 @@ export function present(args){
     if(!ids.length) return { ok:false, reason:'not-found', reason_es:'Ese objetivo no existe. Buscalo con inspect_ledger kind screen.' };
     const inferred = document.getElementById(ids[0])?.closest('.view')?.id.replace('view-','');
     if(step.view && !['pulso','orbita','registro'].includes(step.view)) return { ok:false, reason:'bad-view', reason_es:'Esa vista no existe.' };
-    steps.push({ targets:ids, view:step.view || inferred, label:String(step.label || '').slice(0,100), note:esc(String(step.message || '').slice(0,600)) });
+    steps.push({ targets:ids, view:step.view || inferred, label:String(step.label || '').slice(0,100), note:mdToHtml(String(step.message || '').slice(0,600)) });
   }
   if(P.navigation === 'off') return { ok:true, presented:false, reason:'preference-off', note:'La persona prefiere sólo texto; explicá en el chat.' };
   const start = () => {

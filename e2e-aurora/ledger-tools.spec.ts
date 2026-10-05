@@ -214,3 +214,31 @@ test('Stop cancels a pending write confirmation without changing movements', asy
   await expect(page.getByRole('button', { name:'Enviar', exact:true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).AV.sdk.tool('inspect_ledger').run({ kind:'rows', contains:'QA café' }).then((result:any) => result.rows[0].category))).not.toBe('Nunca aplicar');
 });
+
+test('chat emphasis and Pretext highlight notes follow every selected accent', async ({ page }) => {
+  await boot(page);
+  await expect(page.locator('#chat-home')).toBeVisible();
+  await page.evaluate(async () => {
+    const { P } = await import(String('/src/app/prefs.js'));
+    const { push } = await import(String('/src/agent/places.js'));
+    const { mdToHtml } = await import(String('/src/agent/prose.js'));
+    P.navigation = 'auto'; P.tourFinish = 'manual'; P.notes = true;
+    push('msg--a', 'Aurora', mdToHtml('La **categoría principal** y *este importe*.'));
+    await (window as any).AV.sdk.tool('present_insight').run({ steps:[{ ids:['pulso-rings'], message:'Revisá **esta categoría** y *este importe*. <img src=x onerror=alert(1)>', label:'Tu lectura' }] });
+  });
+  const note = page.locator('.pin__notx');
+  await expect(note).toBeVisible();
+  await expect(note).toHaveAttribute('data-text-layout', 'pretext');
+  await expect(note.locator('b')).toHaveText('esta categoría');
+  await expect(note.locator('img')).toHaveCount(0);
+  for(const accent of ['gold','jade','cobalt']){
+    await page.evaluate(accent => document.documentElement.dataset.accent = accent, accent);
+    const colors = await page.evaluate(() => {
+      const reference = document.createElement('span'); reference.style.color = 'var(--accent)'; document.body.appendChild(reference);
+      const expected = getComputedStyle(reference).color; reference.remove();
+      return { expected, actual:Array.from(document.querySelectorAll('.msg--a .msg__b b,.msg--a .msg__b em,.pin__notx b,.pin__notx em')).map(node => getComputedStyle(node).color) };
+    });
+    expect(colors.actual.length).toBe(4);
+    for(const color of colors.actual) expect(color).toBe(colors.expected);
+  }
+});
