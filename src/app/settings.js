@@ -39,7 +39,12 @@ const SCHEMA = {
   density:  { def:'roomy',  opts:['roomy','compact'] },
   motion:   { def:'full',   opts:['full','calm'] },
   notes:    { def:true,     opts:[true,false] },
-  autoPoint:{ def:false,    opts:[true,false] }
+  autoPoint:{ def:false, opts:[true,false] },
+  name:{ def:'', opts:null },
+  navigation:{ def:'button', opts:['auto','soft','button','off'] },
+  tourStart:{ def:'auto', opts:['auto','button'] },
+  tourFinish:{ def:'auto', opts:['auto','manual'] },
+  tourPace:{ def:2400, opts:[1600,2400,4000] }
 };
 const SET = {};
 /** The agent narrates a setting change; the dialog owns the key.
@@ -52,7 +57,7 @@ function load(){
   try { d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { d = {}; }
   for(const k in SCHEMA){
     const o = SCHEMA[k].opts;
-    SET[k] = o.indexOf(d[k]) >= 0 ? d[k] : SCHEMA[k].def;
+    SET[k] = !o ? String(d[k] || '').trim().slice(0,60) : o.indexOf(d[k]) >= 0 ? d[k] : SCHEMA[k].def;
   }
 }
 function persist(){ writeStore(KEY, SET); }
@@ -74,13 +79,15 @@ function apply(repaint){
      already asked for less movement. The rule lives in setMotion(). */
   setMotion(SET.motion);
   /* Publish the two facts the agent and the spotlight read. */
-  P.notes = SET.notes; P.autoPoint = SET.autoPoint;
+  Object.assign(P, SET);
+  document.querySelectorAll('.msg--u').forEach(message => { const name = P.name || 'Tu'; message.setAttribute('aria-label', name); message.querySelector('.msg__t').textContent = name; });
   readTokens();
   if(repaint !== false){ Veil.theme(); redrawAll(); }
 }
 function set_(key, val){
   if(SET[key] === val) return;
   SET[key] = val; persist(); apply(); sync(); onChange(key);
+  window.dispatchEvent(new Event('av:preferences'));
 }
 
 /* ---------------------------------------------------------------
@@ -142,8 +149,10 @@ async function clearData(reload){
      repeated your merchants back to you — sitting on disk. */
   await erase('extract');
   await erase('thread');
+  await erase('chats');
   await erase('maps');
   await erase('extracts');
+  window.dispatchEvent(new Event('av:data-cleared'));
   TX.txns = []; TX.loaded = false; TX.source = ''; TX.demo = false;
   if(reload === false){
     /* The agent clearing the extract is not the user throwing the app away:
@@ -191,10 +200,13 @@ function render(){
     '</div>' +
 
     '<div class="sgroup"><div class="sgroup__k"><span class="micro">Comportamiento</span><hr class="rule"></div>' +
+    srow('Tu nombre', 'Así aparecés en la conversación. Vacío usa Tu.', '<input class="sinput" id="set-name" maxlength="60" value="' + esc(SET.name) + '" placeholder="Tu" aria-label="Tu nombre">') +
+    srow('Intervención en pantalla', 'Automática navega y señala; suave señala lo visible sin mover la pantalla; botón espera tu clic; desactivada responde sólo en el chat.', segCtl('navigation', [['auto','Auto'],['soft','Suave'],['button','Botón'],['off','No']])) +
+    srow('Inicio de recorridos', 'Los recorridos empiezan solos o esperan un botón en el chat.', segCtl('tourStart', [['auto','Auto'],['button','Botón']])) +
+    srow('Final de recorridos', 'Avanzar y terminar solos, o recorrer con las flechas.', segCtl('tourFinish', [['auto','Auto'],['manual','Manual']])) +
+    srow('Ritmo del recorrido', 'Tiempo de lectura por paso.', segCtl('tourPace', [[1600,'Ágil'],[2400,'Normal'],[4000,'Pausado']])) +
     srow('Anotaciones', 'La explicación que escribe al lado de lo que señala. Apagada, el halo sigue encerrando y sólo queda el marco.',
       sw('notes', 'Mostrar anotaciones al señalar')) +
-    srow('Señalar sin pedirlo', 'Cuando está activa, toda respuesta del agente que tenga una región en pantalla la encircla de inmediato, sin que tengas que tocar el botón.',
-      sw('autoPoint', 'Señalar automáticamente')) +
     '</div>' +
 
     '<div class="sgroup"><div class="sgroup__k"><span class="micro">Datos</span><hr class="rule"></div>' +
@@ -203,7 +215,7 @@ function render(){
     '<button class="sbtn" type="button" id="set-export">Descargar CSV</button>' +
     '<button class="sbtn sbtn--danger" type="button" id="set-reset">Borrar</button>' +
     '</div></div>' + dataBlock() +
-    '<div class="srow__d" style="grid-column:1/-1;margin-top:14px">El extracto se procesa entero en el navegador y no se sube a ningún servidor. Queda cifrado en este dispositivo: ' +
+    '<div class="srow__d" style="grid-column:1/-1;margin-top:14px">Los archivos se leen en este dispositivo. Al conversar, Aurora envía a OpenAI tu pregunta y los datos necesarios para responder. El extracto y las conversaciones quedan cifrados aquí: ' +
     (vaultState().mode === 'host'
       ? 'la clave vive en el almacén de credenciales del sistema y nunca entra a la página.'
       : vaultState().mode === 'browser'
@@ -222,12 +234,14 @@ function render(){
 
   $('#set-body').addEventListener('click', e => {
     const b = e.target.closest('.sseg button'); if(!b) return;
-    set_(b.closest('.sseg').dataset.set, b.dataset.v);
+    const key = b.closest('.sseg').dataset.set;
+    set_(key, key === 'tourPace' ? Number(b.dataset.v) : b.dataset.v);
   });
   $('#set-body').addEventListener('change', e => {
     const i = e.target.closest('[data-sw]'); if(!i) return;
     set_(i.dataset.sw, i.checked);
   });
+  $('#set-name')?.addEventListener('change', event => set_('name', event.target.value.trim().slice(0,60)));
   const ex = $('#set-export'); if(ex) ex.addEventListener('click', exportCsv);
   const rs = $('#set-reset'); if(rs) rs.addEventListener('click', () => { resetData(); });
   /* The connection group goes FIRST, above Apariencia. Whether the agent

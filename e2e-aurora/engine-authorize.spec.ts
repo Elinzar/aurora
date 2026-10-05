@@ -115,7 +115,8 @@ test('la pantalla de OpenAI abre con la URL que arma la app', async ({ page }) =
       await p.goto(built.url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
       await p.waitForTimeout(4500);
       const v = await readVerdict(p);
-      if (!v.code) {
+      const loginForm = await p.locator('input[type="email"], input[name="username"]').count();
+      if (!v.code && loginForm > 0) {
         /* Asserted on the PATH and on the absence of an error, never on the
            prose: the page is localized, and this suite runs as `es-UY`, so a
            Spanish log-in page is the correct result. An earlier version of
@@ -124,7 +125,7 @@ test('la pantalla de OpenAI abre con la URL que arma la app', async ({ page }) =
         expect(v.path, 'OpenAI debe mostrar su pantalla de acceso, no un error').toMatch(/\/(log-?in|sign-?in|authorize)/i);
         return;
       }
-      seen.push(`intento ${attempt}: ${v.code}${v.requestId ? ' request_id=' + v.requestId : ''}`);
+      seen.push(`intento ${attempt}: ${v.code || 'no-login-form'}${v.requestId ? ' request_id=' + v.requestId : ''}`);
       /* A fresh PKCE/state/nonce per attempt, as the RFC and the docs want. */
       await p.waitForTimeout(15_000);
     } finally {

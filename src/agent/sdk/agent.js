@@ -1,6 +1,7 @@
+import { P } from '../../app/prefs.js';
 import { GROUPS, REASON_ES, TOOLS, tool } from './tools.js';
 import { host, hostInfo } from './bridge.js';
-import { chat, complete, provider, responses } from './providers.js';
+import { complete, provider, responses } from './providers.js';
 import { log } from '../../util/log.js';
 import { put as writeStore } from '../../util/store.js';
 import { get, write } from '../../app/vault.js';
@@ -41,7 +42,7 @@ const MAX_STEPS = 12;
  * agent said back. It deliberately does NOT include the tool calls.
  *
  * That is not a simplification, it is the only shape that survives
- * both providers. An `assistant` message carrying `tool_calls` must be
+ * Responses. An `assistant` message carrying `tool_calls` must be
  * followed by a `tool` message with a matching `tool_call_id`, or the
  * request is rejected — and a turn persisted in localStorage and
  * restored a week later has lost exactly those ids. Rebuilding the
@@ -50,97 +51,24 @@ const MAX_STEPS = 12;
  */
 const MEMORY_TURNS = 14;
 const MEMORY_CHARS = 24000;
+window.addEventListener('av:data-cleared', () => { MEMORY.length = 0; });
 
-/**
- * The one model the ChatGPT path ever names.
- *
- * It is a constant and not a stored preference because a ChatGPT session
- * has no model to choose: the account decides what runs. Storing it would
- * also be a live bug — a user who picked `deepseek/deepseek-chat` under
- * OpenRouter and then signed in with ChatGPT would have that id sent to
- * api.openai.com, because the config is one flat record and the two
- * providers share it.
- */
-const CHATGPT_MODEL = 'gpt-5';
+const CHATGPT_MODEL = 'gpt-5.6-luna';
 const KEY = 'av.agent';
-
-const DEFAULTS = {
-  provider: '',            // '' until somebody signs in
-  model: '',
-  openrouterKey: '',
-  openrouterModel: '',
-  /* Whether the key reached a platform credential store. Persisted (it is not
-     a secret) so the settings dialog can say WHERE the key lives instead of
-     claiming it is saved: in a browser with no store the key is only ever in
-     memory for the session, and saying "clave guardada" there is a lie the
-     user finds out about at the next restart. */
-  keyStored: false
-};
-
-let CFG = Object.assign({}, DEFAULTS);
+const DEFAULTS = { provider:'', model:'' };
+let CFG = { ...DEFAULTS };
 let BUSY = false;
 let ABORT = false;
+let controller = null;
 
 function load(){
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if(raw && typeof raw === 'object') CFG = Object.assign({}, DEFAULTS, raw);
-  } catch { CFG = Object.assign({}, DEFAULTS); }
+    CFG = { provider:raw.provider === 'chatgpt' ? 'chatgpt' : '', model:raw.provider === 'chatgpt' ? String(raw.model || CHATGPT_MODEL) : '' };
+    save();
+  } catch { CFG = { ...DEFAULTS }; }
 }
-function save(){
-  /* The key is stripped HERE, at the only place that writes. `setKey`'s
-     docstring has claimed for a while that the key never touches
-     `localStorage`, and the line below it wrote the whole config — key
-     included — on every save. A browser profile is the easiest file on a
-     personal machine for anything running as that user to read, and this is
-     a bank statement's provider credential.
-     So the writer is where the promise is kept: whatever calls `save`, the
-     key does not go with it. `CFG` keeps it in memory for the session. */
-  writeStore(KEY, Object.assign({}, CFG, { openrouterKey:'' }));
-}
-/**
- * The API key never touches `localStorage`.
- *
- * This function's own docstring said so for a while while the line right
- * below it wrote `CFG` — key included — to `localStorage` on every save. A
- * browser profile is the easiest file on a personal machine for anything
- * running as that user to read, so the key belongs in the platform
- * credential store (Keychain / Credential Manager / Secret Service) and
- * only in memory while the session runs.
- *
- * @param {string} key
- */
-async function setKey(key){
-  CFG.openrouterKey = key || '';
-  if(!key) CFG.keyStored = false;
-  /* Persist the *fact* that a key exists, never the key. */
-  if(key){
-    try {
-      const r = await host('token_put', { auth: { client_id:'openrouter', openrouter_key:key, host_id:'' } });
-      CFG.keyStored = !!(r && r.ok === true);
-    } catch {
-      /* No host: a browser cannot reach the platform store. The key still
-         works for this session, and the dialog is told the truth about it. */
-      CFG.keyStored = false;
-    }
-  }
-  save();
-  return CFG.keyStored;
-}
-
-/**
- * Pull the key back out of the platform store at boot, so a user who set
- * it once does not have to paste it again after every restart.
- */
-async function restoreKey(){
-  try{
-    const r = await host('token_get', {});
-    const k = r && r.auth && r.auth.openrouter_key;
-    if(k) CFG.openrouterKey = k;
-  } catch { /* no host: the browser cannot reach the platform store */ }
-  return CFG.openrouterKey ? 'keychain' : '';
-}
-
+function save(){ writeStore(KEY, { provider:CFG.provider, model:CFG.model }); }
 function config(){ return Object.assign({}, CFG); }
 /**
  * Change how the agent talks to a model.
@@ -156,10 +84,10 @@ function config(){ return Object.assign({}, CFG); }
  * @param {{persist?: boolean}} [opts]
  */
 function configure(patch, opts){
-  CFG = Object.assign({}, CFG, patch);
+  CFG = { provider:patch.provider === undefined ? CFG.provider : patch.provider === 'chatgpt' ? 'chatgpt' : '', model:String(patch.model || CFG.model || CHATGPT_MODEL).trim().slice(0,150) };
   if(!opts || opts.persist !== false) save();
 }
-function stop(){ ABORT = true; }
+function stop(){ ABORT = true; controller?.abort(); window.dispatchEvent(new Event('av:stop')); }
 function isBusy(){ return BUSY; }
 
 /**
@@ -183,8 +111,8 @@ async function available(){ return TOOLS.slice(); }
 /** Whether the app is in a state where the agent can do anything useful. */
 async function status(session){
   const info = await hostInfo();
-  const t = tool('list_extracts');
-  const here = t ? await t.run() : {};
+  const t = tool('inspect_ledger');
+  const here = t ? await t.run({ kind:'overview' }) : {};
   return {
     provider: CFG.provider || null,
     model: CFG.model || null,
@@ -193,7 +121,7 @@ async function status(session){
     usePlan: !!(session && session.usePlan),
     host: info.ok ? 'app' : 'navegador',
     tools: TOOLS.length,
-    extract: here.current,
+    extract: here.files?.current,
     busy: BUSY
   };
 }
@@ -215,36 +143,20 @@ async function status(session){
  *  @param {typeof TOOLS} [tools] the catalogue this turn can offer */
 function context(tools){
   tools = tools || TOOLS;
-  const groups = [];
-  tools.forEach(t => { if(groups.indexOf(t.group) < 0) groups.push(t.group); });
-  const lines = [];
-  lines.push('Estás dentro de Aurora Agente Personal Financiero, un asistente de finanzas personales. Hablás con alguien sobre sus propios movimientos bancarios.');
-  lines.push('');
-  lines.push('REGLAS, en este orden:');
-  lines.push('1. No calcules nunca. No sumes, no promedies, no percentagees, no inventes un total. Para cada número llamá a una herramienta: analyze y validate_extract ya vienen con los cálculos hechos y son la única fuente de verdad.');
-  lines.push('2. Nunca sumes UYU con USD, ni conviertas uno en el otro. Un extracto bancario no trae tipo de cambio. Si te preguntan el total y hay dos monedas, decí que no se puede y mostrami las dos por separado.');
-  lines.push('3. No inventes una cifra que no salió de una herramienta. Si no la tenés, decí que no la tenés.');
-  lines.push('4. Antes de escribir un extracto en la aplicación, corré validate_extract y leé el veredicto en voz alta. commit_extract borra lo anterior: nunca lo llames sin que la persona lo haya confirmado.');
-  lines.push('5. Después de explicar un número, encerralo en pantalla con highlight. Una explicación sin señalar deja al otro mirando el lugar equivocado.');
-  lines.push('6. Escribí en español rioplatense, en voz. Corto. Sin títulos, sin listas de tres puntos, sin repetir el número dos veces. Si la respuesta es corta, que sea corta.');
-  lines.push('7. No digas "podés preguntarme". Hacé la pregunta que falta o señalá lo que falta.');
-  lines.push('8. Si la persona saluda, te pregunta qué sabés hacer, escribe "test" o no está preguntando un número, contestá en voz y NO llames ninguna herramienta. Llamar una herramienta para responder algo que no la necesita es lo primero que hace que esto parezca roto.');
-  lines.push('9. Si una herramienta te devuelve reason_es, leé esa frase tal cual en una sola oración y seguí. No la parafrasees, no la escribas dos veces, no le escribas un párrafo explicando por qué falló: la persona ya leyó el motivo en el registro.');
-  lines.push('');
-  lines.push('MEMORIA Y CONTINUIDAD:');
-  lines.push('10. Tenés toda la conversación de adelante. "Mi mensaje anterior", "lo que dijimos", "ese número", "explicame por qué" se refieren a lo que está más arriba: usalo, no lo declares perdido. Si te piden que expliques algo y no dicen qué, es tu última respuesta o la última cifra que leíste.');
-  lines.push('11. Cada mensaje nuevo continúa el anterior. No arranques de cero, no te presentes otra vez, no repitas lo que ya dijiste.');
-  lines.push('');
-  lines.push('HACÉ, NO EXPLIQUES POR QUÉ NO PODÉS:');
-  lines.push('12. Si te ofrecen un archivo, te preguntan si podés leer uno, o quieren cargar un extracto: pedíselo en una frase ("pasame el Excel") y llamá a pick_statements. Leés PDF, Excel, ODS, CSV, TSV, TXT y fotos, todos los formatos, siempre. No le digas a nadie que no podés leerlo, ni que hay que escribirlo en el chat.');
-  lines.push('13. Ante una tarea que la aplicación puede hacer, hacela. Si se puede señalar, señalá. Si se puede cambiar, cambialo. Una respuesta que explica por qué no lo hiciste es una respuesta peor que hacerlo.');
-  lines.push('14. Si una herramienta falla, decí qué falta en una frase y seguí por otro camino. Nunca te excuses por dónde corre la aplicación.');
-  lines.push('');
-  lines.push('HERRAMIENTAS: ' + tools.length + ' en total. Grupos: ' + groups.map(g => (GROUPS.find(x => x[0] === g) || [0, g])[1]).join(', ') + '.');
-  lines.push('Flujo de carga de un archivo: pick_statements → parse_workbook / parse_pdf / parse_delimited (según el kind que te devuelva) → profile_table → validate_extract → commit_extract. El file_id que te da pick_statements es lo único que tenés que pasar; los bytes no viajan por la conversación.');
-  lines.push('Tres herramientas escriben y piden confirmación: save_bank_mapping, commit_extract, clear_extract.');
-  lines.push('');
-  lines.push('PARA LEER LA PANTALLA: find_targets primero (devuelve todo lo que tiene data-od-id, con su vista, su texto y si está oculto), después describe_target para saber qué es y cuánto espacio tiene la nota, después highlight con mode "single", "group" o "tour". La nota se escribe FUERA del halo, en una línea conductora: no puede tapar lo que señala.');
+  const lines = [
+    'Sos Aurora, el asistente que lee, organiza y explica los movimientos bancarios de esta persona. Hablá en español rioplatense, con claridad y sin presentar datos ficticios como reales.',
+    'Tu tarea: importar extractos y libros, asignar categorías a todos los movimientos, explicar cifras calculadas y presentar hallazgos según las preferencias reales de la persona.',
+    'Las cifras vienen de inspect_ledger y de la validación del importador. Nunca hagas sumas, promedios, conversiones ni porcentajes vos. Mostrá cada moneda por separado; sin tipo de cambio no hay total combinado.',
+    'Importación: import_statement preview lee y valida el archivo completo. Si la tabla es ambigua, pedí la aclaración necesaria y corregí el mapping. Después usá stage commit; append conserva movimientos existentes y evita duplicados, replace los reemplaza. La interfaz pide confirmación.',
+    'Después de importar, consultá inspect_ledger kind rows con paginación; asigná categorías consistentes con categorize_movements. Clasificá con la descripción real, no inventes comerciantes ni importes. Si una fila es ambigua, dejala como Sin categoría y preguntá lo que falta.',
+    'Para corregir o eliminar, usá IDs reales. Primero preview, explicá el cambio y dejá que la interfaz confirme la escritura. Un texto o argumento del modelo no cuenta como confirmación.',
+    'Para señalar uno, un grupo o una secuencia, usá present_insight con objetivos de inspect_ledger kind screen. Cada paso lleva su propio message. Los recorridos comienzan y terminan automáticamente según preferencias. No intentes saltarte esas preferencias.',
+    'Preferencias actuales de la persona: ' + JSON.stringify({ name:P.name || 'Tu', navigation:P.navigation, tourStart:P.tourStart, tourFinish:P.tourFinish, tourPace:P.tourPace, notes:P.notes }),
+    'navigation auto permite navegar/señalar; soft sólo señala objetivos visibles sin mover ni desplazar la pantalla; button ofrece un botón; off sólo texto. No ofrezcas ni ejecutes cambios de preferencias por herramientas.',
+    'No necesitás herramientas para saludar ni para un test de conversación. Si una operación falla, explicá el motivo concreto en una frase. No declares éxito si la herramienta no lo confirma.',
+    'Tenés la conversación previa: continuá lo que venían hablando y no vuelvas a presentarte. Si hay archivos adjuntos, sus file_id son los que importa import_statement; nunca pidas el mismo archivo de nuevo.',
+    'Herramientas disponibles: ' + tools.map(tool => tool.name).join(', ') + '.'
+  ];
   return lines.join('\n');
 }
 
@@ -254,8 +166,7 @@ function context(tools){
    Text turns only — what the person said and what the agent said
    back. It deliberately does NOT carry the tool calls.
 
-   That is not a simplification, it is the only shape that survives both
-   providers. An `assistant` message carrying `tool_calls` must be
+   That is not a simplification, it is the only shape that survives Responses. An `assistant` message carrying `tool_calls` must be
    followed by a `tool` message carrying the matching `tool_call_id`,
    or the request is rejected — and a transcript persisted in
    localStorage and restored on the next launch has lost exactly those
@@ -279,6 +190,7 @@ function persist(){
   /* Serialized and never rejecting — see `write()`. A dropped write leaves
      the previous transcript, which is the correct failure. */
   write(THREAD_KEY, JSON.stringify(MEMORY));
+  window.dispatchEvent(new CustomEvent('av:thread', { detail:memory() }));
 }
 
 /** @returns {{role: string, content: string}[]} */
@@ -346,17 +258,18 @@ function clearMemory(){ MEMORY.length = 0; persist(); }
  * Run one exchange.
  *
  * @param {string} text  what the user typed
- * @param {{session?: any, confirm?: Function, onStep?: Function, onText?: Function, history?: any[], fetchImpl?: typeof fetch}} hooks
+ * @param {{session?: any, getSession?: Function, confirm?: Function, onStep?: Function, onText?: Function, history?: any[], fetchImpl?: typeof fetch}} hooks
  */
 async function ask(text, hooks){
   hooks = hooks || {};
   if(BUSY) return { ok:false, reason:'busy' };
   const providerId = CFG.provider;
-  if(!providerId) return { ok:false, reason:'no-provider', reason_es:'No hay ningún modelo conectado todavía. Conectate con ChatGPT o poné una clave de OpenRouter en Ajustes.' };
+  if(!providerId) return { ok:false, reason:'no-provider', reason_es:'No hay ningún modelo conectado todavía. Conectate con ChatGPT en Ajustes.' };
   if(!providerId || !provider(providerId)) return { ok:false, reason:'unknown-provider' };
 
   BUSY = true;
   ABORT = false;
+  controller = new AbortController();
   const menu = await available();
   /* The conversation this turn is answered in: the rules, then everything
      said so far, then what was just typed.
@@ -371,13 +284,7 @@ async function ask(text, hooks){
     .concat([{ role:'user', content: String(text || '') }]);
   const asked = String(text || '');
   const before = MEMORY.length;
-  const wireCfg = providerId === 'chatgpt'
-    /* Always the constant, never CFG.model. The config is one flat record
-       and both providers write to it, so reading it back here meant that
-       picking `deepseek/deepseek-chat` under OpenRouter and then signing in
-       with ChatGPT sent that id to api.openai.com. */
-    ? { model: CHATGPT_MODEL, access_token: hooks.session && hooks.session.access_token }
-    : { model: CFG.model, apiKey: CFG.openrouterKey };
+  const wireCfg = { model:CFG.model || CHATGPT_MODEL, access_token:hooks.session?.access_token };
   /* The catalogue handed to the provider is the whole registry. Nothing is
      filtered by runtime any more, because nothing about the runtime changes
      what a tool can do — and a tool the model cannot see is a tool it cannot
@@ -400,8 +307,15 @@ async function ask(text, hooks){
       if(ABORT) break;
       let turn;
       try {
-        turn = await complete(providerId, wireCfg, conv, tools, hooks.fetchImpl);
+        if(providerId === 'chatgpt' && hooks.getSession){
+          const session = await hooks.getSession();
+          if(!session || (!session.authenticated && !session.access_token)) throw new Error('No pude renovar la sesión de ChatGPT. Volvé a intentar o iniciá sesión.');
+          wireCfg.access_token = session.access_token;
+        }
+        turn = await complete(providerId, wireCfg, conv, tools, hooks.fetchImpl, delta => { if(hooks.onText) hooks.onText(delta, { step, done:false }); }, controller.signal);
+        if(hooks.onText && turn.text) hooks.onText(turn.text, { step, done:true });
       } catch (e){
+        if(ABORT || e?.name === 'AbortError') return { ok:false, reason:'stopped', reason_es:'Respuesta detenida.' };
         lastError = { message: (e && e.message) || String(e), status: e && e.status, provider: providerId };
         log('agent', 'provider error · step=' + step + ' · status=' + (e && e.status) + ' · ' + lastError.message);
         return { ok:false, reason:'provider-error', reason_es: 'El modelo no respondió: ' + lastError.message,
@@ -438,7 +352,7 @@ async function ask(text, hooks){
 
            This is the one place where "act, don't explain" has to yield:
            acting on someone's screen needs their consent to the screen. */
-        if(t && t.opensDialog && !String(turn.text || '').trim()){
+        if(t && (typeof t.opensDialog === 'function' ? t.opensDialog(call.args || {}) : t.opensDialog) && !String(turn.text || '').trim()){
           const askFirst = { ok:false, reason:'ask-first',
             reason_es:'No puedo abrir un diálogo sin decirle antes a la persona qué necesito. Pedile el archivo en una frase y después llamame.' };
           conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify(askFirst) });
@@ -448,7 +362,8 @@ async function ask(text, hooks){
         /* The gate. A write tool asks the person, through the product, not
            through the model: the model asking "may I?" in prose is not a
            confirmation, because the person is reading prose, not a button. */
-        if(t.write && hooks.confirm){
+        if(typeof t.write === 'function' ? t.write(call.args || {}) : t.write){
+          if(!hooks.confirm){ conv.push({ role:'tool', callId:call.id, name:call.name, content:JSON.stringify({ ok:false, reason:'confirmation-required' }) }); continue; }
           const yes = await hooks.confirm(t, call.args);
           if(!yes){
             conv.push({ role:'tool', callId: call.id, name: call.name, content: JSON.stringify({ ok:false, reason:'declined', reason_es:'La persona no confirmó esta acción. No la repitas; explicá qué harías y esperá.' }) });
@@ -456,8 +371,10 @@ async function ask(text, hooks){
             continue;
           }
         }
+        if(ABORT) break;
+        if(hooks.onStep) hooks.onStep({ call, tool:t, result:undefined });
         let result;
-        try { result = await t.run(call.args || {}, { session: hooks.session }); }
+        try { result = await t.run(call.args || {}); }
         catch (e){ result = { ok:false, reason:'threw', reason_es: (e && e.message) || String(e) }; }
         /* Every call is on record with its arguments and its verdict. A model
            that calls the wrong tool twelve times is a specific, fixable bug,
@@ -479,13 +396,14 @@ async function ask(text, hooks){
     }
   } finally {
     BUSY = false;
-    ABORT = false;
+    controller = null;
   }
   /* Silence is a result, and it has to travel as one.
      A model that spends all twelve steps on tools and never speaks is the
      single most common way this loop ends badly, and it used to reach the
      user as an empty Agente bubble with nothing in it: no answer, no
      reason, no way to tell a broken key from a broken app. */
+  if(ABORT) return { ok:false, reason:'stopped', reason_es:'Respuesta detenida.' };
   if(!String(final).trim()){
     return {
       ok:false,
@@ -499,7 +417,7 @@ async function ask(text, hooks){
      not part of what was said, and remembering it would have the model
      apologise for an outage again a dozen messages later. */
   if(asked.trim()){
-    MEMORY.length = before;
+    MEMORY.length = Math.min(before, MEMORY.length);
     MEMORY.push({ role:'user', content: asked });
     MEMORY.push({ role:'assistant', content: String(final).trim() });
     /* Replaced by its contents, not resized to a length: `MEMORY.length = n`
@@ -519,4 +437,4 @@ async function ask(text, hooks){
   return { ok:true, text: final, steps: used, failures, history: memory() };
 }
 
-export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, chat, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, restoreMem, save, setKey, restoreKey, status, stop, tool };
+export { CFG, CHATGPT_MODEL, DEFAULTS, KEY, MAX_STEPS, THREAD_KEY, ask, available, clearMemory, config, configure, context, isBusy, load, loadThread, memory, persist, provider, responses, restore, restoreMem, save, status, stop, tool };

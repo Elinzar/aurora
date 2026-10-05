@@ -1,3 +1,4 @@
+import { streamResponse, mockChatGPT, responseText, responseCall } from './chatgpt-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 
@@ -25,13 +26,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
  */
 
 const URL_APP = 'http://localhost:4321/index.html';
-const OR = '**/openrouter.ai/api/v1/chat/completions';
-const MODELS = '**/openrouter.ai/api/v1/models';
-
-const say = (content: string) => ({
-  id: 'x', object: 'chat.completion', created: 0, model: 'acme/mini',
-  choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }]
-});
+const OR = '**/api/openai/responses';
+const say = responseText;
 
 type Turn = { say?: string };
 
@@ -39,20 +35,11 @@ async function boot(page: Page, opts: { thread?: unknown; provider?: boolean } =
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  /* The settings panel hydrates the model list from OpenRouter on boot. With
-     a fake key that is a 404, and the resulting console error is not a
-     defect of anything under test. Mocked rather than ignored, so the console
-     stays meaningful. */
-  await page.route(MODELS, r => r.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({ data: [{ id: 'acme/mini', name: 'Mini', context_length: 100000,
-      pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] }] })
-  }));
+  await mockChatGPT(page, opts.provider !== false);
   await page.addInitScript((o) => {
     const on = o.provider !== false;
     localStorage.setItem('av.agent', JSON.stringify({
-      provider: on ? 'openrouter' : '', model: on ? 'acme/mini' : '',
-      openrouterKey: on ? 'sk-or-v1-fake' : '', openrouterModel: on ? 'acme/mini' : ''
+      provider:on ? 'chatgpt' : '', model:on ? 'gpt-5' : ''
     }));
     /* Deliberately no `removeItem` here. `addInitScript` runs on EVERY
        navigation, so clearing the thread unconditionally deleted the
@@ -74,10 +61,10 @@ async function watch(page: Page, turns: Turn[]) {
   let n = 0;
   await page.route(OR, route => {
     const body = route.request().postDataJSON();
-    wire.push(body.messages || []);
+    wire.push([{role:'system', content:body.instructions}, ...(body.input || []).map((m:any) => ({...m, content:Array.isArray(m.content) ? m.content.map((c:any) => c.text || '').join('') : m.content}))]);
     const t = turns[Math.min(n, turns.length - 1)];
     n++;
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(say(t.say!)) });
+    route.fulfill({ status: 200, contentType: 'text/event-stream', body: streamResponse(say(t.say!)) });
   });
   return wire;
 }
@@ -170,7 +157,7 @@ test.describe('El agente · memoria', () => {
     const who = await page.evaluate(() =>
       Array.from(document.querySelectorAll('#log .msg')).map((n: any) =>
         ((n.querySelector('.msg__t')?.textContent) || '').trim()));
-    expect(who).toEqual(expect.arrayContaining(['Vos', 'Agente']));
+    expect(who).toEqual(expect.arrayContaining(['Vos', 'Aurora']));
 
     /* And the boot greeting did not announce a fresh conversation into the
        middle of an existing one. */
@@ -394,7 +381,7 @@ test.describe('El agente · el host sin ventana', () => {
     deno = spawn(process.env.DENO_BIN || 'deno',
       ['run', '--allow-read', '--allow-write', '--allow-net', '--allow-env', '--allow-run', '--allow-sys',
         'host/main.js'],
-      { cwd: root, env: { ...process.env, AV_PORT: String(port) }, stdio: 'pipe' });
+      { cwd: root, env: { ...process.env, AV_PORT:String(port), DISPLAY:'', WAYLAND_DISPLAY:'' }, stdio: 'pipe' });
     for (let i = 0; i < 60; i++) {
       try {
         const res = await fetch(`${origin}/healthz`);
@@ -424,13 +411,11 @@ test.describe('El agente · el host sin ventana', () => {
     /* The model has to actually reach for the tool, or the gate is never
        consulted and the test proves nothing about it. */
     await page.route(OR, route => {
-      if(route.request().postDataJSON().messages.some((m: any) => m.role === 'tool'))
-        return route.fulfill({ status: 200, contentType: 'application/json',
-          body: JSON.stringify(say('No lo borro sin que me confirmes.')) });
-      return route.fulfill({ status: 200, contentType: 'application/json',
-        body: JSON.stringify({ id:'x', object:'chat.completion', created:0, model:'acme/mini',
-          choices:[{ index:0, finish_reason:'tool_calls', message:{ role:'assistant', content:null,
-            tool_calls:[{ id:'c1', type:'function', function:{ name:'clear_extract', arguments:'{}' } }] } }] }) });
+      if(route.request().postDataJSON().input.some((m: any) => m.type === 'function_call_output'))
+        return route.fulfill({ status: 200, contentType: 'text/event-stream',
+          body: streamResponse(say('No lo borro sin que me confirmes.')) });
+      return route.fulfill({ status: 200, contentType: 'text/event-stream',
+        body: streamResponse(responseCall('clear_extract', {})) });
     });
     const declined = await page.evaluate(async () => {
       const S = (window as any).AV.sdk;
@@ -473,12 +458,14 @@ test.describe('El agente · el host sin ventana', () => {
     expect(env.host).toBe('deno');
     expect(env.transport).toBe('http');
 
-    /* A real host capability: a stable id, written to disk. */
+    /* Credential and registration operations stay inside Deno. */
     const id = await fetch(`${origin}/api/bridge/host_id`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
     }).then(r => r.json());
-    expect(id.ok).toBe(true);
-    expect(id.id).toBeTruthy();
+    expect(id.ok).toBe(false);
+    const status = await fetch(`${origin}/api/bridge/chatgpt_status`, { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' }).then(r => r.json());
+    expect(status.ok).toBe(true);
+    expect(JSON.stringify(status)).not.toContain('access_token');
 
     /* The route is closed to other origins: it opens the user's dialog. */
     const foreign = await fetch(`${origin}/api/bridge/env`, {

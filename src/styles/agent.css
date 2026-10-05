@@ -26,9 +26,7 @@
 .askc__swap{ font-size: 10px; letter-spacing: .06em; opacity: .85; }
 .askc__swap:hover{ opacity: 1; }
 
-/* One solid primary in this whole surface. The "OpenRouter" path is a
-   text link, not a second button: two filled actions for one intent is
-   a decision the user has to make for no reason. */
+/* Primary ChatGPT sign-in action. */
 .chatgpt{
   display: inline-flex; align-items: center; gap: 10px;
   min-height: 44px; padding: 0 18px;
@@ -155,3 +153,9 @@
   .askc{ padding-top: 10px; }
   .chatgpt{ width: 100%; justify-content: center; }
 }
+.presentation--soft{ animation:soft-focus 2.4s var(--ease) both; outline:var(--hair) solid transparent; outline-offset:6px; }
+@keyframes soft-focus{ 0%,100%{ outline-color:transparent; } 20%,75%{ outline-color:var(--accent); } }
+
+.presentation--manual{ animation:soft-focus-in .3s var(--ease) both; }
+@keyframes soft-focus-in{ from{ outline-color:transparent; } to{ outline-color:var(--accent); } }
+.confirm-preview{ max-height:180px; overflow:auto; padding:10px; border:var(--hair) solid var(--border); font:11px/1.6 var(--font-mono); overflow-wrap:anywhere; }

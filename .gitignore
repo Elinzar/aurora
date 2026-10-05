@@ -12,6 +12,7 @@ playwright-report/
 # deno desktop build output
 host.so
 aurora-veil
+/prod/
 .agentrun.log
 
 # Throwaway diagnostics from a session: a one-off engine probe, a packed-server

@@ -1,3 +1,4 @@
+import { streamResponse, mockChatGPT, responseText } from './chatgpt-fixture';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +27,7 @@ const URL_ = 'http://127.0.0.1:' + PORT + '/index.html';
    ================================================================ */
 
 test.beforeEach(async ({ page }) => {
+  await mockChatGPT(page);
   const errs: string[] = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
@@ -529,21 +531,17 @@ test('18.13 an unsupported file says why, where the person is looking', async ({
 
 test('18.14 the attachment reaches the model as an id, and the bytes do not', async ({ page }) => {
   const seen: any[] = [];
-  await page.route('**/api/v1/chat/completions', async route => {
+  await page.route('**/api/openai/responses', async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     seen.push(body);
     await route.fulfill({
       status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        id: 'x', object: 'chat.completion', created: 1, model: 'test',
-        choices: [{ index: 0, message: { role: 'assistant', content: 'Lo leí.' }, finish_reason: 'stop' }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }),
+      contentType: 'text/event-stream',
+      body: streamResponse(responseText('Lo leí.')),
     });
   });
   await page.evaluate(() => {
-    (window as any).AV.sdk.configure({ provider: 'openrouter', model: 'test/model', openrouterKey: 'sk-test' });
+    (window as any).AV.sdk.configure({ provider:'chatgpt' });
   });
   await page.setInputFiles('#ask-file', join(ROOT, 'datos-demo-5m.csv'));
   await askAndWait(page, '¿Qué es esto?');
@@ -619,14 +617,14 @@ test('18.18 the pill spins only while there is work, and names what it is doing'
   /* Idle folded agent: a caption and no motion. A spinner that always
      turns is wallpaper, and wallpaper is not information. */
   await expect(page.locator('#console-dock')).toHaveAttribute('data-busy', 'false');
-  const idle = await page.evaluate(() => getComputedStyle(document.querySelector('#console-dock .dockpill__spin path')!).animationName);
+  const idle = await page.evaluate(() => getComputedStyle(document.querySelector('#console-dock .dockpill__spin')!).animationName);
   expect(idle).toBe('none');
   expect(await page.locator('#console-dock-lbl').textContent()).toBe('Agente');
 
   await page.evaluate(() => (window as any).AV.console.busy('leyendo tu pregunta'));
   await expect(page.locator('#console-dock')).toHaveAttribute('data-busy', 'true');
   await expect(page.locator('#console-dock-lbl')).toHaveText('leyendo tu pregunta');
-  const busy = await page.evaluate(() => getComputedStyle(document.querySelector('#console-dock .dockpill__spin path')!).animationName);
+  const busy = await page.evaluate(() => getComputedStyle(document.querySelector('#console-dock .dockpill__spin')!).animationName);
   expect(busy).not.toBe('none');
   /* And the accessible name carries the same words, because the ring is
      decoration and the sentence is the information. */
@@ -936,20 +934,16 @@ test('18.28 a folded agent keeps saying what it is doing until the answer is in'
      survive the whole turn: the send handler used to clear it 40ms after the
      question — which is all its timeout is — and the caption died while the
      work it described was still running. */
-  await page.route('**/api/v1/chat/completions', async route => {
+  await page.route('**/api/openai/responses', async route => {
     await new Promise(r => setTimeout(r, 1500));
     await route.fulfill({
       status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        id: 'x', object: 'chat.completion', created: 1, model: 'test',
-        choices: [{ index: 0, message: { role: 'assistant', content: 'El gasto grande fue el alquiler.' }, finish_reason: 'stop' }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
-      }),
+      contentType: 'text/event-stream',
+      body: streamResponse(responseText('El gasto grande fue el alquiler.')),
     });
   });
   await page.evaluate(() => {
-    (window as any).AV.sdk.configure({ provider: 'openrouter', model: 'test/model', openrouterKey: 'sk-test' }, { persist: false });
+    (window as any).AV.sdk.configure({ provider:'chatgpt' }, { persist: false });
   });
   await page.locator('#btn-min-console').click();
   await expect(page.locator('#console-dock')).toBeVisible();
@@ -963,7 +957,7 @@ test('18.28 a folded agent keeps saying what it is doing until the answer is in'
   const mid = await page.evaluate(() => ({
     busy: document.getElementById('console-dock')!.dataset.busy,
     lbl: document.getElementById('console-dock-lbl')!.textContent,
-    spin: getComputedStyle(document.querySelector('#console-dock .dockpill__spin path')!).animationName
+    spin: getComputedStyle(document.querySelector('#console-dock .dockpill__spin')!).animationName
   }));
   expect(mid.busy).toBe('true');
   expect(mid.lbl).not.toBe('Agente');

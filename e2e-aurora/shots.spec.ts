@@ -1,3 +1,4 @@
+import { mockChatGPT } from './chatgpt-fixture';
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -310,53 +311,21 @@ test.describe('capturas', () => {
     await page.screenshot({ path: path.join(OUT, '08-cinco-meses-usd.png') });
   });
 
-  /* ---- Ajustes → Conexión ------------------------------------ */
-  /* La lista se sirve desde el router de pruebas, no desde la red: una
-     captura no puede depender de tener internet, y de todos modos lo que se
-     documenta es la forma del panel con y sin lista. */
-  const CATALOGUE = { data: [
-    { id: 'google/gemini-2.5-flash', name: 'Google: Gemini 2.5 Flash', context_length: 1048576,
-      pricing: { prompt: '0.0000003', completion: '0.0000025' }, supported_parameters: ['tools'] },
-    { id: 'x-ai/grok-4.5', name: 'xAI: Grok 4.5', context_length: 500000,
-      pricing: { prompt: '0.000002', completion: '0.000006' }, supported_parameters: ['tools'] },
-    { id: 'openai/gpt-5.4', name: 'OpenAI: GPT-5.4', context_length: 1048576,
-      pricing: { prompt: '0.0000025', completion: '0.000015' }, supported_parameters: ['tools'] },
-    { id: 'anthropic/claude-sonnet-4.5', name: 'Anthropic: Claude Sonnet 4.5', context_length: 1000000,
-      pricing: { prompt: '0.000003', completion: '0.000015' }, supported_parameters: ['tools', 'tool_choice'] }
-  ] };
-
-  test('11 · conexión: ChatGPT y OpenRouter, sin clave', async ({ page }) => {
-    await page.route('**/openrouter.ai/api/v1/models', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CATALOGUE) }));
-    await boot(page);
-    await page.click('#btn-settings');
-    await page.waitForTimeout(500);
-    await page.locator('#set-agent').screenshot({ path: path.join(OUT, '11-conexion-sin-clave.png') });
+  test('11 · conexión: ChatGPT desconectado', async ({ page }) => {
+    await mockChatGPT(page, false);
+    await boot(page); await page.click('#btn-settings');
+    await page.locator('#set-agent').screenshot({ path:path.join(OUT, '11-conexion-chatgpt.png') });
   });
-
-  test('12 · conexión: la lista que devuelve OpenRouter', async ({ page }) => {
-    await page.route('**/openrouter.ai/api/v1/models', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CATALOGUE) }));
-    await boot(page);
-    await page.click('#btn-settings');
-    await page.waitForTimeout(500);
-    await page.fill('#set-or-key', 'sk-or-v1-ejemplo');
-    await page.locator('#set-or-key').blur();
-    await page.waitForTimeout(1500);
-    await expect(page.locator('#set-or-model')).toBeVisible();
-    await page.locator('#set-agent').screenshot({ path: path.join(OUT, '12-conexion-con-clave.png') });
+  test('12 · conexión: cuenta de ChatGPT conectada', async ({ page }) => {
+    await mockChatGPT(page);
+    await boot(page); await page.click('#btn-settings');
+    await expect(page.locator('#set-signout')).toBeVisible();
+    await page.locator('#set-agent').screenshot({ path:path.join(OUT, '12-conexion-chatgpt-conectado.png') });
   });
 
   test('13 · el chat: una fila de sugerencias, el cuadro crece, y sin botón de ChatGPT', async ({ page }) => {
     await boot(page);
-    /* Conectado con OpenRouter: lo que se ve es una línea con quién
-       contesta y un "cambiar". El botón de ChatGPT no aparece, y la frase
-       que ofrecía OpenRouter tampoco — no tiene sentido ofrecerle OpenRouter
-       a quien ya está en OpenRouter. */
-    await page.evaluate(() => localStorage.setItem('av.agent', JSON.stringify({
-      provider: 'openrouter', model: 'stealth/space-bunny-alpha',
-      openrouterKey: 'sk-or-v1-ejemplo', openrouterModel: 'stealth/space-bunny-alpha'
-    })));
+    await mockChatGPT(page);
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => !!((window as any).AV && (window as any).AV.AN && (window as any).AV.AN.n > 0), null, { timeout: 20000 });
     await page.waitForTimeout(1200);

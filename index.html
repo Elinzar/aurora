@@ -69,7 +69,7 @@
       <button class="dockpill" type="button" id="console-dock" hidden data-busy="false" aria-expanded="false"
               aria-label="El agente está en la barra superior. Bajá para abrirlo." data-od-id="console-dock"
               data-od-label="el agente minimized · bajalo para abrirlo · el agente está trabajando">
-        <svg class="dockpill__spin" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 7 7"/></svg>
+        <span class="dockpill__indicator" aria-hidden="true"><svg class="dockpill__spin" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 7 7"/></svg></span>
         <span class="dockpill__lbl" id="console-dock-lbl">Agente</span>
       </button>
     </div>
@@ -283,8 +283,8 @@
         </button>
         <span class="micro" style="color:var(--accent)">›</span>
         <textarea id="ask-in" rows="1" placeholder="Preguntale a tus números" aria-label="Escribile al agente" data-od-id="console-input" data-od-label="el campo para preguntarle al agente · escribirle"></textarea>
-        <button class="iconbtn" type="submit" aria-label="Enviar">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15M11 4l6 6-6 6"/></svg>
+        <button class="iconbtn ask__send" id="ask-send" type="submit" aria-label="Enviar" data-working="false">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path class="ask__arrow" d="M2 10h15M11 4l6 6-6 6"/><rect class="ask__stop" x="5" y="5" width="10" height="10"/></svg>
         </button>
       </div>
       <div class="ask__sug" id="ask-sug" aria-label="Sugerencias"></div>

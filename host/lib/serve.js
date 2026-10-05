@@ -1,3 +1,4 @@
+import { BUILD_MODE } from '../../shared/build-mode.js';
 /**
  * Static host for the instrument.
  *
@@ -69,6 +70,7 @@ const ISOLATION = {
 const ROOT = new URL("../../", import.meta.url);
 
 import { route } from "./api.js";
+import { openaiRoute } from "./openai.js";
 
 /** @param {string} p */
 function mimeOf(p) {
@@ -151,6 +153,7 @@ export async function handler(req) {
     return notFound();
   }
   const pathname = parsed.pathname;
+  if(pathname === '/api/app-mode') return Response.json({ mode:Deno.env.get('AV_MODE') || BUILD_MODE }, { headers:{ 'cache-control':'no-store' } });
   if (pathname !== "/healthz") console.error("[req]", req.method, pathname);
   if (pathname === "/healthz") return new Response("ok", { headers: { "content-type": "text/plain" } });
 
@@ -173,6 +176,8 @@ export async function handler(req) {
      these functions injected and never reaches this route; under a headless
      `deno task app` this is how the page gets them, which is what makes both
      runtimes the same host instead of one of them being short six tools. */
+  const openai = await openaiRoute(req, parsed);
+  if(openai) return openai;
   const bridge = await route(req, parsed);
   if (bridge.handled) return bridge.res ?? notFound();
 

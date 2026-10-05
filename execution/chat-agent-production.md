@@ -1,0 +1,37 @@
+# Execution ledger
+
+## 2026-10-05 — architecture review and initial implementation
+- Confirmed current branch `master`; only production branch is requested. Existing uncommitted changes include the already authorized OAuth/streaming work.
+- Inventoried 27 tools and shared existing list with user before changing catalog.
+- Confirmed live account lists GPT-5.6-Luna; app default pinned to it in previous task.
+- Found token storage has plaintext fallback when OS keystore fails; removing this is required.
+- Found stop only sets a flag; it does not abort network reads. Added abort controller plumbing (pending tests).
+- Added initial mode modules, name/navigation/tour settings and custom speaker projection (pending tests).
+- User added minimized/floating dashboard layout and Pretext improvements to scope.
+- Working checklist: [planning/chat-agent-production.md](../planning/chat-agent-production.md).
+
+## Credential storage security
+- Native auth metadata contains no access, refresh, or identity token fields. A fresh 32-byte OS-stored master key derives per-record AES-GCM keys with HKDF-SHA-256, a fresh 32-byte salt, and a fresh 12-byte nonce; the client ID is authenticated as context.
+- Linux Secret Service and Windows Credential Manager receive secret values on stdin, never in child-process arguments. If the OS store cannot accept or read the master key, credentials remain memory-only. A refresh keeps the last durable encrypted generation on disk so an interrupted refresh can still restart from it.
+- The retained macOS compatibility backend uses `security -w` with its value argument; the no-secret-argv guarantee applies to the Linux and Windows targets.
+- Auth writes use a 0600 temporary file, file sync, atomic rename, and a retained encrypted previous generation. Startup restores that generation if the current metadata is missing, malformed, or fails authentication. Legacy plaintext records migrate through the same encrypted write path.
+- Native Deno tests cover envelope tampering and randomization, plaintext migration, memory-only fallback, and recovery after an interrupted file write.
+
+
+## Chat and layout verification
+- All helpers were delegated only to `gpt-6-luna` after explicit user authorization.
+- 12 WebKit chat tests passed: thinking before auth/network, Stop/Escape AbortSignal, partial text, encrypted/resumable history, welcome dismissal, model list/search/custom ID, escaped custom name and message entry geometry.
+- 3 isolated WebKit layout tests passed: minimized width reclaim, floating clear lane, narrow drawer behavior.
+- Model-facing registry replaced with eight task-level tools; old parsing/validation are now internal pipeline services. New ledger/guidance regression coverage in progress.
+- Synchronous response cancellation follows official OpenAI guidance: terminate the connection, not the background-response cancel API. [OpenAI Docs](https://developers.openai.com/api/docs/guides/background). A same-origin cancellation handshake also aborts native upstream requests.
+- Production packaging and empty startup checks in progress; branch creation is deferred until implementation is validated.
+
+## Final verification and delivery
+- 26 focused WebKit browser cases pass across chat, history/settings, layout, ledger tools and production startup. One confirmation test initially selected the wrong transaction; corrected the fixture selection and reran all ten ledger tests successfully.
+- Native/unit suite: 27 cases passed, followed by an additional passing early-cancellation race regression (28 total). TypeScript and Deno checks pass; git diff whitespace check passes.
+- Write tools show a concrete preview and wait for confirmation. Stop cancels pending confirmation without changing ledger data. Batch edits validate atomically; imports append and deduplicate; currency totals remain separate.
+- Automatic, soft, button and off presentation modes are enforced. Automatic tours finish; manual tours retain controls. Preference changes and cancellation remove active guidance.
+- Development desktop rebuilt and restarted at http://127.0.0.1:38451. A live streamed ChatGPT/Luna answer passed using the protected existing credentials after restart.
+- Production Linux package built at prod/aurora-veil; Windows x64 cross-build also passed. Windows runtime behavior has not been exercised on a Windows machine. Native packages require their platform webview (see docs/production.md).
+- master remains development. production contains the complete implementation, pins production mode, and replaces the sample generator with an empty module; its packaged app excludes tests and fixtures.
+- No crash can be guaranteed harmless during external token rotation: an OS process death between the provider rotating a refresh token and the local durable write can require signing in again. Atomic encrypted generations protect completed local writes and recover malformed/tampered/interrupted files; no plaintext fallback is written.

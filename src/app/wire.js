@@ -1,10 +1,11 @@
+import { loadMode, MODE } from './mode.js';
+import { beginConversation, dismissWelcome, welcome } from '../agent/chat-history.js';
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
 import { list as attached, manifest as attachmentManifest, detach as detachAttachments, acceptSync as syncAccepted, wire as wireAttach } from '../agent/sdk/attach.js';
-import { forgetThread, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
+import { forgetThread, isWorking, stopTurn, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { restoreHistory, restoreMaps } from '../agent/sdk/store.js';
 import { restoreMem } from '../agent/sdk/agent.js';
-import { restoreKey } from '../agent/sdk/agent.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
 import { ingestStaged, readFile } from './files.js';
 import { log } from '../util/log.js';
@@ -98,7 +99,7 @@ function wire(){
   });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => e.preventDefault());
-  $('#btn-demo').addEventListener('click', () => {
+  $('#btn-demo')?.addEventListener('click', () => {
     TX.txns = demoExtract(); TX.loaded = true; TX.source = 'extracto de demostración'; TX.demo = true;
     reindex(); save(); closeIntake(); renderIntake(); go('pulso');
     toast(n0(TX.txns.length) + ' movimientos de demostración cargados.');
@@ -202,8 +203,11 @@ function wire(){
     Spot.start({ targets:['reg-drill'], label:'Detalle · ' + p[1], mode:'single' });
   });
   $('#reg-drill').addEventListener('click', e => { if(e.target.closest('#drill-close')) { $('#reg-drill').hidden = true; } });
+  $('#ask-send').addEventListener('click', event => { if(isWorking()){ event.preventDefault(); stopTurn(); } });
+  window.addEventListener('keydown', event => { if(event.key === 'Escape' && !document.hidden && document.hasFocus() && isWorking()){ event.preventDefault(); stopTurn(); } }, true);
   $('#ask').addEventListener('submit', e => {
     e.preventDefault();
+    if(isWorking()) return;
     const box0 = $('#ask-in');
     const typed = box0.value.trim();
     const files = attached();
@@ -222,7 +226,9 @@ function wire(){
       : 'Leé los ' + files.length + ' archivos adjuntos.');
     box0.value = '';
     grow(box0);
-    push('msg--u', 'Vos', (typed ? esc(typed) : '') + (files.length
+    if(isWorking()) return;
+    beginConversation();
+    push('msg--u', 'Tu', (typed ? esc(typed) : '') + (files.length
       ? '<div class="msg__files">' + files.map(f => esc(f.name)).join(' · ') + '</div>'
       : ''));
     if(!typed) push('msg--sys', 'Aurora', esc(said));
@@ -270,7 +276,7 @@ function wire(){
          alive and clears it when the answer is in. Clearing 40ms after the
          question — which is all this timeout is — wiped the caption of a
          folded agent in the middle of the work it was describing. */
-      setTimeout(() => { sdkRun(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; }, 40);
+      void sdkRun(outbound);
       return;
     }
     setTimeout(() => { answer(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 240);
@@ -282,7 +288,7 @@ function wire(){
      multi-line question writable at all. `min-height` and `height` are both
      set because a textarea cannot be auto-sized from its content alone. */
   const askIn = $('#ask-in');
-  askIn.addEventListener('input', () => grow(askIn));
+  askIn.addEventListener('input', () => { grow(askIn); if(askIn.value.trim()) dismissWelcome(); });
   askIn.addEventListener('keydown', e => {
     if(e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     e.preventDefault();
@@ -415,6 +421,7 @@ async function restore(){
   return true;
 }
 async function init(){
+  await loadMode();
   wireSettings();
   /* The agent's own settings group registers itself as an extension of the
      dialog, and its connect block goes into the composer. Both are inert
@@ -453,6 +460,7 @@ async function init(){
   await restoreMaps();
   await restoreHistory();
   await restore();
+  if(MODE === 'production' && TX.demo){ TX.txns = []; TX.loaded = false; TX.demo = false; TX.source = ''; reindex(); }
   /* The conversation comes back with the window. It is restored BEFORE the
      greeting below, because the greeting is only true on a first run — an
      agent that reloads and then says "cargué una demostración, preguntame"
@@ -462,20 +470,19 @@ async function init(){
      steps now because the load is asynchronous; keeping them together is what
      let the panel draw an empty transcript for a frame before the real one
      arrived. */
-  if(resumed) restoreThread();
+  await welcome();
   /* The key comes back out of the platform credential store at boot. It is
      never written to `localStorage`, so without this the user would have to
      paste it again after every restart — which is what made it tempting to
      store it there in the first place. */
-  restoreKey();
   if(TX.loaded){
     /* A floating panel is a window, not a column, so only the docked one
        opens itself on boot. */
     if(!GEOM.G.float) openConsoleIfDocked();
     go(TX.view);
-    if(!resumed){
-      setTimeout(() => say('Recuperé tu extracto anterior: <b>' + n0(TX.txns.length) + '</b> movimientos. ¿Por dónde empezamos?', { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' }), 300);
-    }
+  } else if(MODE === 'production'){
+    TX.txns = []; TX.loaded = false; TX.demo = false; TX.source = ''; reindex();
+    openConsoleIfDocked(); go('pulso'); openIntake();
   } else {
     /* First run: open on the instrument, not on an empty form. The sample is
        generated with a fixed seed and labelled as fiction everywhere it shows. */
@@ -484,12 +491,7 @@ async function init(){
     openConsoleIfDocked();
     go('pulso');
     log('ingest', 'demo extract generated · rows=' + TX.txns.length + ' · seed=fixed');
-    if(!resumed){
-      setTimeout(() => {
-        say('Cargué <b>' + n0(TX.txns.length) + '</b> movimientos de <b>demostración</b>, generados con semilla fija: la herramienta es real, los números no. Te los marco como ficticios en todas partes. Decime <em>"¿en qué gasté más?"</em> o <em>"señalamé la palanca"</em>.',
-          { targets:['answer-head'], label:'El veredicto', ask:'¿En qué gasté más?' });
-      }, 340);
-    }
+
   }
 }
 /* A single handle for end-to-end tests: every part of the app is reachable

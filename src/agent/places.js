@@ -1,3 +1,4 @@
+import { layoutMessage } from './message-layout.js';
 import { P } from '../app/prefs.js';
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
@@ -32,8 +33,11 @@ const logEl = $('#log');
 function push(cls, t, inner){
   const w = document.createElement('div');
   w.className = 'msg ' + cls;
-  set(w, '<div class="msg__t">' + t + '</div><div class="msg__b">' + inner + '</div>');
+  const speaker = cls.includes('msg--a') ? 'Aurora' : cls.includes('msg--u') ? P.name || 'Tu' : t;
+  w.setAttribute('aria-label', speaker);
+  set(w, '<div class="msg__t">' + esc(speaker) + '</div><div class="msg__b">' + inner + '</div>');
   logEl.appendChild(w);
+  layoutMessage(w);
   logEl.scrollTop = logEl.scrollHeight;
   return w;
 }

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import { pathToFileURL } from 'node:url';
 
 /* ================================================================
    SIGN IN WITH CHATGPT, DE PRINCIPIO A FIN
@@ -65,7 +67,7 @@ function makeIssuer(kid: string){
 }
 
 type Session = { access_token?: string; refresh_token?: string; id_token?: string; expires_in?: number; scope?: string };
-type Spawned = { child: ChildProcess; cfg: string; dir: string; stderr: () => string };
+type Spawned = { child: ChildProcess; cfg: string; dir: string; stderr: () => string; setIssuer: (handler: (route: any) => any) => void };
 
 /**
  * The real Deno host, on its own port, with its own throwaway config dir.
@@ -90,7 +92,29 @@ async function startHost(opts: { openScript: string; port?: number }): Promise<S
   const cfg = join(dir, 'cfg');
   writeFileSync(join(dir, 'xdg-open'), opts.openScript);
   chmodSync(join(dir, 'xdg-open'), 0o755);
-  const child = spawn('deno', ['run', '-A', 'host/main.js'], {
+  // Isolate the host from the developer's actual Secret Service as well.
+  writeFileSync(join(dir, 'secret-tool'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(dir, 'secret-tool'), 0o755);
+  let issuer: (route: any) => any = route => route.abort();
+  const mockServer = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk.toString();
+    const url = new URL(req.url || '/', 'http://localhost').searchParams.get('url') || '';
+    try {
+      await issuer({ request:() => ({ url:() => url, postData:() => body }),
+        fulfill:async (value: any) => { res.writeHead(value.status || 200, { 'content-type':value.contentType || 'application/json' }); res.end(value.body || ''); },
+        abort:async () => { res.writeHead(502); res.end('{}'); } });
+    } catch(error) { res.writeHead(500); res.end(JSON.stringify({ error:String(error) })); }
+  });
+  await new Promise<void>(resolve => mockServer.listen(0, '127.0.0.1', resolve));
+  servers.add(mockServer);
+  const mockPort = (mockServer.address() as any).port;
+  const entry = join(dir, 'entry.js');
+  writeFileSync(entry, `import { chatgptSession } from ${JSON.stringify(pathToFileURL(join(ROOT, 'host/lib/chatgpt-session.js')).href)};
+import { invoke } from ${JSON.stringify(pathToFileURL(join(ROOT, 'host/bindings.js')).href)};
+chatgptSession((name, args) => invoke(name, args, true), (url, init) => fetch('http://127.0.0.1:${mockPort}/?url=' + encodeURIComponent(url), init));
+await import(${JSON.stringify(pathToFileURL(join(ROOT, 'host/main.js')).href)});`);
+  const child = spawn('deno', ['run', '-A', entry], {
     cwd: ROOT,
     env: { ...process.env, PATH: dir + ':' + (process.env.PATH || ''), AV_PORT: String(port), XDG_CONFIG_HOME: cfg },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -114,7 +138,7 @@ async function startHost(opts: { openScript: string; port?: number }): Promise<S
   expect(probe.ok === false && typeof probe.reason === 'string',
     'el host que contesta tiene que ser el de este test: ' + JSON.stringify(probe)).toBe(true);
 
-  return { child, cfg, dir, stderr: () => stderr };
+  return { child, cfg, dir, stderr: () => stderr, setIssuer:handler => { issuer = handler; } };
 }
 
 /** The script that stands in for the browser the host opens. */
@@ -196,11 +220,14 @@ async function sentAuthorize(): Promise<URL> {
 test.describe.configure({ mode: 'serial' });
 
 const running = new Set<ChildProcess>();
+const servers = new Set<Server>();
 /* A failed assertion skips the `kill` at the end of a test, and an orphaned
    host on a fixed port is what the next run then talks to instead of its own. */
 test.afterEach(() => {
   for (const c of running) { try { c.kill('SIGKILL'); } catch { /* already gone */ } }
   running.clear();
+  for(const server of servers) server.close();
+  servers.clear();
 });
 
 /* ------------------------------------------------------------ */
@@ -210,8 +237,9 @@ test('22.1 · el primer registro llega completo a donde tiene que llegar', async
   const authorizeLog = join(mkdtempSync(join(tmpdir(), 'av-')), 'authorize.log');
   process.env.AV_AUTHORIZE_LOG = authorizeLog;
   const host = await startHost({ openScript: browserScript('code-primer-registro') });
-  const tokenRequests: string[] = [];
-  await page.route('https://auth.openai.com/**', async (route) => {
+  const tokenRequests: string[] = [], browserOpenAIRequests: string[] = [];
+  page.on('request', req => { if(new URL(req.url()).hostname.endsWith('openai.com')) browserOpenAIRequests.push(req.url()); });
+  host.setIssuer( async (route) => {
     const req = route.request();
     if (req.url().includes('/api/accounts/oauth/token')) {
       tokenRequests.push(req.postData() || '');
@@ -271,6 +299,9 @@ test('22.1 · el primer registro llega completo a donde tiene que llegar', async
   /* And the app says where the secrets actually live. On a machine with no
      platform store they stay in the file — which is only honest if the app
      says so instead of implying the OS is holding them. */
+  expect(browserOpenAIRequests).toEqual([]);
+  expect(res).not.toHaveProperty('access_token');
+  expect(res.auth).not.toHaveProperty('refresh_token');
   expect(res.onDisk, 'sin almacén del sistema, los secretos quedan en el archivo y hay que decirlo').toBe(true);
   expect(res.note, 'y lo dice con palabras').toMatch(/archivo/i);
   const where: any = await page.evaluate(async () => (window as any).AV.sdk.host('storage_report', {}));
@@ -290,7 +321,7 @@ test('22.2 · un token firmado con otra llave se rechaza', async ({ page }) => {
   const authorizeLog = join(mkdtempSync(join(tmpdir(), 'av-')), 'authorize.log');
   process.env.AV_AUTHORIZE_LOG = authorizeLog;
   const host = await startHost({ openScript: browserScript('code-falso') });
-  await page.route('https://auth.openai.com/**', async (route) => {
+  host.setIssuer( async (route) => {
     const req = route.request();
     if (req.url().includes('/oauth/token')) {
       return route.fulfill({ status: 200, contentType: 'application/json',
@@ -330,7 +361,7 @@ test('22.3 · el permiso del plan sale del permiso OtorgADO, no del switch', asy
     client_id: ISSUED, usePlan: true, account: { email: 'persona@ejemplo.com' },
   }));
   let planScopeAsked = '';
-  await page.route('https://auth.openai.com/**', async (route) => {
+  host.setIssuer( async (route) => {
     const req = route.request();
     if (req.url().includes('/oauth/token')) {
       return route.fulfill({ status: 200, contentType: 'application/json',
@@ -396,7 +427,7 @@ test('22.5 · volver a entrar manda el hint y NO el nombre', async ({ page }) =>
   const authorizeLog = join(mkdtempSync(join(tmpdir(), 'av-')), 'authorize.log');
   process.env.AV_AUTHORIZE_LOG = authorizeLog;
   const host = await startHost({ openScript: browserScript('code-vuelta') });
-  await page.route('https://auth.openai.com/**', async (route) => {
+  host.setIssuer( async (route) => {
     const req = route.request();
     if (req.url().includes('/oauth/token')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tokenBody(good, { nonce: readNonce() })) });
@@ -426,4 +457,106 @@ test('22.5 · volver a entrar manda el hint y NO el nombre', async ({ page }) =>
   expect(back.searchParams.get('ext_agent_host_id'), 'identifica la instalación, también al volver').toBeTruthy();
 
   host.child.kill('SIGKILL');
+});
+
+test('22.6 · requests share renewal, retain transient failures, and persist rotation', async ({ page }) => {
+  const host = await startHost({ openScript: '#!/bin/sh\nexit 1\n' });
+  mkdirSync(join(host.cfg, 'aurora-veil'), { recursive:true });
+  const saved = Date.now() - 55 * 60_000;
+  const scope = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
+  writeFileSync(join(host.cfg, 'aurora-veil', 'auth.json'), JSON.stringify({
+    client_id:ISSUED, sub:'user', usePlan:true, scope,
+    access_token:'old-access', refresh_token:'old-refresh', saved_at:saved, expires_at:saved + 3600_000
+  }));
+  let calls = 0;
+  let failing = true;
+  host.setIssuer( async route => {
+    calls++;
+    const body = new URLSearchParams(route.request().postData() || '');
+    expect(body.get('resource')).toBe('https://api.openai.com/v1');
+    expect(body.get('refresh_token')).toBe('old-refresh');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    return route.fulfill({ status:failing ? 503 : 200, contentType:'application/json', body:JSON.stringify(failing
+      ? { error:{ code:'temporarily_unavailable' } }
+      : { access_token:'new-access', refresh_token:'new-refresh', expires_in:3600, scope }) });
+  });
+  await page.goto(base + '/index.html');
+  await page.waitForFunction(async () => !!(await import(String('/src/agent/sdk/ui.js'))).SESSION?.authenticated);
+  const first = await page.evaluate(async () => {
+    const sdk = await import(String('/src/agent/sdk/ui.js'));
+    const results = await Promise.all([sdk.liveSession(), sdk.liveSession()]);
+    return { results, retained:sdk.SESSION.authenticated };
+  });
+  expect(calls).toBe(1);
+  expect(first.results).toEqual([null, null]);
+  expect(first.retained).toBe(true);
+  failing = false;
+  const second = await page.evaluate(async () => {
+    const sdk = await import(String('/src/agent/sdk/ui.js'));
+    return Promise.all([sdk.liveSession(), sdk.liveSession()]);
+  });
+  expect(calls).toBe(2);
+  expect(second[0].authenticated).toBe(true);
+  expect(second[0]).not.toHaveProperty('access_token');
+  expect(second[1]).not.toHaveProperty('refresh_token');
+  const stored = JSON.parse(readFileSync(join(host.cfg, 'aurora-veil', 'auth.json'), 'utf8'));
+  expect(stored.refresh_token).toBe('new-refresh');
+  expect(stored.saved_at).toBeGreaterThan(saved);
+  expect(stored.expires_at - stored.saved_at).toBe(3600_000);
+  expect(stored.refresh_token).toBe('new-refresh');
+});
+
+test('22.7 · returning sign-in rejects a different verified identity', async ({ page }) => {
+  const good = makeIssuer('kid-good');
+  process.env.AV_AUTHORIZE_LOG = join(mkdtempSync(join(tmpdir(), 'av-')), 'authorize.log');
+  const host = await startHost({ openScript:browserScript('code-account-change') });
+  let sub = 'original-account';
+  host.setIssuer( async route => {
+    if(route.request().url().includes('/oauth/token')) return route.fulfill({ status:200, contentType:'application/json',
+      body:JSON.stringify(tokenBody(good, { nonce:readNonce(), sub })) });
+    if(route.request().url().includes('jwks.json')) return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ keys:[good.jwk] }) });
+    return route.abort();
+  });
+  await page.goto(base + '/index.html');
+  await page.waitForFunction(() => !!(window as any).AV?.sdk?.signIn);
+  expect((await signInFromApp(page)).ok).toBe(true);
+  sub = 'different-account';
+  const result = await signInFromApp(page);
+  expect(result.ok).toBe(false);
+  expect(result.reason).toBe('account-mismatch');
+  expect(JSON.parse(readFileSync(join(host.cfg, 'aurora-veil', 'auth.json'), 'utf8')).sub).toBe('original-account');
+});
+
+test('22.8 · a rejected saved client can be replaced without overlapping attempts', async ({ page }) => {
+  const good = makeIssuer('kid-good');
+  const log = join(mkdtempSync(join(tmpdir(), 'av-')), 'authorize.log');
+  process.env.AV_AUTHORIZE_LOG = log;
+  const host = await startHost({ openScript:browserScript('code-new-registration') });
+  const file = join(host.cfg, 'aurora-veil', 'auth.json');
+  mkdirSync(join(host.cfg, 'aurora-veil'), { recursive:true });
+  writeFileSync(file, JSON.stringify({ client_id:'oaiapp_unavailable', sub:'old-account', access_token:'saved-access', usePlan:false }));
+  host.setIssuer( async route => {
+    if(route.request().url().includes('/oauth/token')) {
+      // The old registration is preserved until the new exchange succeeds.
+      expect(JSON.parse(readFileSync(file, 'utf8')).client_id).toBe('oaiapp_unavailable');
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(tokenBody(good, { nonce:readNonce(), sub:'new-account' })) });
+    }
+    if(route.request().url().includes('jwks.json')) return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ keys:[good.jwk] }) });
+    return route.abort();
+  });
+  await page.goto(base + '/index.html');
+  await page.waitForFunction(() => !!(window as any).AV?.sdk?.signIn);
+  const results = await page.evaluate(async () => {
+    const sdk = (window as any).AV.sdk;
+    return Promise.all([sdk.signIn({ newRegistration:true }), sdk.signIn({ newRegistration:true })]);
+  });
+  expect(results.every(r => r.ok)).toBe(true);
+  const urls = readFileSync(log, 'utf8').trim().split('\n').filter(Boolean);
+  expect(urls).toHaveLength(1);
+  const query = new URL(urls[0]).searchParams;
+  expect(query.get('client_id')).toBe('dynamic_agent_client');
+  expect(query.has('id_token_hint')).toBe(false);
+  expect(JSON.parse(readFileSync(file, 'utf8')).sub).toBe('new-account');
+  expect(host.stderr()).toContain('"registration":true');
+  expect(host.stderr()).not.toContain('saved-access');
 });

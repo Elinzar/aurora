@@ -1,3 +1,4 @@
+import { streamResponse, mockChatGPT, responseText, responseCall } from './chatgpt-fixture';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -15,35 +16,26 @@ import { expect, test, type Page } from '@playwright/test';
  * · six wrapped suggestion chips measured 152px — more than half the
  *   composer
  * · the composer was an <input>, so a two-line question did not fit
- * · somebody already running on an OpenRouter key was being told they
- *   could also use an OpenRouter key
+ * · somebody already running on an ChatGPT key was being told they
+ *   could also use an ChatGPT key
  */
 
 const URL_APP = 'http://localhost:4321/index.html';
-const OR = '**/openrouter.ai/api/v1/chat/completions';
-
-const say = (content: string) => ({
-  id: 'x', object: 'chat.completion', created: 0, model: 'acme/mini',
-  choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }]
-});
-const calls = (name: string, args: unknown) => ({
-  id: 'x', object: 'chat.completion', created: 0, model: 'acme/mini',
-  choices: [{ index: 0, finish_reason: 'tool_calls', message: {
-    role: 'assistant', content: null,
-    tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }]
-  } }]
-});
+const RESPONSES = '**/api/openai/responses';
+const say = responseText;
+const calls = responseCall;
 
 type Turn = { calls?: [string, Record<string, unknown>]; say?: string };
 
-async function boot(page: Page, provider: 'openrouter' | 'chatgpt' | '' = 'openrouter') {
+async function boot(page: Page, provider: 'chatgpt' | '' = 'chatgpt') {
+  await mockChatGPT(page, !!provider);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.addInitScript((p) => {
     localStorage.setItem('av.agent', JSON.stringify({
       provider: p, model: p ? 'acme/mini' : '',
-      openrouterKey: p ? 'sk-or-v1-fake' : '', openrouterModel: p ? 'acme/mini' : ''
+
     }));
   }, provider);
   await page.goto(URL_APP, { waitUntil: 'load' });
@@ -54,11 +46,11 @@ async function boot(page: Page, provider: 'openrouter' | 'chatgpt' | '' = 'openr
 
 async function script(page: Page, turns: Turn[]) {
   let n = 0;
-  await page.route(OR, route => {
+  await page.route(RESPONSES, route => {
     const t = turns[Math.min(n, turns.length - 1)];
     n++;
-    route.fulfill({ status: 200, contentType: 'application/json',
-      body: JSON.stringify(t.calls ? calls(t.calls[0], t.calls[1]) : say(t.say!)) });
+    route.fulfill({ status: 200, contentType: 'text/event-stream',
+      body: streamResponse(t.calls ? calls(t.calls[0], t.calls[1]) : say(t.say!)) });
   });
 }
 
@@ -149,7 +141,7 @@ test.describe('El chat', () => {
     const last = log[log.length - 1];
     /* It must be the agent's own voice, not a grey system line, and it
        must name the failure rather than apologise for it. */
-    expect(last.who).toBe('Agente');
+    expect(last.who).toBe('Aurora');
     expect(last.text.length).toBeGreaterThan(40);
     expect(last.text).toContain('no_such_tool');
     expect(last.text).not.toContain('podés preguntarme');
@@ -158,10 +150,10 @@ test.describe('El chat', () => {
 
   test('6.4 un límite de uso se explica en vez de desaparecer', async ({ page }) => {
     await boot(page);
-    /* The free tier of OpenRouter rate-limits hard; 429 used to render as
+    /* The free tier of ChatGPT rate-limits hard; 429 used to render as
        one 11px grey line reading "El modelo no respondió: Rate limit
        exceeded", which is the provider's words, not an explanation. */
-    await page.route(OR, r => r.fulfill({ status: 429, contentType: 'application/json',
+    await page.route(RESPONSES, r => r.fulfill({ status: 429, contentType: 'application/json',
       body: JSON.stringify({ error: { message: 'Rate limit exceeded' } }) }));
     await page.fill('#ask-in', '¿en qué gasté más?');
     await page.click('#ask button[type=submit]');
@@ -169,7 +161,7 @@ test.describe('El chat', () => {
 
     const log = await logOf(page);
     const last = log[log.length - 1];
-    expect(last.who).toBe('Agente');
+    expect(last.who).toBe('Aurora');
     expect(last.text).toContain('límite de uso');
     /* And the way out is offered as a button, not as advice. */
     expect(await page.locator('#log .msg--a [data-settings]').count()).toBeGreaterThan(0);
@@ -222,8 +214,8 @@ test.describe('El chat', () => {
     expect(after).toBeLessThan(many.h);
   });
 
-  test('6.7 conectado con OpenRouter no queda botón de ChatGPT', async ({ page }) => {
-    await boot(page, 'openrouter');
+  test('6.7 conectado con ChatGPT no queda botón de ChatGPT', async ({ page }) => {
+    await boot(page, 'chatgpt');
     await page.waitForTimeout(700);
     const s = await page.evaluate(() => {
       const vis = (id: string) => {
@@ -238,25 +230,25 @@ test.describe('El chat', () => {
     });
     expect(s.cg!.hidden).toBe(true);
     expect(s.cg!.w).toBe(0);
-    /* The line that used to tell somebody already on OpenRouter that they
-       could use an OpenRouter key. */
-    expect(s.alt!.hidden).toBe(true);
+    /* The line that used to tell somebody already on ChatGPT that they
+       could use an ChatGPT key. */
+    expect(s.alt).toBeNull();
     expect(s.who!.hidden).toBe(false);
-    expect(s.name).toBe('acme/mini');
-    expect(s.kind).toBe('OpenRouter');
+    expect(s.name).toBe('test@example.com');
+    expect(s.kind).toBe('ChatGPT');
     /* One line, and a way to change it. */
     expect(s.who!.w).toBeGreaterThan(0);
     expect(await page.locator('#ask-open-settings-2').count()).toBe(1);
   });
 
-  test('6.8 desconseado ofrece ChatGPT y la otra vía, una sola vez', async ({ page }) => {
+  test('6.8 desconectado ofrece solamente ChatGPT', async ({ page }) => {
     await boot(page, '');
     await page.waitForTimeout(700);
     /* Exactly one AI button in the chat, and the alternative is a text
        link — never a second filled control. */
     expect(await page.locator('.askc .chatgpt').count()).toBe(1);
     expect(await page.locator('.askc .chatgpt').isVisible()).toBe(true);
-    expect(await page.locator('#ask-alt').isVisible()).toBe(true);
+    expect(await page.locator('#ask-alt').count()).toBe(0);
     expect(await page.locator('.askc .sbtn, .askc button.sbtn--primary').count()).toBe(0);
     expect(await page.locator('#ask-who').isVisible()).toBe(false);
   });
@@ -279,7 +271,7 @@ test.describe('El chat', () => {
         /Supermercado/.test(m.textContent || '')), null, { timeout: 15000 });
 
     const log = await logOf(page);
-    const reply = log.filter(m => m.who === 'Agente').pop();
+    const reply = log.filter(m => m.who === 'Aurora').pop();
     expect(reply!.text).toContain('Supermercado');
     expect(await page.locator('#spotbar-txt').textContent()).not.toBe('—');
     expect(errors).toEqual([]);
@@ -403,21 +395,21 @@ test.describe('El chat', () => {
     const errors = await boot(page);
     let requests = 0;
     let sawTools: any[] = [];
-    await page.route(OR, async route => {
+    await page.route(RESPONSES, async route => {
       requests++;
       const body = JSON.parse(route.request().postData() || '{}');
-      sawTools = body.tools || [];
+      sawTools = (body.tools || []).flatMap((t: any) => t.tools || [t]);
       /* A model that ignores the catalogue anyway and reaches for the
          dialog — the exact failure that produced the screenshot: one word
          typed, a file dialog the browser cannot open, two paragraphs
          apologising for it. */
       if (requests === 1){
-        await route.fulfill({ status: 200, contentType: 'application/json',
-          body: JSON.stringify(calls('pick_statements', {})) });
+        await route.fulfill({ status: 200, contentType: 'text/event-stream',
+          body: streamResponse(calls('pick_statements', {})) });
         return;
       }
-      await route.fulfill({ status: 200, contentType: 'application/json',
-        body: JSON.stringify(say('Hola. Decime en qué gastaste más y lo miro.')) });
+      await route.fulfill({ status: 200, contentType: 'text/event-stream',
+        body: streamResponse(say('Hola. Decime en qué gastaste más y lo miro.')) });
     });
     await page.fill('#ask-in', 'test');
     /* The console opens with the agent's own briefing, so waiting for "an

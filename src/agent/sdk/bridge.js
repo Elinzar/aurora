@@ -128,3 +128,26 @@ async function nativeDialog(name, args){
 }
 
 export { bindings, haveHost, host, hostInfo, nativeDialog, resetHostProbe };
+/** Every inference request is sent to this app's own Deno host. */
+async function inferenceFetch(input, init = {}){
+  const paths = { 'https://api.openai.com/v1/models':'/api/openai/models', 'https://api.openai.com/v1/responses':'/api/openai/responses' };
+  const path = paths[String(input)];
+  if(!path) throw new Error('Endpoint de OpenAI no permitido.');
+  const requestId = crypto.randomUUID();
+  const cancel = () => { void fetch('/api/openai/cancel', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ requestId }), keepalive:true }).catch(() => {}); };
+  init.signal?.addEventListener('abort', cancel, { once:true });
+  try {
+    const response = await fetch(path, { method:init.method || 'GET', body:init.body, headers:{ 'content-type':'application/json', 'x-aurora-request-id':requestId }, signal:init.signal });
+    // Keep the abort listener until the streamed response has ended.
+    if(!response.body){ init.signal?.removeEventListener('abort', cancel); return response; }
+    const reader = response.body.getReader();
+    return new Response(new ReadableStream({
+      async pull(controller){
+        try { const { value,done } = await reader.read(); if(done){ init.signal?.removeEventListener('abort',cancel); controller.close(); } else controller.enqueue(value); }
+        catch(error){ init.signal?.removeEventListener('abort',cancel); controller.error(error); }
+      },
+      async cancel(reason){ cancel(); init.signal?.removeEventListener('abort',cancel); await reader.cancel(reason); }
+    }), { status:response.status, headers:response.headers });
+  } catch(error){ init.signal?.removeEventListener('abort',cancel); throw error; }
+}
+export { inferenceFetch };

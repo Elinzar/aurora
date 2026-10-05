@@ -79,7 +79,7 @@
    and the period label. So while it hangs, the view gives back the height
    it occupies, in the same 320ms as the column coming back, and the two
    read as one movement rather than a collision that happens to resolve. */
-.shell[data-min="on"] .view{ padding-top: 87px; }
+.shell[data-min="on"] .view{ padding-top:87px; max-width:none; }
 /* Arriving somewhere should feel like arriving: content lifts in on a short
    stagger rather than blinking into existence. It is deliberately quicker than
    the chart choreography that follows it — the frame settles first, then the

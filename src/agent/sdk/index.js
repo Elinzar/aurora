@@ -36,11 +36,10 @@ export {
   detectBoxes as ocrDetect, pixelsOf as ocrPixels, read as readOcrPages,
   recogniseCrop as ocrRecognise
 } from './rapidocr.js';
-export { chat, complete, provider, responses } from './providers.js';
-export { fetchModels, label, normalise, search, testConnection } from './openrouter.js';
+export { complete, provider, responses } from './providers.js';
 export {
   SCOPE_IDENTITY, SCOPE_PLAN, authorizeUrl, accountOf, decodeClaims, issuedFrom, RESOURCE,
-  exchange, expiring, grantedScopes, newAttempt, pkce, planGranted, refresh, verifyIdToken
+  expiring, grantedScopes, newAttempt, pkce, planGranted, verifyIdToken
 } from './oauth.js';
 export { ocrToGrid, pdfToGrid, pickSheet, tabularity } from './tables.js';
 export { MAPPINGS, banks, forget, history, mappingOf, remember, restoreHistory, restoreMaps } from './store.js';

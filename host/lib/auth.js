@@ -1,347 +1,244 @@
-/**
- * Where the ChatGPT session lives, and how the browser finds it again.
- *
- * Two facts shape this file.
- *
- * The loopback redirect has to be `127.0.0.1` and not `localhost`: the
- * authorization server compares scheme, host and path byte-for-byte between
- * the authorize request and the token exchange, and only the port is allowed
- * to differ. Behind a system that resolves `localhost` to `::1` the exchange
- * fails with an error that says nothing useful.
- *
- * The token is a credential, so it is written 0600 through a temporary file
- * and renamed into place. A half-written token is worse than no token: the
- * next launch would fail to parse it and the user would conclude their login
- * had been revoked.
- */
+import { encryptCredentials, decryptCredentials } from '../../shared/credential-envelope.js';
+import { b64, unb64, randomBytes } from '../../shared/bytes.js';
+import { platform, secretGet, secretPut, secretDelete } from './keystore.js';
 
-const DIRNAME = "aurora-veil";
-
-/* The product's own name. OpenAI shows it to the person on the consent
-   screen, so it is the name the product answers to — not a build label. */
-export const NAME = "Aurora Agente Personal Financiero";
-
-/**
- * @typedef {object} StoredAuth
- * @property {string} client_id
- * @property {string} [access_token]
- * @property {string} [refresh_token]
- * @property {string} [id_token]
- * @property {number} [expires_at]
- * @property {string} [scope]
- * @property {{email?: string, name?: string}} [account]
- * @property {boolean} [usePlan]
- * @property {string} host_id
- */
-
-/** `join` for two path components, and nothing more. A config path is the
- *  only thing this file builds, and a runtime dependency to spell out a slash
- *  is a dependency that can fail to resolve on an offline install. */
-import { platform, secretDelete, secretGet, secretPut } from "./keystore.js";
-
-function join(a, b) {
-  return a + (a.endsWith("/") ? "" : "/") + b;
+export const NAME = 'Aurora Agente Personal Financiero';
+export const REDIRECT_HOST = '127.0.0.1';
+export const REDIRECT_PORT = 1455;
+export const REDIRECT_PATH = '/auth/callback';
+export const REDIRECT_URI = `http://${REDIRECT_HOST}:${REDIRECT_PORT}${REDIRECT_PATH}`;
+const TOKEN_FIELDS = ['access_token', 'refresh_token', 'id_token'];
+let writes = Promise.resolve();
+let volatileCredentials = null;
+const ENCRYPTION_KEY = 'chatgpt.encryption-key';
+export function configDir(){
+  const base = Deno.env.get('XDG_CONFIG_HOME') || (Deno.env.get('HOME') || Deno.env.get('USERPROFILE') || '.') + '/.config';
+  return base + '/aurora-veil';
 }
-
-export function configDir() {
-  const xdg = Deno.env.get("XDG_CONFIG_HOME");
-  const home = Deno.env.get("HOME") || Deno.env.get("USERPROFILE") || ".";
-  return join(xdg && xdg.trim() ? xdg : join(home, ".config"), DIRNAME);
-}
-
-export function authPath() {
-  return join(configDir(), "auth.json");
-}
-
-async function ensureDir() {
-  await Deno.mkdir(configDir(), { recursive: true, mode: 0o700 });
-}
-
-/* OpenAI does not accept a bare UUID here. Asked for one, the authorize
-   endpoint answers
-
-     {"error":{"message":"Invalid authorize request",
-               "param":"ext_agent_host_id",
-               "code":"invalid_authorize_request"}}
-
-   and no page ever opens. It wants a URN, and its own credential records are
-   written `urn:uuid:<uuid>`. Measured against the live endpoint: a bare UUID is
-   refused, `urn:uuid:` opens the consent page. */
-const HOST_URN = "urn:uuid:";
-
-/** The stable per-installation id the authorize request carries, as a URN. */
-export async function hostId() {
-  const path = join(configDir(), "host-id");
+export function authPath(){ return configDir() + '/auth.json'; }
+async function directory(){ await Deno.mkdir(configDir(), { recursive:true, mode:0o700 }); }
+async function atomic(path, value){
+  await directory();
+  const tmp = path + '.' + crypto.randomUUID() + '.tmp';
   try {
-    const existing = (await Deno.readTextFile(path)).trim();
-    if (existing) {
-      /* A value written before the URN requirement was known still identifies
-         this installation — prefixing it keeps the identity instead of
-         minting a second one for the same machine. */
-      if (existing.startsWith(HOST_URN)) return existing;
-      const fixed = HOST_URN + existing;
-      await ensureDir();
-      await Deno.writeTextFile(path, fixed + "\n", { mode: 0o600 });
-      return fixed;
-    }
-  } catch {
-    // first run, or the config directory is gone
+    const file = await Deno.open(tmp, { createNew:true, write:true, mode:0o600 });
+    try {
+      const bytes = new TextEncoder().encode(JSON.stringify(value, null, 2));
+      let offset = 0; while(offset < bytes.length) offset += await file.write(bytes.subarray(offset));
+      await file.sync();
+    } finally { file.close(); }
+    await Deno.rename(tmp, path);
+    // Persist the directory entry too where the platform supports it. Windows
+    // does not expose directory fsync through Deno, so the encrypted backup
+    // remains the recovery path there.
+    try {
+      const slash = path.lastIndexOf('/');
+      const dir = await Deno.open(slash < 0 ? '.' : path.slice(0, slash), { read:true });
+      try { await dir.sync(); } finally { dir.close(); }
+    } catch { /* unsupported on Windows and some filesystems */ }
+  } finally { try { await Deno.remove(tmp); } catch { /* renamed already */ } }
+}
+async function readFile(){
+  try { return JSON.parse(await Deno.readTextFile(authPath())); }
+  catch (error){ if(error instanceof Deno.errors.NotFound) return null; throw error; }
+}
+async function readDurableFile(){
+  let current;
+  try { current = await readFile(); }
+  catch (error){
+    if(!(error instanceof SyntaxError)) throw error;
   }
-  const id = HOST_URN + crypto.randomUUID();
-  await ensureDir();
-  await Deno.writeTextFile(path, id + "\n", { mode: 0o600 });
+  if(current?.cleared === true) return current;
+  if(current && typeof current === 'object' && current.client_id?.startsWith('oaiapp_')) return current;
+  let previous;
+  try { previous = JSON.parse(await Deno.readTextFile(authPath() + '.previous')); }
+  catch (error){
+    if(error instanceof Deno.errors.NotFound || error instanceof SyntaxError) return null;
+    throw error;
+  }
+  if(!previous?.client_id?.startsWith('oaiapp_') || !previous.credential_blob) return null;
+  // The main file can disappear or be torn by a machine crash after a rename.
+  // Restore the last complete encrypted generation before returning it.
+  await atomic(authPath(), previous);
+  return previous;
+}
+export async function hostId(){
+  await directory();
+  const path = configDir() + '/host-id';
+  let existing = '';
+  try { existing = (await Deno.readTextFile(path)).trim(); } catch (error){ if(!(error instanceof Deno.errors.NotFound)) throw error; }
+  const uuid = existing.replace(/^urn:uuid:/, '');
+  if(uuid && /^[a-f0-9-]{36}$/i.test(uuid)){
+    const id = 'urn:uuid:' + uuid;
+    if(id !== existing) await Deno.writeTextFile(path, id, { mode:0o600 });
+    return id;
+  }
+  const id = 'urn:uuid:' + crypto.randomUUID();
+  await Deno.writeTextFile(path, id, { mode:0o600 });
   return id;
 }
-
-/* The fields that are credentials. Everything else — client id, expiry,
-   scopes — is metadata and is fine in a readable file. */
-const SECRETS = [
-  ["access_token", "auth-access"],
-  ["refresh_token", "auth-refresh"],
-  /* The ID token is a bearer credential for as long as it is valid, AND the
-     docs require it to be retained so the next sign-in can send it as
-     `id_token_hint`. Two reasons to keep it and one reason to lock it. */
-  ["id_token", "auth-id"],
-  ["openrouter_key", "openrouter-key"],
-];
-
-/** @returns {Promise<StoredAuth|null>} */
-export async function readAuth() {
-  let parsed;
-  try {
-    const raw = await Deno.readTextFile(authPath());
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object") return null;
-  const rec = /** @type {Record<string, unknown>} */ (parsed);
-  if (typeof rec.client_id !== "string" || !rec.client_id) return null;
-  /* Only `client_id` is trusted to exist. Every other field is read through
-     optional accessors by the caller, so a record written by an older build
-     degrades to "not signed in" instead of throwing. */
-  const out = /** @type {StoredAuth} */ (/** @type {unknown} */ (Object.assign({}, rec)));
-  /* Secrets are not in the file any more. If the platform store has them,
-     hydrate from there; if it does not, whatever the older build left in
-     the file is still honoured so an upgrade does not sign the user out. */
-  for (const [field, key] of SECRETS) {
-    if (out[field]) continue;
-    const v = await secretGet(key);
-    if (v) out[field] = v;
-  }
-  return out;
-}
-
-/** @param {StoredAuth} rec */
-export async function writeAuth(rec) {
-  await ensureDir();
-  const path = authPath();
-  /* Credentials go to the platform store — Keychain, Credential Manager or
-     the Secret Service — which ties them to the login session and keeps
-     them out of the filesystem. The file keeps only what is not secret, so
-     a readable `auth.json` is no longer a readable session. */
-  const onDisk = /** @type {Record<string, unknown>} */ (Object.assign({}, rec));
-  let fellBack = false;
-  for (const [field, key] of SECRETS) {
-    const v = onDisk[field];
-    if (typeof v === "string" && v) {
-      const r = await secretPut(key, v);
-      /* If the platform refused, the secret must still survive a restart,
-         so it stays in the file — and the caller is told, so the app can
-         say out loud that this key is on disk rather than implying the OS
-         is protecting it. */
-      if (r.stored) delete onDisk[field];
-      else fellBack = true;
-    } else {
-      delete onDisk[field];
-      await secretDelete(key);
-    }
-  }
-  const tmp = path + "." + crypto.randomUUID().slice(0, 8) + ".tmp";
-  await Deno.writeTextFile(tmp, JSON.stringify(onDisk, null, 2), { mode: 0o600 });
-  await Deno.rename(tmp, path);
-  if (fellBack) console.warn("aurora: el almacén de credenciales del sistema no respondió; la clave quedó en un archivo 0600");
-  /* And the app is told, because a warning on the host's stdout is a warning
-     nobody sees. Reporting "your key is in the OS keychain" when it is in a
-     0600 file is the kind of claim this product is not allowed to make. */
-  return { fellBack };
-}
-
-/**
- * Where the credentials actually are, so the app can say so out loud.
- *
- * `keystore` false means the platform store did not answer and the secrets
- * live in a 0600 file instead — protected by the filesystem, not by the
- * login session, and a different thing to tell somebody than "the OS holds
- * your key".
- */
-export async function storageReport() {
-  const has = await secretGet("auth-access");
-  const hasOr = await secretGet("openrouter-key");
-  return { keystore: has !== null || hasOr !== null, os: platform() };
-}
-export async function clearAuth() {
-  try {
-    await Deno.remove(authPath());
-  } catch {
-    // already gone
-  }
-  for (const [, key] of SECRETS) await secretDelete(key);
-}
-
-/* ---------------------------------------------------------------
-   The loopback listener
-   --------------------------------------------------------------- */
-export const REDIRECT_HOST = "127.0.0.1";
-export const REDIRECT_PORT = 1455;
-export const REDIRECT_PATH = "/auth/callback";
-/** The one address the authorize request and the token exchange must agree
- *  on, byte for byte. Built once so neither call site can drift. */
-export const REDIRECT_URI = `http://${REDIRECT_HOST}:${REDIRECT_PORT}${REDIRECT_PATH}`;
-
-/** @type {{shutdown(): Promise<void>}|null} */
-let server = null;
-/** The armed listener's pending resolve, kept so arming and waiting are two
- *  separate acts. */
-let armed = null;
-
-const PAGE = (body) =>
-  `<!doctype html><meta charset="utf-8"><title>${NAME}</title>` +
-  `<body style="font:15px/1.6 system-ui;max-width:34rem;margin:18vh auto;padding:0 2rem;background:#0b0d10;color:#e8e6e1">` +
-  `<h1 style="font-size:19px;font-weight:600;letter-spacing:-.01em">${NAME}</h1><p>${body}</p></body>`;
-
-const html = (body) => new Response(PAGE(body), { headers: { "content-type": "text/html; charset=utf-8" } });
-
-export async function stopLoopback() {
-  const s = server;
-  server = null;
-  if (!s) return;
-  try {
-    await s.shutdown();
-  } catch {
-    // already closed
-  }
-}
-
-/**
- * Bind the loopback port and return immediately.
- *
- * This has to happen BEFORE the browser is opened, and it used to happen
- * after. The difference is invisible when a person takes four seconds to
- * pick an account, and it is a guaranteed "connection refused" the moment
- * they do not — a returning sign-in that redirects straight through, or any
- * provider faster than a human. The symptom lands on the wrong side of the
- * app: the callback never arrives, and a callback that never arrives is
- * reported as "OpenAI no volvió a responder".
- *
- * @param {string} want the state this attempt generated
- */
-export async function armLoopback(want) {
-  await stopLoopback();
-
-  /** @type {(v: {code: string, state: string, client_id?: string, denied?: string}|null) => void} */
-  let finish = () => {};
-  const arrived = new Promise((resolve) => {
-    finish = resolve;
-  });
-  /* Generous, because this clock starts before the person does: it has to
-     cover the whole of their time in the browser, not the wait afterwards. */
-  const timer = setTimeout(() => finish(null), 600_000);
-
-  /** @param {{code: string, state: string, client_id?: string, denied?: string}|null} v */
-  const settle = (v) => {
-    clearTimeout(timer);
-    finish(v);
-    queueMicrotask(() => void stopLoopback());
-  };
-
-  const srv = Deno.serve({ hostname: REDIRECT_HOST, port: REDIRECT_PORT, onListen: () => {} }, (req) => {
-    let url;
-    try {
-      url = new URL(req.url);
-    } catch {
-      return html("Ese enlace no es para esta aplicación.");
-    }
-    if (url.pathname !== REDIRECT_PATH) return html("Ese enlace no es para esta aplicación.");
-
-    const code = url.searchParams.get("code");
-    const state = url.searchParams.get("state");
-    const err = url.searchParams.get("error");
-    /* `state` is validated BEFORE the error is reported. A denial arriving
-       on an unverified callback is somebody else's denial, and echoing it
-       into this app's UI is a way to make the user chase a flow they never
-       started. */
-    if (err) {
-      if (state !== want) {
-        settle(null);
-        return html("Ese enlace no coincide con el que esta aplicación abrió. Podés cerrar esta pestaña.");
+export async function readAuth(){
+  await writes;
+  let value = await readDurableFile();
+  if(!value?.client_id?.startsWith('oaiapp_')) return null;
+  if(value.credential_blob){
+    const master = await secretGet(ENCRYPTION_KEY);
+    if(master){
+      let credentials;
+      try {
+        credentials = JSON.parse(await decryptCredentials(value.client_id, value.credential_blob, unb64(master)));
+        if(credentials?.client_id !== value.client_id) throw new Error('Las credenciales no corresponden a esta cuenta.');
+      } catch (error){
+        let previous;
+        try { previous = JSON.parse(await Deno.readTextFile(authPath() + '.previous')); } catch { /* no recoverable generation */ }
+        if(!previous?.client_id?.startsWith('oaiapp_') || !previous.credential_blob) throw error;
+        credentials = JSON.parse(await decryptCredentials(previous.client_id, previous.credential_blob, unb64(master)));
+        if(credentials?.client_id !== previous.client_id) throw new Error('Las credenciales no corresponden a esta cuenta.');
+        await atomic(authPath(), previous);
+        value = previous;
       }
-      /* Denied is an ANSWER, not a missing callback. Reporting it as "I
-         never heard back" sends the user to look for a broken app instead of
-         at the choice they just made. */
-      settle({ code: "", state, denied: err });
-      return html(err === "access_denied"
-        ? "No autorizaste el acceso, así que no entró nada. Podés cerrar esta pestaña."
-        : `No se pudo completar el inicio de sesión: <b>${err}</b>. Podés cerrar esta pestaña.`);
+      Object.assign(value, credentials);
     }
-    if (!code || !state || state !== want) {
-      settle(null);
-      return html("El enlace no coincide con el que esta aplicación abrió. Podés cerrar esta pestaña.");
+  } else if(value.credential_key){
+    const raw = await secretGet(value.credential_key);
+    if(raw){
+      const credentials = JSON.parse(raw);
+      if(credentials.client_id !== value.client_id) throw new Error('Las credenciales no corresponden a esta cuenta.');
+      for(const field of TOKEN_FIELDS) if(credentials[field]) value[field] = credentials[field];
     }
-    /* The issued `client_id` comes back HERE, in the callback — a first
-       registration has no issued id before this point, and OpenAI has no
-       separate registration endpoint. Sending back whatever arrived means
-       the page never has to guess it. */
-    settle({ code, state, client_id: url.searchParams.get("client_id") || undefined });
-    return html("Listo. Podés volver a " + NAME + ".");
+  } else if(!value.storage_version){
+    // Migrate the previous storage only when its registration is present.
+    for(const [field, key] of [['access_token','auth-access'], ['refresh_token','auth-refresh'], ['id_token','auth-id']])
+      if(!value[field]) value[field] = await secretGet(key) || undefined;
+  }
+  delete value.openrouter_key;
+  if(!value.credential_key && volatileCredentials?.client_id === value.client_id) Object.assign(value, volatileCredentials);
+  if(TOKEN_FIELDS.some(field => value[field]) && value.storage_version !== 4){
+    await writeAuth(value); // migrate older plaintext records into the OS store or memory
+  }
+  return value;
+}
+export function writeAuth(record){
+  const run = writes.catch(() => {}).then(async () => {
+    if(!record?.client_id?.startsWith('oaiapp_')) throw new Error('La sesión no tiene un cliente emitido por OpenAI.');
+    const previous = await readDurableFile();
+    const value = { ...record, storage_version:4 };
+    delete value.credential_key; delete value.credential_blob; delete value.openrouter_key;
+    const credentials = { client_id:value.client_id };
+    let hasTokens = false;
+    for(const field of TOKEN_FIELDS) if(value[field]){ credentials[field] = value[field]; hasTokens = true; }
+    let fellBack = false;
+    if(hasTokens){
+      let master = await secretGet(ENCRYPTION_KEY);
+      if(master && unb64(master).length !== 32) master = null;
+      if(!master){
+        const fresh = b64(randomBytes(32));
+        const result = await secretPut(ENCRYPTION_KEY, fresh);
+        if(result.stored && await secretGet(ENCRYPTION_KEY) === fresh) master = fresh;
+      }
+      if(master){
+        value.credential_blob = await encryptCredentials(value.client_id, JSON.stringify(credentials), unb64(master));
+      } else {
+        fellBack = true;
+        volatileCredentials = credentials;
+      }
+      for(const field of TOKEN_FIELDS) delete value[field];
+      value.credential_storage = fellBack ? 'memory' : 'encrypted';
+    }
+    // If the OS store has gone away during a refresh, keep the last durable
+    // encrypted record. The new generation remains usable in memory, while a
+    // crash can still restart from the older refresh token on disk.
+    const preserveDurable = fellBack && !!(previous?.credential_blob || previous?.credential_key);
+    try {
+      if(!preserveDurable){
+        // Keep one previous encrypted generation until the new file is durable.
+        if(previous?.credential_blob) await atomic(authPath() + '.previous', previous);
+        await atomic(authPath(), value);
+      }
+    }
+    catch (error){
+      throw error;
+    }
+    if(!preserveDurable && previous?.credential_key) await secretDelete(previous.credential_key);
+    if(!fellBack) volatileCredentials = null;
+    return { fellBack, memoryOnly:fellBack };
   });
-
-  server = /** @type {{shutdown(): Promise<void>}} */ (
-    /** @type {unknown} */ (srv)
-  );
-  armed = { want, arrived, settle };
-  return { ok: true, armed: true };
+  writes = run.then(() => {}, () => {});
+  return run;
+}
+export async function clearAuth(){
+  const run = writes.catch(() => {}).then(async () => {
+    volatileCredentials = null;
+    const previous = await readFile();
+    // A durable tombstone prevents startup recovery from resurrecting a
+    // session while sign-out removes the encrypted backup and current file.
+    await atomic(authPath(), { storage_version:4, cleared:true });
+    if(previous?.credential_key) await secretDelete(previous.credential_key);
+    try { await Deno.remove(authPath() + '.previous'); } catch { /* no backup */ }
+    try { await Deno.remove(authPath()); } catch (error){ if(!(error instanceof Deno.errors.NotFound)) throw error; }
+  });
+  writes = run.then(() => {}, () => {});
+  return run;
+}
+export async function storageReport(){
+  const value = await readDurableFile();
+  return { keystore:!!(value?.credential_blob || value?.credential_key), memoryOnly:!!volatileCredentials, encrypted:!!value?.credential_blob, os:platform() };
 }
 
-/**
- * Wait for the provider's redirect, exactly once.
- *
- * `state` is compared inside the handler rather than after it: a loopback
- * endpoint that accepts any `state` is a token-injection target, and the
- * comparison is cheap enough that there is no reason to leave that window
- * open. Arming first is what makes a fast redirect survivable; this only
- * waits for a port that is already bound.
- *
- * @param {string} want the state this attempt generated
- * @param {number} [timeoutMs]
- * @returns {Promise<{code: string, state: string, client_id?: string, denied?: string}|null>}
- */
-export async function awaitCallback(want, timeoutMs = 180_000) {
-  if (!armed || armed.want !== want) {
-    /* A caller that skipped the arm still gets a working wait — it just
-       forfeits the guarantee above. */
-    await armLoopback(want);
-  }
-  const current = /** @type {NonNullable<typeof armed>} */ (armed);
-  const timer = setTimeout(() => current.settle(null), Math.min(timeoutMs, 590_000));
-  const result = await current.arrived;
-  clearTimeout(timer);
-  armed = null;
-  await stopLoopback();
-  return result;
+let pending = null;
+function page(message, status = 200){
+  return new Response(`<!doctype html><meta charset="utf-8"><title>${NAME}</title><p>${message}</p>`,
+    { status, headers:{ 'content-type':'text/html; charset=utf-8', 'cache-control':'no-store' } });
 }
-
-/** Hand the URL to the system browser during a sign-in. */
-export function openExternal(url) {
-  const cmd = Deno.build.os === "darwin"
-    ? "open"
-    : Deno.build.os === "windows"
-    ? "explorer"
-    : "xdg-open";
-  try {
-    new Deno.Command(cmd, { args: [url], stdout: "null", stderr: "null" }).spawn();
-  } catch {
-    // No file manager to hand it to. The UI shows the URL too, so the user
-    // can copy it rather than being left with nothing at all.
+export async function stopLoopback(state){
+  const active = pending;
+  if(!active || (state && active.state !== state)) return;
+  pending = null;
+  clearTimeout(active.timer);
+  active.settle(null);
+  await active.server.shutdown();
+}
+export async function armLoopback(state){
+  if(!state) throw new Error('Falta el state de este inicio de sesión.');
+  if(pending) throw new Error('Ya hay un inicio de sesión esperando respuesta.');
+  let settle = (_result) => {};
+  const arrived = new Promise(resolve => { settle = resolve; });
+  let done = false;
+  const handle = request => {
+    const url = new URL(request.url);
+    if(url.pathname !== REDIRECT_PATH) return page('Ese enlace no es para esta aplicación.', 404);
+    if(request.method !== 'GET') return page('Método no permitido.', 405);
+    if(url.searchParams.get('state') !== state) return page('Este enlace no coincide con el inicio de sesión.', 400);
+    if(done) return page('Este enlace ya fue utilizado.', 400);
+    const error = url.searchParams.get('error');
+    const code = url.searchParams.get('code');
+    if(!error && !code) return page('Falta el código de autorización.', 400);
+    done = true;
+    settle({ code:code || '', state, denied:error || undefined, client_id:url.searchParams.get('client_id') || undefined });
+    return page(error ? 'No se completó la autorización. Volvé a la aplicación.' : 'Listo. Podés volver a Aurora.');
+  };
+  let server;
+  try { server = Deno.serve({ hostname:REDIRECT_HOST, port:REDIRECT_PORT, onListen:() => {} }, handle); }
+  catch (error){
+    if(!(error instanceof Deno.errors.AddrInUse)) throw error;
+    server = Deno.serve({ hostname:REDIRECT_HOST, port:0, onListen:() => {} }, handle);
   }
+  const uri = `http://${REDIRECT_HOST}:${server.addr.port}${REDIRECT_PATH}`;
+  pending = { state, server, arrived, settle, uri, timer:setTimeout(() => { void stopLoopback(state); }, 600_000) };
+  return { ok:true, armed:true, uri };
+}
+export async function awaitCallback(state, timeoutMs = 180_000){
+  const active = pending;
+  if(!active || active.state !== state) throw new Error('No hay un inicio de sesión pendiente con ese state.');
+  const timer = setTimeout(() => active.settle(null), timeoutMs);
+  try { return await active.arrived; }
+  finally { clearTimeout(timer); await stopLoopback(state); }
+}
+export async function openExternal(url){
+  const target = new URL(url);
+  if(target.origin !== 'https://auth.openai.com' || target.pathname !== '/api/accounts/authorize') throw new Error('La dirección de autorización no es válida.');
+  const command = Deno.build.os === 'darwin' ? 'open' : Deno.build.os === 'windows' ? 'explorer' : 'xdg-open';
+  const process = new Deno.Command(command, { args:[url], stdout:'null', stderr:'null' }).spawn();
+  // Do not wait for a browser process that can remain alive until its window closes.
+  void process.status.catch(() => {});
 }

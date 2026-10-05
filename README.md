@@ -4,6 +4,23 @@ Instrumento de lectura de extractos bancarios. WebGL para el campo y los
 gráficos, DOM para el texto, y un agente que **explica los números y los
 encuadra en pantalla** — nunca los tapa.
 
+La aplicación de escritorio es autocontenida sobre Deno. Para desarrollar y generar la versión de producción:
+
+```sh
+deno task app:dev
+deno task build
+deno task desktop
+deno task build:prod
+```
+
+`master` es desarrollo; `production` arranca vacío y no incluye movimientos de demostración. [Modos y empaquetado](docs/production.md). El modelo se elige en Ajustes (lista, búsqueda o ID propio); el predeterminado es GPT-5.6-Luna.
+
+El agente expone ocho herramientas orientadas al extracto, con preferencias que controlan navegación, resaltado y recorridos. Los tokens se cifran con AES-GCM y una clave del almacén del sistema; cada escritura tiene sal y nonce propios, reemplazo atómico y una generación anterior recuperable. Las credenciales nunca llegan a la página ni a localStorage. Las conversaciones y el extracto se guardan en la bóveda cifrada.
+
+[Plan y checklist](planning/chat-agent-production.md) · [Registro de ejecución](execution/chat-agent-production.md)
+
+El siguiente tooling con npm es sólo para pruebas y vistas de desarrollo:
+
 ```bash
 npm install
 npm run dev      # http://localhost:4321/index.html
@@ -71,15 +88,13 @@ Puede señalar un elemento, varios, o un recorrido paso a paso con ‹ ›. La n
 que escribe va **al costado del halo, no encima**: la geometría lo garantiza
 y la suite lo verifica en catorce casos.
 
-También ejecuta. "Pasame a modo claro", "compactá la pantalla", "abrí los
-ajustes" no son respuestas: son acciones.
+El agente importa, categoriza y corrige movimientos con una vista previa y confirmación. Las acciones de lectura respetan las preferencias de navegación.
 
 ## Ajustes
 
 `src/app/settings.js` es donde el sistema de diseño se configura en runtime:
 tema (auto / oscuro / claro), acento (oro, jade, cobalto), densidad, movimiento,
-y las dos preferencias del agente —annotaciones al señalar y señalar sin
-pedirlo—. Debajo, el bloque de datos: cuántos movimientos hay, de qué cuentas y
+nombre, modelo y preferencias del agente: navegación automática, resaltado suave, botones o sólo texto; inicio, final y ritmo de recorridos; anotaciones. Debajo, el bloque de datos: cuántos movimientos hay, de qué cuentas y
 monedas, de qué período, y de dónde salieron, con descarga del CSV y borrado.
 
 Dos invariantes, y la suite las verifica:
@@ -88,8 +103,7 @@ Dos invariantes, y la suite las verifica:
   mismos tokens que el DOM, así que cambiar de tema repinta pantalla y canvas en
   el mismo fotograma. El oscuro es el default del producto; el claro baja el
   acento a un bronce para que siga clearing 4.5:1 sobre papel.
-- **El agente acciona las preferencias por la misma ruta que el control.** No
-  hay dos caminos para cambiar el estilo.
+- **Las preferencias se aplican en ejecución.** El agente no puede habilitar más intervención por su cuenta.
 
 ## Estructura
 
@@ -103,7 +117,7 @@ src/charts/             anim · flow · rings · trend · density · labels
 src/views/              pulso · orbita · registro
 src/agent/              places · resolve · tours · answer
 src/agent/sdk/          el SDK: tools · agent · screen · decode · rapidocr ·
-                        tables · store · providers · openrouter · oauth · picker
+                        tables · store · providers · oauth · picker · presentation
 src/spot/               el halo y sus anotaciones
 src/app/                nav · intake · files · redraw · settings · wire
 host/                   el host Deno: servidor, puente, diálogos, tokens
@@ -151,29 +165,3 @@ ES modules nativos, las hojas son CSS plano y los decodificadores están en
 Instalado como app, el host es Deno (`deno task app` sin ventana, `deno task
 desktop` con ventana nativa) y manda `Cross-Origin-Opener-Policy` y
 `Cross-Origin-Embedder-Policy` para que el OCR corra con 4 hilos.
-
-### Hablarle a la ventana sin pegarle una clave
-
-La ventana nativa no tiene dónde pegar una clave: no hay consola, ni un
-diálogo de ajustes al que llegar antes de que la app arranque, y las dos
-respuestas obvias están mal. Escribir la clave en el almacén del sistema desde
-una prueba instala una credencial en la máquina de alguien como efecto
-colateral; guardarla en `localStorage` es justo lo que `setKey` se niega a
-hacer. Así que el host puede entregarle una clave que **sólo existe en
-memoria**, mientras la ventana viva:
-
-```sh
-AV_AGENT_KEY=<clave> \
-AV_AGENT_MODEL=stealth/space-bunny-alpha \
-AV_AGENT_SMOKE='¿En qué gastaste más este mes?' \
-deno task desktop
-```
-
-`AV_AGENT_KEY` y `AV_AGENT_MODEL` Reachan el `configure(patch, {persist:false})`
-del propio SDK — la misma ruta que la app, con la persistencia apagada. La
-clave no llega a `localStorage` ni al keystore, y desaparece con la ventana.
-`AV_AGENT_SMOKE` es una sola pregunta, preguntada dentro de la ventana con su
-propio motor (WebKitGTK, el CSP del paquete, la red real) y contestada por
-stdout, que es el único lugar donde sobrevive un log de una ventana nativa.
-Es lo que permite verificar el agente en modo escritorio de verdad en vez de
-medir el navegador suponiendo que el producto es el mismo.

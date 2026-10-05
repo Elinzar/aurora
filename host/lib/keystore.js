@@ -1,27 +1,27 @@
 /*
  * The platform credential store.
  * ---------------------------------------------------------------
- * Aurora holds two secrets on a personal machine: the ChatGPT session
- * token and the OpenRouter key the user pasted. Both were going into a
+ * Aurora stores ChatGPT session credentials on a personal machine.
+ * These previously lived in a
  * JSON file under `~/.config/aurora-veil`, protected by `0600` — which
  * is a *file* permission, not a *secret*. Anything running as that user
  * can read it: a browser extension, a backup agent, a stray `cat` in a
  * shell history, another app's crash reporter.
  *
- * Every platform already ships a store built for exactly this:
+ * The native host uses each platform's store to protect one random master
+ * key. Credentials themselves are encrypted with that key before the
+ * crash-safe auth metadata file is updated. If no OS store is available,
+ * credentials stay in process memory only; no plaintext file fallback exists.
+ *
+ * The supported stores are:
  *
  *   macOS    Keychain, via `/usr/bin/security`
  *   Windows  Credential Manager, via the `PasswordVault` WinRT API
  *   Linux    the Secret Service (GNOME Keyring, KWallet), via
  *            `secret-tool` from libsecret
  *
- * Each of those asks the user for consent, ties the secret to a login
- * session, and keeps it out of the filesystem. So this module shells out
- * to whichever one exists, and reports honestly when none does.
- *
- * It never invents encryption. A file it cannot avoid writing is written
- * 0600 and the fact is reported in `fallbackReason`, so the app can say
- * out loud that the key is on disk rather than implying it is protected.
+ * Linux and Windows receive secret values over stdin rather than in process
+ * arguments. This module reports honestly when no OS store works.
  */
 
 const SERVICE = "aurora-veil";
@@ -123,9 +123,8 @@ async function delLinux(name) {
  * single-file program with no build step, which is the whole reason it
  * runs under `deno desktop`.
  *
- * The value is passed as a base64 *argument*, never interpolated into the
- * script text: an OpenRouter key can contain `$`, a quote or a backtick,
- * and inlined it would be parsed as PowerShell rather than treated as data.
+ * The value is sent over stdin, never put in the process arguments or script
+ * text, so PowerShell cannot parse credential characters as code.
  *
  * @param {string} script
  */
@@ -135,20 +134,18 @@ function ps(script) {
 
 /** @param {string} name @param {string} value */
 async function putWindows(name, value) {
-  /* `String.fromCharCode(...bytes)` spreads the whole value onto the argument
-     stack and throws a RangeError past roughly 65k characters. An API key is
-     small today; the extract this host also writes is not, and the codec that
-     handles both is `shared/bytes.js`. */
-  const encoded = b64(new TextEncoder().encode(value));
   const script = [
     '$ErrorActionPreference = "Stop"',
-    `$v = New-Object Windows.Security.Credentials.PasswordVault`,
-    `$c = New-Object Windows.Security.Credentials.PasswordCredential("${SERVICE}", "${SERVICE}/${name}", [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("${encoded}")))`,
-    `$c.RetrievePassword()`,
-    `$v.Add($c)`,
-  ].join("; ");
-  const r = await run(ps(script));
-  return r.code === 0;
+    '$value = [Console]::In.ReadToEnd()',
+    '$v = New-Object Windows.Security.Credentials.PasswordVault',
+    `$c = New-Object Windows.Security.Credentials.PasswordCredential("${SERVICE}", "${SERVICE}/${name}", $value)`,
+    '$v.Add($c)',
+  ].join('; ');
+  const command = ps(script);
+  const child = new Deno.Command(command[0], { args:command.slice(1), stdin:'piped', stdout:'null', stderr:'null' }).spawn();
+  const writer = child.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(value)); await writer.close();
+  return (await child.output()).success;
 }
 
 /** @param {string} name */
@@ -157,7 +154,7 @@ async function getWindows(name) {
     '$v = New-Object Windows.Security.Credentials.PasswordVault',
     `$c = $v.Retrieve("${SERVICE}", "${SERVICE}/${name}")`,
     '$c.RetrievePassword()',
-    '[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($c.Password))',
+    '[Console]::Out.Write($c.Password)',
   ].join("; ");
   const r = await run(ps(script));
   return r.code === 0 && r.out ? r.out : null;

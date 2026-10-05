@@ -347,6 +347,7 @@ function set_setting(args){
   const schema = SCHEMA[key];
   if(!schema) return { ok:false, reason:'unknown-setting', available: Object.keys(SCHEMA) };
   const val = args.value;
+  if(!schema.opts){ if(typeof val !== 'string') return { ok:false, reason:'bad-value' }; set_(key, val.trim().slice(0,60)); return { ok:true, key, value:val }; }
   const coerced = schema.opts.indexOf(val) >= 0 ? val
     : (typeof schema.def === 'boolean' ? !!val : val);
   if(schema.opts.indexOf(coerced) >= 0) set_(key, coerced);

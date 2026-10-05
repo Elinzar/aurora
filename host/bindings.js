@@ -91,8 +91,35 @@ async function readAll(paths) {
 
 
 
+export async function nativeSession(){
+  const { chatgptSession } = await import('./lib/chatgpt-session.js');
+  return chatgptSession((name, args) => invoke(name, args, true));
+}
+async function sessionAction(action, args){
+  const session = await nativeSession();
+  const { publicSession } = await import('./lib/chatgpt-session.js');
+  try {
+    let result;
+    if(action === 'status') { await session.load(); result = { ok:true }; }
+    else if(action === 'live') { const live = await session.live(); result = { ok:!!live, reason_es:session.error() }; }
+    else if(action === 'login') result = await session.login(args);
+    else if(action === 'logout') result = await session.logout();
+    else result = await session.plan(!!args?.on);
+    return { ...result, auth:publicSession(session.current()) };
+  } catch (error){
+    console.error('[oauth session] ' + action + ' failed');
+    return fail(error instanceof Error ? error.message : 'session-failed', { auth:publicSession(session.current()) });
+  }
+}
+const PRIVATE = new Set(['host_id', 'token_get', 'token_put', 'token_clear', 'redirect_uri',
+  'oauth_request', 'oauth_arm', 'oauth_cancel', 'oauth_open', 'oauth_await', 'oauth_log']);
 /** @type {Record<string, (args: any) => Promise<any>>} */
 const HANDLERS = {
+  chatgpt_status: async () => sessionAction('status'),
+  chatgpt_live: async () => sessionAction('live'),
+  chatgpt_login: async args => sessionAction('login', args),
+  chatgpt_logout: async () => sessionAction('logout'),
+  chatgpt_plan: async args => sessionAction('plan', args),
   /** What this is running on. Used by Ajustes, never by the system prompt:
    *  a model that knows whether it is in a browser starts explaining the
    *  difference to the user instead of doing the job. */
@@ -165,6 +192,18 @@ const HANDLERS = {
     return await erase(name);
   },
 
+  oauth_request: async (args) => {
+    const { oauthRequest } = await import('./lib/oauth-network.js');
+    return oauthRequest(args);
+  },
+  oauth_log: async (args) => {
+    const stages = new Set(['load', 'callback', 'exchange', 'identity', 'save', 'complete']);
+    const stage = stages.has(args?.stage) ? args.stage : 'unknown';
+    const code = /^[a-z_-]{1,64}$/.test(args?.code || '') ? args.code : 'login-failed';
+    console.error('[oauth session] ' + stage + ' ' + (args?.ok ? 'ok' : 'failed: ' + code));
+    return { ok:true };
+  },
+
   /* ---- the ChatGPT session ----------------------------------------- */
   host_id: async () => {
     const { hostId } = await import("./lib/auth.js");
@@ -181,10 +220,8 @@ const HANDLERS = {
     try {
       const { writeAuth } = await import("./lib/auth.js");
       const w = await writeAuth(args.auth);
-      /* The caller has to know whether the OS took the secrets or they ended
-         up in a 0600 file, because that is the difference between "your key is
-         in the system keychain" and "your key is on this disk". */
-      return { ok: true, fellBack: !!(w && w.fellBack) };
+      /* Tokens are encrypted on disk with an OS-held key, or remain in memory. */
+      return { ok:true, fellBack:false, memoryOnly:!!w.memoryOnly };
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }
@@ -221,6 +258,12 @@ const HANDLERS = {
     }
   },
 
+  oauth_cancel: async (args) => {
+    const { stopLoopback } = await import('./lib/auth.js');
+    await stopLoopback(String(args?.state || ''));
+    return { ok:true };
+  },
+
   oauth_open: async (args) => {
     const url = String(args?.url || "");
     // Only https, and only to OpenAI's own host: this binding exists to hand a
@@ -234,8 +277,16 @@ const HANDLERS = {
     }
     if (parsed.protocol !== "https:") return fail("Sólo abro direcciones https.");
     if (!/(^|\.)openai\.com$/.test(parsed.hostname)) return fail("Sólo abro direcciones de openai.com.");
+    // Preserve only non-secret request metadata; error-page redirects discard
+    // the original URL, and id_token_hint must never reach logs.
+    console.error('[oauth attempt] ' + JSON.stringify({
+      client_id: parsed.searchParams.get('client_id'),
+      registration: parsed.searchParams.get('client_id') === 'dynamic_agent_client',
+      redirect_uri: parsed.searchParams.get('redirect_uri'),
+      scope: parsed.searchParams.get('scope'),
+    }));
     const { openExternal } = await import("./lib/auth.js");
-    openExternal(url);
+    await openExternal(url);
     return { ok: true };
   },
 
@@ -244,6 +295,7 @@ const HANDLERS = {
     if (!state) return fail("No me diste el state de este intento.");
     try {
       const { awaitCallback } = await import("./lib/auth.js");
+      console.error('[oauth callback] waiting');
       const got = await awaitCallback(state, Math.min(600_000, Math.max(10_000, Number(args?.timeoutMs) || 180_000)));
       if (!got) return { ok: false, reason: "timeout", reason_es: "No volví a recibir el enlace. Podés intentar de nuevo." };
       if (got.denied) {
@@ -255,6 +307,7 @@ const HANDLERS = {
             : "OpenAI no completó el inicio de sesión (" + got.denied + ").",
         };
       }
+      console.error('[oauth callback] received; registration=' + !!got.client_id);
       /* `client_id` is the whole point of a first registration: it does not
          exist anywhere before this callback, so dropping it here made the
          registration permanently incomplete no matter what the page did. */
@@ -272,6 +325,7 @@ const HANDLERS = {
  */
 export function bindAll(win) {
   for (const [name, fn] of Object.entries(HANDLERS)) {
+    if(PRIVATE.has(name)) continue;
     win.bind(name, (args) => fn(args || {}));
   }
 }
@@ -286,7 +340,8 @@ export function bindAll(win) {
  * @param {string} name
  * @param {any} [args]
  */
-export async function invoke(name, args) {
+export async function invoke(name, args, internal = false) {
+  if(PRIVATE.has(name) && !internal) return fail('Esa operación es interna de Deno.');
   const fn = Object.prototype.hasOwnProperty.call(HANDLERS, name) ? HANDLERS[name] : undefined;
   if (!fn) return { ok: false, reason: `No hay una herramienta de host llamada "${name}".` };
   try {
