@@ -58,13 +58,16 @@ function platform() {
 
 /** @param {string} name @param {string} value */
 async function putMac(name, value) {
-  await run([
+  const r = await run([
     "security", "add-generic-password",
     "-a", SERVICE, "-s", SERVICE + "/" + name,
     "-D", "application password", "-j", "Aurora Veil",
     "-w", value, "-U",
   ]);
-  return true;
+  /* The exit code, not an unconditional true: `security` fails when the
+     keychain is locked, and a write that did not happen must not be
+     reported as one that did. */
+  return r.code === 0;
 }
 
 /** @param {string} name */
@@ -189,8 +192,20 @@ export async function probe() {
   if (probed) return probed;
   const which = BACKEND[platform()];
   if (!which) { probed = { ok:false, backend:"none", reason:"plataforma desconocida" }; return probed; }
+  /* A LOOKUP proves nothing about a STORE.
+     `which.get()` cannot throw for a key that was never set — every backend
+     here answers "not found" with null — so probing by lookup reported a
+     working keystore on a machine where `secret-tool` exists but cannot reach
+     a Secret Service daemon. The app then deleted the session from its own
+     file on the strength of that probe, and the credentials existed nowhere.
+     A person signs in, everything works, and the next launch is signed out.
+     So the probe WRITES, reads back, and deletes. */
+  const scratch = "aurora-veil-probe-" + crypto.randomUUID();
   try {
-    await which.get("aurora-veil-probe");
+    const wrote = await which.put(scratch, "probe");
+    if (!wrote) throw new Error("el almacén no aceptó la escritura");
+    const back = await which.get(scratch);
+    if (back !== "probe") throw new Error("lo que se guardó no es lo que se escribió");
     probed = { ok:true, backend:platform() };
   } catch (e) {
     const msg = String((/** @type {any} */ (e) && /** @type {any} */ (e).message) || e);
@@ -200,6 +215,8 @@ export async function probe() {
         ? "el Secret Service no respondió. Si falta, instalá libsecret-tools (secret-tool), o la app guarda la clave en un archivo 0600."
         : msg,
     };
+  } finally {
+    try { await which.del(scratch); } catch { /* nothing to clean */ }
   }
   return probed;
 }
@@ -211,7 +228,15 @@ export async function probe() {
  */
 export async function secretPut(name, value) {
   const p = await probe();
-  if(p.ok){ await BACKEND[p.backend].put(name, value); return { stored:true, where:p.backend }; }
+  if(p.ok){
+    /* The ANSWER is the write's, not the probe's. The probe can be true while
+       the write fails — a daemon that went away, a store that is read-only —
+       and reporting `stored` from the probe is how a credential ends up
+       deleted from the file and stored nowhere. */
+    const ok = await BACKEND[p.backend].put(name, value);
+    if (!ok) return { stored:false, where:"ninguno", reason: "el almacén del sistema rechazó la escritura" };
+    return { stored:true, where:p.backend };
+  }
   return { stored:false, where:"ninguno", reason: p.reason };
 }
 

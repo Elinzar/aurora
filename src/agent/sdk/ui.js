@@ -82,6 +82,17 @@ async function signIn(){
     id_token: first ? '' : ((store && store.id_token) || ''),
     login_hint: first ? '' : ((store && store.account && store.account.email) || '')
   }, at);
+  /* The port is bound BEFORE the browser opens. Arming it afterwards — which
+     is what this used to do, in the opposite order — is a race that a person
+     usually wins by taking seconds to choose an account, and that a returning
+     sign-in does not: there the redirect comes straight back, the port is not
+     listening yet, and the failure is reported as OpenAI never answering. */
+  const armed = await host('oauth_arm', { state: at.state });
+  if(!armed.ok){
+    return { ok:false, reason: armed.reason || 'listen-failed',
+      reason_es: armed.reason_es || 'No pude abrir el puerto local para recibir el enlace.' };
+  }
+
   const opened = await host('oauth_open', { url: url });
   if(!opened.ok) return { ok:false, reason:'open-failed', reason_es: opened.reason || 'No pude abrir el navegador.' };
 
@@ -156,11 +167,19 @@ async function signIn(){
   if(!put.ok) return { ok:false, reason:'store-failed', reason_es:'No pude guardar la sesión en disco.' };
   SESSION = rec;
   configure({ provider:'chatgpt', model: CHATGPT_MODEL });
+  /* If the OS store refused, the secrets are in a 0600 file instead. Saying
+     so is not a warning about the app — it is the difference between two
+     different promises about where somebody's token now lives. */
+  const onDisk = !!put.fellBack;
   if(store && store.usePlan && !usePlan){
-    return { ok:true, account: rec.account, usePlan:false,
+    return { ok:true, account: rec.account, usePlan:false, onDisk,
       note:'Entraste, pero no autorizaste a Aurora Veil a usar tu plan de ChatGPT. La sesión sirve sólo para identificarte.' };
   }
-  return { ok:true, account: rec.account, usePlan: usePlan };
+  if(onDisk){
+    return { ok:true, account: rec.account, usePlan: usePlan, onDisk,
+      note:'Tu sesión quedó en un archivo de tu usuario (permisos 0600), no en el almacén de credenciales del sistema: este equipo no tiene uno disponible.' };
+  }
+  return { ok:true, account: rec.account, usePlan: usePlan, onDisk:false };
 }
 
 async function signOut(){

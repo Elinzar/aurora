@@ -362,6 +362,7 @@ test('19.8 every refusal reaches the conversation as a sentence', async ({ page 
 
 test('19.9 the file button commits the statement too', async ({ page }) => {
   await boot(page);
+  const t = await truth(page);
   const bytes = await fixture(page, 'extracto-banco-uy.csv');
   await page.evaluate(async (b) => {
     const input = document.getElementById('file') as HTMLInputElement;
@@ -370,7 +371,31 @@ test('19.9 the file button commits the statement too', async ({ page }) => {
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, bytes);
-  await page.waitForFunction(() => (window as any).AV.TX.txns.length > 1000, null, { timeout: 20000 });
-  const rows = await page.evaluate(() => (window as any).AV.TX.txns.length);
-  expect(rows).toBeGreaterThan(1000);
+  await page.waitForFunction(() => (window as any).AV.TX.txns.length > 100, null, { timeout: 20000 });
+  await expect.poll(async () => page.evaluate(() =>
+    Array.from(document.querySelectorAll('#log .msg')).map((e: any) => e.textContent).join(' | ')),
+    { timeout: 30_000 }).toContain('extracto-banco-uy.csv');
+
+  /* Read AFTER the app says it read the file, not before.
+     `waitForFunction(length > 100)` was satisfied by the DEMO extract, which
+     loads asynchronously on boot and is 3756 rows: the wait returned, the
+     test read 3756, and it looked exactly like the commit having kept the
+     demo's movements. The app was right and the assertion was measuring the
+     wrong moment. */
+  await expect.poll(async () => page.evaluate(() => (window as any).AV.TX.txns.length),
+    { timeout: 20_000 }).toBe(t.uyu.rows);
+
+  const got = await page.evaluate(() => {
+    const t = (window as any).AV.TX;
+    const cur = new Set(t.txns.map((r: any) => r.cur));
+    return { rows: t.txns.length, cur: Array.from(cur), demo: t.demo, source: t.source };
+  });
+  expect(got.rows, 'los movimientos del archivo, y sólo los del archivo').toBe(t.uyu.rows);
+  /* The demo extract carries two currencies and this file carries one, so the
+     currencies are a property of WHICH extract is loaded rather than of how
+     many rows are in it. Asserting a formatted date label instead measured
+     the table's own column formatting. */
+  expect(got.cur, 'un extracto en pesos no deja dólares adentro').toEqual(['UYU']);
+  expect(got.demo, 'la demostración ya no es el extracto').toBeFalsy();
+  if (got.source) expect(String(got.source)).not.toMatch(/demo/i);
 });

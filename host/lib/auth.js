@@ -33,7 +33,7 @@ const DIRNAME = "aurora-veil";
 /** `join` for two path components, and nothing more. A config path is the
  *  only thing this file builds, and a runtime dependency to spell out a slash
  *  is a dependency that can fail to resolve on an offline install. */
-import { secretDelete, secretGet, secretPut } from "./keystore.js";
+import { platform, secretDelete, secretGet, secretPut } from "./keystore.js";
 
 function join(a, b) {
   return a + (a.endsWith("/") ? "" : "/") + b;
@@ -136,12 +136,24 @@ export async function writeAuth(rec) {
   await Deno.writeTextFile(tmp, JSON.stringify(onDisk, null, 2), { mode: 0o600 });
   await Deno.rename(tmp, path);
   if (fellBack) console.warn("aurora: el almacén de credenciales del sistema no respondió; la clave quedó en un archivo 0600");
+  /* And the app is told, because a warning on the host's stdout is a warning
+     nobody sees. Reporting "your key is in the OS keychain" when it is in a
+     0600 file is the kind of claim this product is not allowed to make. */
+  return { fellBack };
 }
 
-/** Where the credentials actually live, so the app can say so out loud. */
+/**
+ * Where the credentials actually are, so the app can say so out loud.
+ *
+ * `keystore` false means the platform store did not answer and the secrets
+ * live in a 0600 file instead — protected by the filesystem, not by the
+ * login session, and a different thing to tell somebody than "the OS holds
+ * your key".
+ */
 export async function storageReport() {
-  const r = await secretGet("auth-access") !== null || await secretGet("openrouter-key") !== null;
-  return { keystore: r };
+  const has = await secretGet("auth-access");
+  const hasOr = await secretGet("openrouter-key");
+  return { keystore: has !== null || hasOr !== null, os: platform() };
 }
 export async function clearAuth() {
   try {
@@ -164,6 +176,9 @@ export const REDIRECT_URI = `http://${REDIRECT_HOST}:${REDIRECT_PORT}${REDIRECT_
 
 /** @type {{shutdown(): Promise<void>}|null} */
 let server = null;
+/** The armed listener's pending resolve, kept so arming and waiting are two
+ *  separate acts. */
+let armed = null;
 
 const PAGE = (body) =>
   `<!doctype html><meta charset="utf-8"><title>Aurora Veil</title>` +
@@ -184,18 +199,19 @@ export async function stopLoopback() {
 }
 
 /**
- * Wait for the provider's redirect, exactly once.
+ * Bind the loopback port and return immediately.
  *
- * `state` is compared inside the handler rather than after it: a loopback
- * endpoint that accepts any `state` is a token-injection target, and the
- * comparison is cheap enough that there is no reason to leave that window
- * open.
+ * This has to happen BEFORE the browser is opened, and it used to happen
+ * after. The difference is invisible when a person takes four seconds to
+ * pick an account, and it is a guaranteed "connection refused" the moment
+ * they do not — a returning sign-in that redirects straight through, or any
+ * provider faster than a human. The symptom lands on the wrong side of the
+ * app: the callback never arrives, and a callback that never arrives is
+ * reported as "OpenAI no volvió a responder".
  *
  * @param {string} want the state this attempt generated
- * @param {number} [timeoutMs]
- * @returns {Promise<{code: string, state: string, client_id?: string, denied?: string}|null>}
  */
-export async function awaitCallback(want, timeoutMs = 180_000) {
+export async function armLoopback(want) {
   await stopLoopback();
 
   /** @type {(v: {code: string, state: string, client_id?: string, denied?: string}|null) => void} */
@@ -203,7 +219,9 @@ export async function awaitCallback(want, timeoutMs = 180_000) {
   const arrived = new Promise((resolve) => {
     finish = resolve;
   });
-  const timer = setTimeout(() => finish(null), timeoutMs);
+  /* Generous, because this clock starts before the person does: it has to
+     cover the whole of their time in the browser, not the wait afterwards. */
+  const timer = setTimeout(() => finish(null), 600_000);
 
   /** @param {{code: string, state: string, client_id?: string, denied?: string}|null} v */
   const settle = (v) => {
@@ -256,8 +274,34 @@ export async function awaitCallback(want, timeoutMs = 180_000) {
   server = /** @type {{shutdown(): Promise<void>}} */ (
     /** @type {unknown} */ (srv)
   );
+  armed = { want, arrived, settle };
+  return { ok: true, armed: true };
+}
 
-  const result = await arrived;
+/**
+ * Wait for the provider's redirect, exactly once.
+ *
+ * `state` is compared inside the handler rather than after it: a loopback
+ * endpoint that accepts any `state` is a token-injection target, and the
+ * comparison is cheap enough that there is no reason to leave that window
+ * open. Arming first is what makes a fast redirect survivable; this only
+ * waits for a port that is already bound.
+ *
+ * @param {string} want the state this attempt generated
+ * @param {number} [timeoutMs]
+ * @returns {Promise<{code: string, state: string, client_id?: string, denied?: string}|null>}
+ */
+export async function awaitCallback(want, timeoutMs = 180_000) {
+  if (!armed || armed.want !== want) {
+    /* A caller that skipped the arm still gets a working wait — it just
+       forfeits the guarantee above. */
+    await armLoopback(want);
+  }
+  const current = /** @type {NonNullable<typeof armed>} */ (armed);
+  const timer = setTimeout(() => current.settle(null), Math.min(timeoutMs, 590_000));
+  const result = await current.arrived;
+  clearTimeout(timer);
+  armed = null;
   await stopLoopback();
   return result;
 }

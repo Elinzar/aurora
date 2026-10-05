@@ -180,8 +180,20 @@ const HANDLERS = {
     if (!args?.auth || typeof args.auth !== "object") return fail("No me diste una sesión.");
     try {
       const { writeAuth } = await import("./lib/auth.js");
-      await writeAuth(args.auth);
-      return { ok: true };
+      const w = await writeAuth(args.auth);
+      /* The caller has to know whether the OS took the secrets or they ended
+         up in a 0600 file, because that is the difference between "your key is
+         in the system keychain" and "your key is on this disk". */
+      return { ok: true, fellBack: !!(w && w.fellBack) };
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  storage_report: async () => {
+    try {
+      const { storageReport } = await import("./lib/auth.js");
+      return { ok: true, ...(await storageReport()) };
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }
@@ -196,6 +208,17 @@ const HANDLERS = {
   redirect_uri: async () => {
     const { REDIRECT_URI } = await import("./lib/auth.js");
     return { ok: true, uri: REDIRECT_URI };
+  },
+
+  oauth_arm: async (args) => {
+    const state = String(args?.state || "");
+    if (!state) return fail("No me diste el state de este intento.");
+    try {
+      const { armLoopback } = await import("./lib/auth.js");
+      return await armLoopback(state);
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
   },
 
   oauth_open: async (args) => {
