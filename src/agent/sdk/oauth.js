@@ -169,6 +169,90 @@ export function authorizeUrl(cfg, attempt){
   return AUTHORIZE + '?' + p.toString();
 }
 
+/* ---------------------------------------------------------------
+   preflight
+   --------------------------------------------------------------- */
+/* OpenAI answers a request it refuses IN THE BROWSER, at the authorize URL,
+   and does not redirect the loopback. Measured against the live endpoint: a
+   bare UUID for `ext_agent_host_id` renders
+
+     {"error":{"message":"Invalid authorize request",
+               "param":"ext_agent_host_id","code":"invalid_authorize_request"}}
+
+   and a reauthorization sent `dynamic_agent_client` as if it were an issued
+   id renders `invalid_client`. In every one of those cases the callback never
+   arrives, so the app waits out its whole timeout and then reports the one
+   thing that did not happen — "OpenAI no volvió a responder" — while the
+   actual cause is sitting on the user's screen.
+
+   So the faults that can be known before the browser opens are checked
+   before it opens, and reported in our own words. What cannot be known — an
+   endpoint that is temporarily refusing every request — still reaches the
+   user as a wait; that one is OpenAI's to answer, and the timeout message
+   says so. */
+
+/** An issued dynamic client id, as OpenAI hands it back: `oaiapp_…`. */
+const ISSUED_PREFIX = 'oaiapp_';
+const HOST_URN_PREFIX = 'urn:uuid:';
+
+/**
+ * One shape for both answers, on purpose. `signIn` returns this straight to
+ * the UI, which reads `reason_es` on a refusal and `account`/`note` on a
+ * success — so a union whose `ok:true` branch lacks those fields makes the
+ * caller's property access an error even though it is always guarded at
+ * runtime. Every field is optional, because a refusal has no account and a
+ * success has no reason.
+ *
+ * @typedef {{ok:boolean, reason?:string, reason_es?:string,
+ *            account?:{email?:string, name?:string}, usePlan?:boolean,
+ *            onDisk?:boolean, note?:string}} Verdict
+ */
+
+/**
+ * Would this authorize request certainly be refused? Checked before the
+ * browser opens, so a certain failure is a sentence instead of a ten-minute
+ * wait for a callback that cannot come.
+ *
+ * @param {{client_id?:string, redirect_uri?:string, host_id?:string,
+ *          first_registration?:boolean}} cfg
+ * @returns {Verdict}
+ */
+export function preflight(cfg){
+  const cid = String(cfg.client_id || '');
+  const first = cfg.first_registration !== false;
+
+  /* On a return the id must be one OpenAI issued. `dynamic_agent_client` is
+     the first-time entrypoint and nothing else — the docs are explicit that it
+     is "not the client ID to save or use for token exchange" — so a store
+     holding it can only produce a refusal. */
+  if(!first && cid.indexOf(ISSUED_PREFIX) !== 0){
+    return { ok:false, reason:'client-id-not-issued',
+      reason_es:'La sesión guardada no tiene un identificador de cliente válido. Escribí "empezar de nuevo" y conectate de cero.' };
+  }
+  if(first && cid && cid !== DYNAMIC_CLIENT){
+    return { ok:false, reason:'unexpected-client-id',
+      reason_es:'No puedo armar el pedido de acceso: el identificador de cliente no corresponde a un registro nuevo.' };
+  }
+
+  /* A bare UUID is refused with `param: ext_agent_host_id`. */
+  const hid = String(cfg.host_id || '');
+  if(hid.indexOf(HOST_URN_PREFIX) !== 0 || hid.length <= HOST_URN_PREFIX.length){
+    return { ok:false, reason:'host-id-not-urn',
+      reason_es:'No puedo armar el pedido de acceso: esta instalación no tiene un identificador de host válido.' };
+  }
+
+  /* Only the port may vary — scheme, host and path must match the exchange
+     byte for byte, and `localhost` is not `127.0.0.1`. */
+  let uri = null;
+  try { uri = new URL(String(cfg.redirect_uri || '')); } catch { uri = null; }
+  if(!uri || uri.protocol !== 'http:' || uri.hostname !== '127.0.0.1' || !uri.pathname || uri.pathname === '/'){
+    return { ok:false, reason:'redirect-not-loopback',
+      reason_es:'No puedo armar el pedido de acceso: la dirección de retorno no es un callback local válido.' };
+  }
+
+  return { ok:true };
+}
+
 /**
  * Trade the code for tokens. PKCE verifier is always sent; the host and the
  * redirect must match the authorize request byte for byte.

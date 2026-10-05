@@ -1,6 +1,6 @@
 import { ask, clearMemory, configure, config, load, loadThread, restore, setKey, CHATGPT_MODEL } from './agent.js';
 import { fetchModels, label as modelLabel, search, testConnection } from './openrouter.js';
-import { accountOf, authorizeUrl, DYNAMIC_CLIENT, exchange, expiring, fetchJwks, grantedScopes, issuedFrom, newAttempt, planGranted, refresh, RESOURCE, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
+import { accountOf, authorizeUrl, DYNAMIC_CLIENT, exchange, expiring, fetchJwks, grantedScopes, issuedFrom, newAttempt, planGranted, preflight, refresh, RESOURCE, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
 import { host } from './bridge.js';
 import { push, say } from '../places.js';
 import { esc, set } from '../../dom/writer.js';
@@ -69,6 +69,18 @@ async function signIn(){
   const uri = await host('redirect_uri');
   const scope = (store && store.usePlan) ? (SCOPE_IDENTITY + ' ' + SCOPE_PLAN) : SCOPE_IDENTITY;
 
+  /* Checked BEFORE the port is armed and before the browser opens. OpenAI
+     renders a refusal in the browser and does not redirect the loopback, so
+     a request it is certain to refuse costs the whole ten-minute timeout and
+     is then reported as the one thing that did not happen. */
+  const ready = preflight({
+    client_id: saved || DYNAMIC_CLIENT,
+    redirect_uri: uri.uri,
+    host_id: hid.id,
+    first_registration: first
+  });
+  if(!ready.ok) return ready;
+
   const url = authorizeUrl({
     client_id: saved || DYNAMIC_CLIENT,
     redirect_uri: uri.uri,
@@ -100,9 +112,19 @@ async function signIn(){
   if(!got.ok){
     /* Pass the host's reason through. Collapsing a refusal into "I never
        heard back" is how a person who deliberately declined ends up
-       debugging an app that is working exactly as they asked. */
+       debugging an app that is working exactly as they asked.
+
+       And when nothing at all comes back, say what we actually know: we
+       cannot see the page the browser is showing. OpenAI answers a request
+       it refuses IN that page, and it does not redirect the loopback, so a
+       refusal on their side reaches us as silence. Saying "OpenAI no volvió
+       a responder" alone sent the last report looking for a network fault
+       that was never there. */
+    const timedOut = got.reason === 'timeout' || got.reason === 'no-callback';
     return { ok:false, reason: got.reason || 'no-callback',
-      reason_es: got.reason_es || 'No volví a recibir el enlace del navegador.' };
+      reason_es: got.reason_es || (timedOut
+        ? 'OpenAI no devolvió el enlace. Si la página que se abrió mostraba un error, la causa está de ese lado y no en la app: volvé a intentar en un momento.'
+        : 'No volví a recibir el enlace del navegador.') };
   }
 
   /* The issued id arrives in the callback. For a first registration its
