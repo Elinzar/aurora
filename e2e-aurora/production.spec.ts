@@ -25,3 +25,18 @@ test('production first boot opens an empty intake without demo rows or controls'
   });
   expect(state).toEqual({ rows:0, loaded:false, demo:false, source:'' });
 });
+
+test('production ignores a saved development demo instead of restoring it as user data', async ({ page }) => {
+  await mockChatGPT(page);
+  let mode='development';
+  await page.route('**/api/app-mode',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({mode})}));
+  await page.goto(URL_);
+  await page.evaluate(()=>(window as any).AV.ready);
+  await page.waitForFunction(()=>localStorage.getItem('av.vault.extract')?.startsWith('av1.'));
+  expect(await page.evaluate(()=>(window as any).AV.TX.demo)).toBe(true);
+  mode='production';
+  await page.reload();
+  await page.evaluate(()=>(window as any).AV.ready);
+  expect(await page.evaluate(()=>({rows:(window as any).AV.TX.txns.length,demo:(window as any).AV.TX.demo,loaded:(window as any).AV.TX.loaded}))).toEqual({rows:0,demo:false,loaded:false});
+  await expect(page.locator('#btn-demo')).toHaveCount(0);
+});

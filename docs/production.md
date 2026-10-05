@@ -49,3 +49,5 @@ button are absent from production startup.
 
 The production source branch also removes the development sample CSV and bank
 statement fixtures. Run fixture-based development checks on master.
+
+The branch name is optional: the production environment/build task is the release boundary. Build a Windows installer with `deno task build:windows`. See [Windows releases](windows-release.md) for installation, distribution, signing and updates, [storage migrations](storage-migrations.md) for schema/backups, and the root [agent handoff](../agent.md). The builder audits the production snapshot before embedding it; no user credentials or fixture directories belong in release inputs.

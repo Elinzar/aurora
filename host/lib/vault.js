@@ -32,7 +32,7 @@
  * The page never sees the key in either case.
  */
 
-import { b64, randomBytes } from "../../shared/bytes.js";
+import { createVaultKeyLoader } from "./vault-key.js";
 import { open, recordPath, seal } from "../../shared/seal.js";
 import { probe, secretDelete, secretGet, secretPut } from "./keystore.js";
 
@@ -60,20 +60,14 @@ async function dir() {
 /** @type {Promise<CryptoKey|null>|null} */
 let keyPromise = null;
 
-/** A fresh 256-bit key, or null when the platform has nowhere to keep it. */
-async function dataKey() {
-  if (keyPromise) return keyPromise;
-  keyPromise = (async () => {
-    const raw = randomBytes(32);
-    const kept = await secretPut(KEY_NAME, b64(raw));
-    /* `kept.stored === false` means the key would have gone to a file. There
-       is no honest reading of "encrypted with a key that sits next to the
-       ciphertext", so the vault reports it and writes nothing. */
-    if (!kept.stored) return null;
-    return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
-  })();
-  return keyPromise;
-}
+/** One durable data key; loading it must never rotate an existing vault. */
+function keyLoader(){ return createVaultKeyLoader({
+  read: () => secretGet(KEY_NAME),
+  store: async value => (await secretPut(KEY_NAME,value)).stored,
+  hasRecords: async () => (await list()).length > 0,
+}); }
+let loadKey = keyLoader();
+async function dataKey(){ return keyPromise ||= loadKey(); }
 
 /**
  * @returns {Promise<{ protected: boolean, where: string, reason?: string, ready?: boolean, dir?: string }>}
@@ -155,6 +149,7 @@ export async function destroy() {
   for (const n of names) await erase(n);
   await secretDelete(KEY_NAME);
   keyPromise = null;
+  loadKey = keyLoader();
   return { ok: true, erased: names.length };
 }
 
