@@ -46,3 +46,7 @@
 - Shared safe prose formatting between chat, resumed history and presentation messages, so restored conversations and annotation messages retain emphasis without accepting HTML.
 - Highlight annotations reserve Pretext-measured text height before spotlight placement, cache preparation, and remeasure width/font changes.
 - 19 streaming/tool/presentation browser cases passed, including all three accents, annotation Pretext sizing and HTML injection rejection. Five chat/history/settings checks passed, including restored bold emphasis. Type checks and both desktop builds passed.
+
+## Follow-up — unboxed accent text
+- Inline code in Aurora replies and highlight annotations now uses the selected accent with no border, padding or background box. Bold/italic emphasis stays accented.
+- Browser verification passed for all three accents, including zero border/padding on inline code. Both builds passed; synchronized production and restarted desktop.
