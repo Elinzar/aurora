@@ -46,3 +46,6 @@ current target and backend details.
 Production starts with no transactions and opens the import flow. Loading a
 real statement is the only way to add data; the development sample and its
 button are absent from production startup.
+
+The production source branch also removes the development sample CSV and bank
+statement fixtures. Run fixture-based development checks on master.
