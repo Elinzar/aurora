@@ -54,3 +54,8 @@
 ## Follow-up — richer smoke palette
 - Confirmed a clean, committed baseline at 2c36b03 before editing. Increased dark-mode smoke chroma and slightly raised lightness while preserving the existing hues; light theme and semantic/UI accents stay unchanged.
 - Both desktop builds passed. Rebuilt native app starts with WebGL active, the updated palette, and no JavaScript errors. An older static-preview startup test hits a missing native API (404); checked the actual Deno host instead.
+
+## Follow-up — live Markdown
+- Streaming now formats each revealed prefix safely rather than appending raw Markdown until completion. Open inline code/bold are provisionally closed for display; ordered/unordered lists preserve separate rows throughout streaming and final rendering.
+- Letter settle animation retains each visible grapheme's start time while markup updates. Reduced-motion and cancellation behavior stay covered.
+- 13 chat/streaming/history checks plus the new in-progress Markdown regression passed. Type checks and both builds passed; rebuilt/restarted desktop and synchronized production.

@@ -167,3 +167,15 @@ test('folding during work preserves a moving ring and idle animates it away', as
   await expect(ring).toHaveCSS('opacity', '0');
   await expect(ring).toHaveCSS('width', '0px');
 });
+
+test('Markdown lists and open inline code render while the response is still streaming', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => (window as any).emitEvent({ type:'response.output_text.delta', delta:'- `aurora.import_statement`\n- `aurora.inspect_ledger' }));
+  const body = page.locator('.msg--streaming .msg__b');
+  await expect(body.locator('ul li')).toHaveCount(2);
+  await expect(body.locator('code').last()).toHaveText('aurora.inspect_ledger');
+  await expect(body).not.toContainText('`');
+  await page.evaluate(() => (window as any).emitEvent({ type:'response.output_text.delta', delta:'` — **Consultar movimientos**' }));
+  await expect(body.locator('b')).toHaveText('Consultar movimientos');
+  await expect(page.locator('.msg--streaming')).toHaveCount(1);
+});
