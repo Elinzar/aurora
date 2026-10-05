@@ -104,9 +104,14 @@ function splitFixed(text, bounds){
 }
 const HDR = {
   date:   ['fecha','date','fec','fecha operacion','fecha de operacion','fecha movimiento','fecha valor','f operacion','dia'],
-  desc:   ['detalle','descripcion','concepto','glosa','movimiento','referencia','texto','beneficiario','observacion'],
-  debit:  ['debito','debitos','salida','gasto','cargo','monto debito','importe debito','egreso','retiro'],
-  credit: ['credito','creditos','ingreso','entrada','haber','monto credito','importe credito','acredito','deposito'],
+  originalAmount:['importeoriginal','importe original'],
+  notes:['observaciones','notes'],
+  counterparty:['contraparte','ordenantebeneficiario'],
+  desc:   ['description','detalle','descripcion','concepto','glosa','movimiento','referencia','texto','beneficiario','observacion'],
+  debit:  ['debito','debitos','salida','gasto','cargo','monto debito','importe debito','egreso','retiro','debit'],
+  credit: ['credito','creditos','ingreso','entrada','haber','monto credito','importe credito','acredito','deposito','abono','credit'],
+  balance:['saldo','solde','balance'],
+  direction:['tipo','signo','debit credit'],
   amount: ['importe','monto','amount','valor','total'],
   cur:    ['moneda','currency','divisa'],
   /* La cuenta es tan parte del extracto como el importe: sin ella todo el
@@ -248,7 +253,7 @@ function confidenceOf(rows, map, role, start){
 }
 function signOf(rows, map, start){
   const pair = map.credit !== undefined || map.debit !== undefined;
-  if(pair) return { mode:'debit-credit pair', pos:0, neg:0, n:0, share:1, invert:false };
+  if(pair || map.direction !== undefined) return { mode:'debit-credit pair', pos:0, neg:0, n:0, share:1, invert:false };
   if(map.amount === undefined) return { mode:'none', pos:0, neg:0, n:0, share:0, invert:false };
   let pos = 0, neg = 0, n = 0;
   const lim = Math.min(rows.length, start + 400);
@@ -272,9 +277,9 @@ function profileTable(grid){
   if(!rows || rows.length < 2) throw new Error('No hay filas suficientes para leer columnas.');
   const ncol = grid && grid.ncol ? grid.ncol : Math.max.apply(null, rows.map(r => r.length));
   let hi = -1, map = null, named = false;
-  for(let i = 0; i < Math.min(rows.length, 10); i++){
+  for(let i = 0; i < Math.min(rows.length, 50); i++){
     const m = sniffHeader(rows[i]);
-    if(m && (m.date !== undefined || m.amount !== undefined || m.debit !== undefined)){ hi = i; map = m; named = true; break; }
+    if(m && m.date !== undefined && (m.amount !== undefined || m.debit !== undefined || m.credit !== undefined)){ hi = i; map = m; named = true; break; }
   }
   if(!map || hi < 0){ hi = -1; map = inferColumns(rows, ncol); }
   else {
@@ -292,13 +297,12 @@ function profileTable(grid){
      * complete.
      */
     const guess = inferColumns(rows, ncol);
-    for(const role in guess){
-      if(map[role] === undefined) map[role] = guess[role];
-    }
-    if(map.amount === undefined && (map.credit !== undefined || map.debit !== undefined)){
-      /* Both halves of a debit/credit pair present means the money columns
-       * were found; either half alone is not a pair. */
-      if(map.credit === undefined || map.debit === undefined){ delete map.credit; delete map.debit; }
+    // Named money columns are authoritative. Never infer another monetary
+    // role from a running balance or override a signed-amount column.
+    for(const role of ['date','desc','acct','cur']) if(map[role] === undefined && guess[role] !== undefined) map[role] = guess[role];
+    if(map.amount === undefined && map.credit === undefined && map.debit === undefined){
+      const money = Object.entries(guess).filter(([role,col]) => ['amount','credit','debit'].includes(role) && col !== map.balance);
+      for(const [role,col] of money) map[role] = col;
     }
   }
   const start = hi < 0 ? 0 : hi + 1;
@@ -310,9 +314,13 @@ function profileTable(grid){
     conf[role] = confidenceOf(rows, map, role, start);
     roles.push({ col: map[role], role, label: ROLE_LABEL[role] || role, confidence: conf[role], named: named });
   }
+  const metadata = rows.slice(0, Math.max(start, 4)).flat().join(' ');
+  const currencies = [...new Set(metadata.match(/\b(?:USD|UYU|EUR|GBP)\b/g) || [])];
+  const declaredCurrency = currencies.length === 1 ? currencies[0] : '';
+  const account = metadata.match(/(?:cuenta|compte|account)\s*:?\s*(?:USD|UYU|EUR|GBP)?\s*([0-9][0-9-]{5,})/i)?.[1] || '';
   const sign = signOf(rows, map, start);
   return {
-    rows, ncol, map, conf, roles, sign,
+    rows, ncol, map, conf, roles, sign, declaredCurrency, account,
     headerIndex: hi, start,
     named,
     sample: rows.slice(start, start + 3)
@@ -327,8 +335,8 @@ function profileTable(grid){
 function applyMapping(rows, prof, opts){
   opts = opts || {};
   const map = prof.map;
-  const acctName = opts.acct || 'Extracto';
-  const cur = opts.cur || TX.cur;
+  const acctName = opts.acct || prof.account || 'Extracto';
+  const cur = opts.cur || prof.declaredCurrency || TX.cur;
   const invert = !!opts.invert;
   const start = prof.start;
   const out = [];
@@ -342,11 +350,17 @@ function applyMapping(rows, prof, opts){
       const db = map.debit !== undefined ? parseNum(r[map.debit]) : 0;
       amt = (isNaN(c) ? 0 : c) - (isNaN(db) ? 0 : Math.abs(db));
     } else if(map.amount !== undefined) amt = parseNum(r[map.amount]);
+    if(map.direction !== undefined && map.amount !== undefined && map.credit === undefined && map.debit === undefined){
+      const direction = norm(r[map.direction]);
+      if(/debito|debit|cargo|egreso/.test(direction)) amt = -Math.abs(amt);
+      else if(/credito|credit|abono|ingreso/.test(direction)) amt = Math.abs(amt);
+      else throw new Error('Tipo de movimiento desconocido en la fila ' + (i + 1));
+    }
     if(isNaN(amt) || amt === 0) continue;
     if(invert) amt = -amt;
     const desc = (map.desc !== undefined ? r[map.desc] : '') || 'Movimiento';
     let rowCur = cur;
-    if(map.cur !== undefined){
+    if(map.cur !== undefined && !(prof.declaredCurrency && /operacion/i.test(String(rows[prof.headerIndex]?.[map.cur] || '')))){
       const cv = norm(r[map.cur]);
       if(/usd|dolar|dólar/.test(cv)) rowCur = 'USD';
       else if(/uyu|peso/.test(cv)) rowCur = 'UYU';
@@ -361,7 +375,14 @@ function applyMapping(rows, prof, opts){
        peso, and across three thousand rows the app's total stops agreeing with
        the bank's by an amount nobody can explain. Rounding is DISPLAY's job and
        `money()` already does it; arithmetic has to be the file's arithmetic. */
-    out.push({ date: day0(d), desc: String(desc).trim(), cat: classify(desc, amt), acct: rowAcct, cur: rowCur, amt });
+    let originalCurrency = '', originalAmount = null;
+    const notes = map.notes !== undefined ? String(r[map.notes] || '') : '';
+    if(map.cur !== undefined && rowCur !== String(r[map.cur]).trim()){
+      originalCurrency = String(r[map.cur]).trim(); originalAmount = map.originalAmount !== undefined ? parseNum(r[map.originalAmount]) : null;
+    }
+    const original = notes.match(/(?:UYU|USD)\s+([\d.,]+)/i);
+    if(original){ originalCurrency = original[0].split(/\s/)[0]; originalAmount = parseNum(original[1]); }
+    out.push({ date: day0(d), desc: String(desc).trim(), cat: classify(desc, amt), acct: rowAcct, cur: rowCur, amt, originalCurrency:originalCurrency || null, originalAmount:Number.isFinite(originalAmount) ? originalAmount : null, notes, counterparty:map.counterparty !== undefined ? String(r[map.counterparty] || '') : '', sourceRow:i + 1, balance:map.balance !== undefined ? parseNum(r[map.balance]) : null });
   }
   if(!out.length) throw new Error('No encontré importes con signo en el archivo. Revisá la columna de monto.');
   return out;

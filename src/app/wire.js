@@ -393,7 +393,7 @@ function savePrefs(){
 function save(){
   return write('extract', JSON.stringify({
     source: TX.source, demo: TX.demo,
-    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt])
+    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt, { balance:t.balance, originalCurrency:t.originalCurrency, originalAmount:t.originalAmount, sourceRow:t.sourceRow, notes:t.notes, counterparty:t.counterparty }])
   }));
 }
 async function restore(){
@@ -412,7 +412,7 @@ async function restore(){
   let d = null;
   try { d = JSON.parse(r.text); } catch { return false; /* corrupt or absent */ }
   if(!d || !d.txns || !d.txns.length) return false;
-  TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5] }))
+  TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5], balance:a[6]?.balance ?? null, originalCurrency:a[6]?.originalCurrency ?? null, originalAmount:a[6]?.originalAmount ?? null, sourceRow:a[6]?.sourceRow ?? null, notes:String(a[6]?.notes || ''), counterparty:String(a[6]?.counterparty || '') }))
     .filter(t => !isNaN(t.amt) && t.date.getTime() > 0);
   if(!TX.txns.length) return false;
   TX.loaded = true; TX.source = d.source || 'sesión anterior'; TX.demo = !!d.demo;

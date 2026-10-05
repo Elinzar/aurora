@@ -321,9 +321,9 @@ async function workbook(bytes){
        range produces a grid full of holes in exactly the columns that
        matter. `sheet_to_json` collapses the holes. */
     const rows = X.utils.sheet_to_json(sh, {
-      header: 1, raw: false, defval: '', blankrows: false
+      header: 1, raw: true, defval: '', blankrows: false
     });
-    if(rows.length) sheets.push({ name, rows: rows.map(r => r.map(c => String(c == null ? '' : c))) });
+    if(rows.length) sheets.push({ name, rows: rows.map(r => r.map(c => c instanceof Date ? [c.getFullYear(), String(c.getMonth()+1).padStart(2,'0'), String(c.getDate()).padStart(2,'0')].join('-') : String(c == null ? '' : c))) });
   }
   if(!sheets.length) return { ok: false, reason: 'no-sheets', reason_es: 'El archivo se abrió pero no tiene hojas con datos.' };
   return { ok: true, sheets };

@@ -161,6 +161,8 @@ async function runTurn(text){
   let thinking = push('msg--a msg--thinking', 'Aurora', '<span class="thinking-label">Pensando</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>');
   thinking.setAttribute('role', 'status');
   const clearThinking = () => { thinking?.remove(); thinking = null; };
+  /** @type {any} */
+  let turnOutcome = { ok:false, reason:'session-unavailable' };
   try {
   const session = config().provider === 'chatgpt' ? await liveSession() : null;
   if(stopped) return;
@@ -246,6 +248,7 @@ async function runTurn(text){
       push('msg--sys', 'Herramienta', esc(name) + ' · ' + (bad ? (result.reason_es || result.reason || 'falló') : 'listo'));
     }
   });
+  turnOutcome = res;
   if(dot) dot.dataset.busy = 'false';
   if(state) state.textContent = 'esperando';
 
@@ -268,7 +271,8 @@ async function runTurn(text){
   }
 
   if(!messages.size) say(mdToHtml(res.text));
-  } finally { clearThinking(); working = false; workingUI(false); }
+  return res;
+  } finally { clearThinking(); working = false; workingUI(false); window.dispatchEvent(new CustomEvent('av:turn-complete', { detail:turnOutcome })); }
 }
 
 

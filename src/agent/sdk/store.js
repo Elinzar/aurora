@@ -1,6 +1,6 @@
 /* AGENT/SDK/STORE */
 
-import { applyMapping, profileTable } from '../../data/ingest.js';
+import { applyMapping, profileTable, parseNum, parseDate } from '../../data/ingest.js';
 /* Aliased: this module already has a `get(id)` for the pending extract, and a
    second `get` in the same scope is a SyntaxError, not a merge conflict. */
 import { get as vaultGet, write } from '../../app/vault.js';
@@ -85,6 +85,12 @@ function hold(input){
   let profile = null, profileError = null;
   try { profile = profileTable({ rows: grid, ncol: grid.reduce((m, r) => Math.max(m, r.length), 0) }); }
   catch (e){ profileError = (e && e.message) || String(e); }
+  if(profile && input.metadata){
+    const metadata = input.metadata;
+    const currencies = [...new Set(metadata.match(/\b(?:USD|UYU|EUR|GBP)\b/g) || [])];
+    if(currencies.length === 1) profile.declaredCurrency = currencies[0];
+    profile.account = metadata.match(/(?:cuenta|compte|account)\s*:?\s*(?:USD|UYU|EUR|GBP)?\s*([0-9][0-9-]{5,})/i)?.[1] || profile.account;
+  }
   PENDING.set(id, {
     id,
     name: input.name || 'extracto',
@@ -93,6 +99,7 @@ function hold(input){
     grid,
     profile,
     profileError,
+    metadata:input.metadata || '',
     /* The decoded movements, or null until a mapping has been applied. NOT a
      * count: `commit_extract` writes `x.rows` into the app and `factsOf` maps
      * over it, so this field is the array or it is nothing. The count is a
@@ -139,7 +146,9 @@ function rowsOf(id, opts){
     ? Object.assign({}, x.profile, { map: saved.map, start: x.profile.start })
     : x.profile;
   try {
-    const rows = applyMapping(prof.rows, prof, Object.assign({ acct: x.name }, opts || {}));
+    const rows = applyMapping(prof.rows, prof, Object.assign({ acct: prof.account || x.name }, opts || {}));
+    const datedRows = prof.rows.slice(prof.start).filter(row => parseDate(row[prof.map.date])).length;
+    if(rows.length !== datedRows) return {error:'El archivo tiene ' + datedRows + ' filas con fecha, pero sólo ' + rows.length + ' movimientos interpretados. Revisá las columnas: no importé una parte incompleta.'};
     x.rows = rows;
     x.mapping = { map: prof.map, invert: !!(opts && opts.invert) };
     return { rows, mapping: x.mapping, saved: !!saved };
@@ -198,6 +207,8 @@ function factsOf(id){
   const rows = x.rows || [];
   const p = x.profile;
   const issues = [];
+  const reconciliation = reconcile(x);
+  if(reconciliation && !reconciliation.ok) issues.push({level:'bad',text:'Los movimientos no concuerdan con los saldos en las filas: ' + reconciliation.errors.join(', ') + '.'});
   if(x.profileError) issues.push({ level: 'bad', text: x.profileError });
   if(p){
     for(const role of p.roles){
@@ -218,7 +229,7 @@ function factsOf(id){
     }
     const income = rows.filter(r => r.amt > 0);
     if(dup) issues.push({ level: 'warn', text: `${dup} movimientos aparecen dos veces con la misma fecha, importe y concepto.` });
-    if(income.length === 0) issues.push({ level: 'warn', text: 'No hay un solo ingreso. Un extracto suele traer al menos el sueldo: puede que el signo esté invertido.' });
+    if(income.length === 0) issues.push({ level: 'warn', text: 'El archivo contiene sólo egresos. Verificá los encabezados y saldos antes de cambiar signos; esto no demuestra una inversión.' });
     if(span > 0 && rows.length / span > 40) issues.push({ level: 'info', text: `Son ${rows.length} movimientos en ${Math.round(span)} días, que es un volumen alto. Revisá que no estoy contando dos veces la misma cuenta.` });
     const amts = rows.map(r => Math.abs(r.amt)).sort((a, b) => a - b);
     const out99 = amts[Math.floor(amts.length * 0.99)] || 0;
@@ -241,3 +252,14 @@ function factsOf(id){
 }
 
 export { MAPPINGS, PENDING, banks, committed, dataRows, drop, factsOf, forget, get, history, hold, mappingOf, remember, restoreHistory, restoreMaps, rowsOf, take };
+
+export function reconcile(staged){
+  if(!staged?.rows?.length || staged.profile?.map.balance === undefined) return null;
+  const rows = staged.rows; const money = value => Math.round(value * 100);
+  const text = staged.metadata || staged.grid.slice(0,staged.profile.start).flat().join(' ');
+  const match = text.match(/(?:saldo|solde|balance)\s+(?:inicial|initial|opening)\s*:?\s*([\d.,]+)/i);
+  const opening = match ? parseNum(match[1]) : rows[0].balance - rows[0].amt;
+  let prior = money(opening); const errors = [];
+  for(const row of rows){ if(!Number.isFinite(row.balance) || prior + money(row.amt) !== money(row.balance)) errors.push(row.sourceRow); prior = money(row.balance); }
+  return { ok:errors.length === 0, checkedRows:rows.length, opening, openingInferred:!match, closing:rows.at(-1).balance, errors };
+}

@@ -113,8 +113,37 @@ function columnsOf(rowCells, minRows){
  * @param {{minColumnRows?: number, maxPages?: number}} [opts]
  * @returns {{grid: string[][], pages: number[], columns: number}}
  */
+function bankPdfGrid(items, opts = {}){
+  const pages = [...new Set(items.map(item => item.page || 1))].sort((a,b) => a-b);
+  const grid = []; let found = false;
+  const metadata = items.filter(item => item.page === pages[0]).slice(0,28).map(item => item.str).join(' ');
+  for(const page of pages){
+    const lines = rowsOf(items.filter(item => (item.page || 1) === page));
+    let anchors = null;
+    for(const line of lines){
+      const runs = line.items.slice().sort((a,b) => a.x-b.x);
+      const names = runs.map(item => String(item.str).trim().toLowerCase());
+      if(names.includes('date') && names.includes('description') && names.includes('credit') && names.includes('debit')){
+        anchors = runs; if(!found){ grid.push([metadata]); grid.push(runs.map(item => item.str)); found = true; } continue;
+      }
+      if(!anchors) continue;
+      const row = anchors.map(() => '');
+      for(const item of runs){
+        let col = 0; for(let i=1;i<anchors.length;i++) if(item.x >= anchors[i].x - 3) col = i;
+        row[col] += (row[col] ? ' ' : '') + item.str;
+      }
+      if(/^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(row[0].trim())) grid.push(row);
+      else if(row[1] && row.slice(2).every(value => !value) && !/sous.total|total general|page|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre/i.test(row[1]) && grid.length > 2){
+        grid[grid.length-1][1] += ' ' + row[1];
+      }
+    }
+  }
+  return found ? { grid, pages, columns:grid[1].length } : null;
+}
+
 function pdfToGrid(items, opts){
   opts = opts || {};
+  const bank = bankPdfGrid(items || []); if(bank) return bank;
   const minRows = opts.minColumnRows || 3;
   const pages = [];
   const byPage = new Map();

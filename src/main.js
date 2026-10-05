@@ -21,6 +21,7 @@ import { AN, INS, REC } from './views/pulso.js';
 import { FILT, openDrill } from './views/registro.js';
 import * as LOG from './util/log.js';
 import { onRestore, restoreAll } from './gl/core.js';
+import { chat } from './agent/chat-api.js';
 /* ================================================================
    AURORA VEIL — entry point
    ------------------------------------------------------------
@@ -59,7 +60,9 @@ import { onRestore, restoreAll } from './gl/core.js';
   wireSave: save,
   wirePrefs: savePrefs,
   analyse, recurrences, redrawAll, openDrill,
+  ready:Promise.resolve(),
   settings: SET,
+  chat,
   /* The vault, on the same handle. Every part of the app is meant to be
      reachable from here, and "where did my transcript go" is exactly the
      question a test cannot answer by poking storage directly any more —
@@ -98,7 +101,8 @@ onRestore(function(){ restoreAll(); });
    extract history out of the vault before it decides what to draw, so it is
    asynchronous. A boot that throws used to leave a blank instrument with no
    explanation; this one says what went wrong and still shows something. */
-init().catch((e) => {
+/** @type {any} */ (window).AV.ready = init();
+/** @type {any} */ (window).AV.ready.catch((e) => {
   LOG.log('boot', 'FALLO al arrancar: ' + ((e && e.message) || e));
   try { say('No pude levantar el arma: <b>' + ((e && e.message) || e) + '</b>. Recargá la ventana.'); } catch { /* nothing left to draw with */ }
 });
