@@ -50,3 +50,7 @@
 ## Follow-up — unboxed accent text
 - Inline code in Aurora replies and highlight annotations now uses the selected accent with no border, padding or background box. Bold/italic emphasis stays accented.
 - Browser verification passed for all three accents, including zero border/padding on inline code. Both builds passed; synchronized production and restarted desktop.
+
+## Follow-up — richer smoke palette
+- Confirmed a clean, committed baseline at 2c36b03 before editing. Increased dark-mode smoke chroma and slightly raised lightness while preserving the existing hues; light theme and semantic/UI accents stay unchanged.
+- Both desktop builds passed. Rebuilt native app starts with WebGL active, the updated palette, and no JavaScript errors. An older static-preview startup test hits a missing native API (404); checked the actual Deno host instead.

@@ -77,9 +77,9 @@
 
   /* ---- 5 · SUBSTRATE — read back by veil.js through cssTok() ---- */
   --veil-deep: oklch( 9.0% 0.011 258);
-  --veil-cool: oklch(30.0% 0.090 232);
-  --veil-warm: oklch(38.0% 0.080  74);
-  --veil-lift: oklch(30.0% 0.055 250);
+  --veil-cool: oklch(32.0% 0.120 232);
+  --veil-warm: oklch(40.0% 0.105  74);
+  --veil-lift: oklch(32.0% 0.078 250);
   --veil-mode: 0;
 
   /* ---- 6 · GEOMETRY ---- */
