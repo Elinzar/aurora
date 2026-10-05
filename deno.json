@@ -12,7 +12,8 @@
     "pack": "deno compile --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --include index.html --include src --include vendor --include shared -o /tmp/av-packed host/main.js",
     "desktop": "deno task build && ./aurora-veil/aurora-veil",
     "run": "./aurora-veil/aurora-veil",
-    "check": "deno check host/main.js"
+    "check": "deno check host/main.js",
+    "build:windows": "deno run --allow-read --allow-write --allow-run --allow-env --allow-net=go.microsoft.com,msedge.sf.dl.delivery.mp.microsoft.com,msedge.sf.tlu.dl.delivery.mp.microsoft.com,download.microsoft.com scripts/build-windows-installer.js"
   },
   "imports": {},
   "nodeModulesDir": "none",

@@ -1,5 +1,6 @@
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { auditProduction } from "./production-audit.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT_DIR = join(ROOT, "prod");
@@ -73,6 +74,8 @@ try {
     join(source, "src", "data", "demo.js"),
     "// Production keeps the import contract without shipping the sample generator.\nexport function demoExtract(){ return []; }\n",
   );
+
+  console.log("Production snapshot audit:", await auditProduction(source));
 
   const args = [
     "desktop",

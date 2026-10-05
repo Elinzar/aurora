@@ -46,3 +46,5 @@ current target and backend details.
 Production starts with no transactions and opens the import flow. Loading a
 real statement is the only way to add data; the development sample and its
 button are absent from production startup.
+
+The branch name is optional: the production environment/build task is the release boundary. Build a Windows installer with `deno task build:windows`. See [Windows releases](windows-release.md) for installation, distribution, signing and updates, [storage migrations](storage-migrations.md) for schema/backups, and the root [agent handoff](../agent.md). The builder audits the production snapshot before embedding it; no user credentials or fixture directories belong in release inputs.

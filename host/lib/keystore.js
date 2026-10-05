@@ -129,7 +129,8 @@ async function delLinux(name) {
  * @param {string} script
  */
 function ps(script) {
-  return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script];
+  const types = '$ErrorActionPreference = "Stop"; [void][Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime]; [void][Windows.Security.Credentials.PasswordCredential,Windows.Security.Credentials,ContentType=WindowsRuntime]; ';
+  return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", types + script];
 }
 
 /** @param {string} name @param {string} value */
@@ -138,7 +139,7 @@ async function putWindows(name, value) {
     '$ErrorActionPreference = "Stop"',
     '$value = [Console]::In.ReadToEnd()',
     '$v = New-Object Windows.Security.Credentials.PasswordVault',
-    `$c = New-Object Windows.Security.Credentials.PasswordCredential("${SERVICE}", "${SERVICE}/${name}", $value)`,
+    `$c = New-Object -TypeName Windows.Security.Credentials.PasswordCredential -ArgumentList @("${SERVICE}", "${SERVICE}/${name}", $value)`,
     '$v.Add($c)',
   ].join('; ');
   const command = ps(script);
@@ -209,7 +210,7 @@ export async function probe() {
     probed = {
       ok:false, backend:"none",
       reason: platform() === "linux"
-        ? "el Secret Service no respondió. Si falta, instalá libsecret-tools (secret-tool), o la app guarda la clave en un archivo 0600."
+        ? "el Secret Service no respondió. Si falta, instalá libsecret-tools (secret-tool), las credenciales no se guardan en disco."
         : msg,
     };
   } finally {
