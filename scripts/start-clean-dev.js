@@ -1,0 +1,16 @@
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dataProfile } from '../host/lib/data-profile.js';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const resume=Deno.args[0]==='--resume';
+if(Deno.args.length && (!resume || Deno.args.length!==2)) throw new Error('Usage: deno task dev:clean | deno task dev:resume <profile-id>');
+const id=resume?Deno.args[1]:'ingest-'+crypto.randomUUID();
+const env={AV_MODE:'development',AV_DEMO:'0',AV_DATA_PROFILE:id};
+const profile=dataProfile(name=>env[name] || Deno.env.get(name));
+if(resume) await Deno.stat(profile.dir);
+console.log('Clean development profile: '+id+'\nEncrypted ledger/chat: '+profile.dir+'\nResume later: deno task dev:resume '+id);
+const build=await new Deno.Command(Deno.execPath(),{cwd:root,args:['task','build'],stdout:'inherit',stderr:'inherit'}).spawn().status;
+if(!build.success) throw new Error('Build failed; no app started.');
+const exe=Deno.build.os==='windows'?'aurora-veil.exe':'aurora-veil';
+const child=new Deno.Command(join(root,'aurora-veil',exe),{cwd:root,env,stdout:'inherit',stderr:'inherit'}).spawn();
+Deno.exit((await child.status).code);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockChatGPT } from './chatgpt-fixture';
 
 /**
  * Every ingest door, every statement format.
@@ -48,12 +49,14 @@ async function truth(page: Page): Promise<Truth> {
 async function boot(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text() + ' @ ' + m.location().url); });
+  await mockChatGPT(page, false);
   await page.addInitScript(() => {
     try { localStorage.clear(); sessionStorage.clear(); } catch { /* private mode */ }
   });
   await page.goto(URL_APP, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => (window as any).AV && (window as any).AV.sdk, null, { timeout: 20000 });
+  await page.evaluate(async () => { await (window as any).AV.ready; });
   return errors;
 }
 
@@ -62,10 +65,8 @@ async function boot(page: Page) {
  *  call the loop makes, so a decoder that works only when reached some
  *  other way is not a decoder the model can use.
  *
- *  PDF is routed the way a model is told to route it — `parse_pdf` first,
- *  and `ocr_pdf` when it answers `scanned`. Returns the tool results
- *  verbatim so the assertion is on the reason a decoder gave, not on a
- *  sentence this file invented. */
+ *  Every supported file type goes through the same public preview tool and
+ *  its validation result. */
 async function throughTools(page: Page, name: string, bytes: number[]) {
   return page.evaluate(async ([n, b]) => {
     const S = (window as any).AV.sdk;
@@ -73,75 +74,48 @@ async function throughTools(page: Page, name: string, bytes: number[]) {
     if (!st.ok) return { door: 'stage', ok: false, reason: st.reason, reason_es: st.reason_es };
     const kind: string = st.kind;
 
-    let parsed: any;
-    if (kind === 'pdf') {
-      parsed = await S.tool('parse_pdf').run({ file_id: st.file_id, name: n });
-      if (!parsed.ok && parsed.reason === 'scanned') {
-        parsed = await S.tool('ocr_pdf').run({ file_id: st.file_id, name: n });
-        parsed = Object.assign(parsed, { via: 'ocr' });
-      } else parsed = Object.assign(parsed, { via: 'pdf' });
-    } else if (kind === 'xlsx' || kind === 'xls' || kind === 'ods') {
-      parsed = await S.tool('parse_workbook').run({ file_id: st.file_id, name: n });
-    } else {
-      parsed = await S.tool('parse_delimited').run({ file_id: st.file_id, name: n });
-    }
-
-    if (!parsed || parsed.ok !== true) {
-      return { door: 'parse:' + kind, ok: false, kind, reason: parsed && parsed.reason, reason_es: parsed && parsed.reason_es };
-    }
-    /* `ingestById` takes the FILE id and re-decodes, profiles and validates
-     * in one step; `commit_extract` takes the EXTRACT id that comes back.
-     * Two different ids for two different things — passing the extract id to
-     * the first one answers "I don't have that file", which is a truthful
-     * sentence about a wrong question. */
-    const ing = await S.ingestById(st.file_id);
+    /* Parser tools are private implementation details. All formats enter
+     * through the same public preview workflow used by the model. */
+    const ing = await S.tool('import_statement').run({ stage:'preview', file_id:st.file_id });
+    const source = await S.tool('inspect_ledger').run({ kind:'statement', extract_id:ing.extract_id });
     return {
-      door: 'parse:' + kind, ok: ing.ok === true, kind, via: parsed.via,
+      door: 'import_statement', ok: ing.ok === true, kind, via:'import_statement',
       rows: ing.rows, extract_id: ing.extract_id,
       verdict: ing.verdict, verdict_es: ing.verdict_es,
-      profile: ing.profile, error: ing.reason_es || ing.reason
+      profile: ing.profile, error: ing.reason_es || ing.reason,
+      evidence: ing.evidence, headers:source.headers, mapping:source.mapping,
+      rawRows:source.rawRows?.slice(0,2).map((row: any) => row.cells)
     };
   }, [name, bytes] as const);
 }
 
 /** ================================================================
- * 19.1 · Every door delivers the file to the same place.
+ * 19.1 · A dropped file reaches the public import workflow.
  * ================================================================ */
 
-test('19.1 a drop on the panel starts a turn instead of only drawing a chip', async ({ page }) => {
+test('19.1 a drop on the panel asks for offline import confirmation', async ({ page }) => {
   await boot(page);
   const bytes = await fixture(page, 'extracto-banco-uy.csv');
 
   /* What the user does: drag a file onto the panel and let go. A real
      DataTransfer dispatched as three events, because that is what a
      browser actually hands the page. */
-  const sent = await page.evaluate(async (b) => {
+  const staged = await page.evaluate(async (b) => {
     const dt = new DataTransfer();
     dt.items.add(new File([Uint8Array.from(b as number[])], 'extracto-banco-uy.csv', { type: 'text/csv' }));
     const panel = document.getElementById('console')!;
     for (const type of ['dragenter', 'dragover', 'drop']) {
       panel.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
     }
-    /* The chip is the visible half; the turn is the half that was missing. */
-    await new Promise((r) => setTimeout(r, 700));
-    return {
-      chips: document.querySelectorAll('#ask-files .att').length,
-      /* A submitted question must be on screen as a Vos message — a drop
-         that reached the pipeline and stayed silent would be the same bug
-         wearing a different hat. */
-      asked: Array.from(document.querySelectorAll('.msg--u')).map((n) => n.textContent || '').join(' | '),
-      busy: document.getElementById('agent-dot')?.getAttribute('data-busy'),
-    };
+    await new Promise((r) => setTimeout(r, 300));
+    return { chips: document.querySelectorAll('#ask-files .att').length };
   }, bytes);
 
-  /* The chip is transient by design: submitting consumes the attachment,
-     so asserting it would be asserting that nothing happened. What has to
-     survive the drop is the QUESTION — and it has to name the file, which
-     is the only proof the bytes were carried into the turn rather than
-     merely drawn. */
-  expect(sent.asked, 'la pregunta del drop debe estar en la conversación').not.toBe('');
-  expect(sent.asked, 'la pregunta tiene que nombrar el archivo soltado')
-    .toContain('extracto-banco-uy.csv');
+  expect(staged.chips).toBe(1);
+  await expect(page.locator('[data-offline-import-yes]')).toBeVisible();
+  await page.locator('[data-offline-import-yes]').click();
+  await expect(page.locator('.msg--u').filter({ hasText:'extracto-banco-uy.csv' }).first()).toBeVisible();
+  await expect(page.locator('[data-offline-import-yes]')).toHaveCount(0);
 });
 
 /* ================================================================
@@ -198,7 +172,8 @@ test('19.3 a windows-1252 bank export decodes to letters, not replacement charac
     const S = (window as any).AV.sdk;
     const st = S.stage('latin1.csv', Uint8Array.from(b as number[]));
     const back = S.take(st.file_id);
-    const parsed = await S.tool('parse_delimited').run({ file_id: st.file_id, name: 'latin1.csv' });
+    const parsed = await S.tool('import_statement').run({ stage:'preview', file_id:st.file_id });
+    const source = await S.tool('inspect_ledger').run({ kind:'statement', extract_id:parsed.extract_id });
     return {
       text: back.text,
       bad: (back.text.match(/\uFFFD/g) || []).length,
@@ -206,7 +181,8 @@ test('19.3 a windows-1252 bank export decodes to letters, not replacement charac
       nandu: /ÑANDÚ/.test(back.text),
       parsedOk: parsed.ok === true,
       rows: parsed.rows,
-      columns: parsed.columns
+      columns: source.headers.length,
+      rawRows: source.totalRawRows
     };
   }, bytes);
 
@@ -222,6 +198,7 @@ test('19.3 a windows-1252 bank export decodes to letters, not replacement charac
      thing about it nobody was checking. */
   expect(out.rows).toBe(2);
   expect(out.columns).toBe(4);
+  expect(out.rawRows).toBe(3); // header + two real movements
 });
 
 test('19.4 a utf-8 export is not mangled by the fallback', async ({ page }) => {
@@ -259,7 +236,7 @@ for (const c of CASES) {
 
     expect(out.ok, `${c.file}: ${out.reason_es || out.error || 'la cadena falló'}`).toBe(true);
     expect(out.rows, `${c.file} debe traer filas`).toBeGreaterThan(10);
-    expect(out.verdict, `${c.file}: ${out.verdict_es || ''}`).not.toBe('no');
+    expect(out.verdict, `${c.file}: ${out.verdict_es || ''} · ${JSON.stringify({ evidence:out.evidence, headers:out.headers, mapping:out.mapping, rawRows:out.rawRows })}`).not.toBe('no');
     expect(errors, `${c.file} sin errores de consola`).toEqual([]);
     void t;
   });
@@ -276,9 +253,9 @@ test('19.6 the app holds exactly the rows of the Uruguay CSV', async ({ page }) 
   const out = await page.evaluate(async (b) => {
     const S = (window as any).AV.sdk;
     const st = S.stage('extracto-banco-uy.csv', Uint8Array.from(b as number[]));
-    const d = await S.tool('parse_delimited').run({ file_id: st.file_id, name: 'extracto-banco-uy.csv' });
-    const ing = await S.ingestById(st.file_id);
-    const c = await S.tool('commit_extract').run({ extract_id: d.extract_id });
+    const ing = await S.tool('import_statement').run({ stage:'preview', file_id:st.file_id });
+    const source = await S.tool('inspect_ledger').run({ kind:'statement', extract_id:ing.extract_id });
+    const c = await S.tool('import_statement').run({ stage:'commit', extract_id:ing.extract_id });
     /* Totals computed from the app's OWN rows, over the whole file.
        `analyse(30, …)` is a 30-day window and the truth is a five-month
        one, so comparing those two is comparing two different questions —
@@ -290,7 +267,8 @@ test('19.6 the app holds exactly the rows of the Uruguay CSV', async ({ page }) 
     return {
       rows: c.rows, loaded: (window as any).AV.TX.txns.length,
       uyu: rows.length, income, spend, net: income + spend, ok: c.ok,
-      verdict: ing.verdict, verdict_es: ing.verdict_es, readRows: ing.rows
+      verdict: ing.verdict, verdict_es: ing.verdict_es, readRows: ing.rows,
+      headerColumns:source.headers.length, sourceRows:source.totalRawRows
     };
   }, bytes);
 
@@ -305,6 +283,8 @@ test('19.6 the app holds exactly the rows of the Uruguay CSV', async ({ page }) 
      and it is what makes the number next to the file name trustworthy. */
   expect(out.readRows, 'parsear y escribir tienen que contar lo mismo').toBe(out.rows);
   expect(out.ok, 'commit_extract tiene que aceptar el extracto').toBe(true);
+  expect(out.headerColumns).toBe(5);
+  expect(out.sourceRows - 1, 'la fuente incluye una cabecera, no una fila extra').toBe(t.uyu.rows);
   expect(out.rows).toBe(t.uyu.rows);
   expect(out.loaded).toBe(t.uyu.rows);
   /* Parity with the generator's own arithmetic over the same bytes. */
@@ -315,24 +295,27 @@ test('19.6 the app holds exactly the rows of the Uruguay CSV', async ({ page }) 
 });
 
 /* ================================================================
- * 19.7 · The window drop: the app's own chain, not the agent's.
+ * 19.7 · The intake drop requires an explicit offline import approval.
  * ================================================================ */
 
-test('19.7 a drop on the intake zone commits rows through the app chain', async ({ page }) => {
+test('19.7 a drop on the intake zone commits exact rows only after confirmation', async ({ page }) => {
   await boot(page);
+  const t = await truth(page);
   const bytes = await fixture(page, 'extracto-banco-uy.csv');
-  const out = await page.evaluate(async (b) => {
+  const before = await page.evaluate(() => (window as any).AV.TX.txns.length);
+  await page.evaluate(async (b) => {
     const drop = document.getElementById('umbral-drop');
     drop.scrollIntoView();
     const dt = new DataTransfer();
     dt.items.add(new File([Uint8Array.from(b as number[])], 'extracto-banco-uy.csv', { type: 'text/csv' }));
     drop.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-    /* The chain decodes, profiles and writes; it is not instant. */
-    for (let i = 0; i < 100 && !(window as any).AV.TX.txns.length; i++) await new Promise((r) => setTimeout(r, 100));
-    return { rows: (window as any).AV.TX.txns.length, view: (window as any).AV.TX.view };
+    await new Promise((r) => setTimeout(r, 300));
   }, bytes);
-
-  expect(out.rows, 'el drop del intake tiene que escribir filas').toBeGreaterThan(1000);
+  await expect(page.locator('[data-offline-import-yes]')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).AV.TX.txns.length)).toBe(before);
+  await page.locator('[data-offline-import-yes]').click();
+  await page.waitForFunction((count) => (window as any).AV.TX.txns.length === count, t.uyu.rows, { timeout:30_000 });
+  expect(await page.evaluate(() => (window as any).AV.TX.txns.length)).toBe(t.uyu.rows);
 });
 
 /* ================================================================

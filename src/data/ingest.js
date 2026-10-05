@@ -35,13 +35,22 @@ function splitRows(text, delim){
   if(cur !== '' || row.length){ row.push(cur); rows.push(row); }
   return rows.filter(r => r.some(c => c.trim() !== ''));
 }
-/* The delimiter is counted on the first line only. Counting on the whole file
-   is how a description column containing a comma turns a CSV into nonsense. */
+/* Look for a consistent table, allowing account metadata before its header.
+   Quoted description punctuation does not vote for a delimiter. */
 function sniffDelim(text){
-  const head = text.slice(0, text.indexOf('\n') + 1 || 400);
-  const cnt = { ';':0, ',':0, '\t':0 };
-  for(const ch of head) if(ch in cnt) cnt[ch]++;
-  return Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a, ';');
+  const sample=String(text).slice(0,65536);
+  let best=';',score=0;
+  for(const delim of [';',',','\t']){
+    const counts=new Map();
+    for(const row of splitRows(sample,delim).slice(0,40)){
+      if(row.length>1) counts.set(row.length,(counts.get(row.length)||0)+1);
+    }
+    for(const [columns,lines] of counts){
+      const candidate=lines*100+Math.min(columns,50);
+      if(candidate>score){best=delim;score=candidate;}
+    }
+  }
+  return best;
 }
 
 /* ---------------------------------------------------------------
@@ -79,9 +88,12 @@ function fixedBounds(text){
     if(first[i] === ' '){ run++; continue; }
     if(run >= 2){
       const at = i - run;
-      /* A gap that lands where a value already sits would slice a cell in
-         half; only gaps that separate two words become boundaries. */
-      if(at > bounds[bounds.length - 1]) bounds.push(at);
+      /* The next header starts at `i`, and that is the boundary the data
+         rows share. Cutting at the gap start uses the short header label as
+         the previous column width (e.g. `Fecha` is 5 chars while dates are
+         10), which splits values before the next column begins. Ignore the
+         header's trailing padding; the final boundary below covers it. */
+      if(at > bounds[bounds.length - 1] && i < first.length) bounds.push(i);
     }
     run = 0;
   }
@@ -143,7 +155,11 @@ function parseNum(v){
   if(v == null) return NaN;
   let t = String(v).trim();
   if(!t) return NaN;
-  let neg = false;
+  // Merchant names and document IDs containing digits are not amounts.
+  const letters=t.replace(/\b(?:[A-Z]{3}|CR|DR)\b/g,'');
+  if(/[a-záéíóú]/i.test(letters)) return NaN;
+  let neg = /\bDR\s*$/i.test(t);
+  t=t.replace(/\b(?:CR|DR)\s*$/i,'');
   if(/^\(.*\)$/.test(t)){ neg = true; t = t.slice(1, -1); }
   if(/-$/.test(t)){ neg = true; t = t.replace(/-$/, ''); }
   if(/^-/.test(t)){ neg = true; t = t.slice(1); }
@@ -168,6 +184,9 @@ function parseDate(v){
   }
   m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
   if(m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  // Date.parse accepts amounts such as 1.25 as a calendar date. Only
+  // explicitly written month names may use that fallback.
+  if(!/[a-záéíóú]{3,}/i.test(s) || !/\b(?:19|20)\d{2}\b/.test(s)) return null;
   const t = Date.parse(s);
   return isNaN(t) ? null : new Date(t);
 }
@@ -364,6 +383,10 @@ function applyMapping(rows, prof, opts){
       const cv = norm(r[map.cur]);
       if(/usd|dolar|dólar/.test(cv)) rowCur = 'USD';
       else if(/uyu|peso/.test(cv)) rowCur = 'UYU';
+      else if(/^[a-z]{3}$/.test(cv)) rowCur = cv.toUpperCase();
+      else if(/eur|euro/.test(cv)) rowCur = 'EUR';
+      else if(/gbp|libra/.test(cv)) rowCur = 'GBP';
+      else if(cv) throw new Error('Moneda no reconocida en la fila ' + (i + 1) + ': ' + r[map.cur]);
     }
     const rowAcct = (map.acct !== undefined ? String(r[map.acct] || '').trim() : '') || acctName;
     /* NO rounding here. `Math.round(amt)` used to sit in this line, and it is

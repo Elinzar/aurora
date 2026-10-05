@@ -66,7 +66,7 @@ async function askConfirm(t, args){
   const previewArgs = t.name === 'import_statement' ? { ...args, stage:'preview' } : { ...args, preview:true };
   const preview = await t.run(previewArgs);
   if(stopped) return false;
-  if(preview?.ok === false){ push('msg--sys', 'Validación', esc(preview.reason_es || 'No pude validar el cambio.')); return false; }
+  if(preview?.ok === false || preview?.verdict === 'no'){ push('msg--sys', 'Validación', esc(preview.reason_es || preview.verdict_es || 'No pude validar el cambio.')); return false; }
   const summary = preview.verdict_es || (preview.matches !== undefined ? preview.matches + ' movimientos seleccionados.' : (preview.sample?.length || 0) + ' cambios para revisar.');
   const sample = (preview.sample || []).slice(0,6).map(item => {
     const row = item.before || item;
@@ -86,6 +86,7 @@ async function askConfirm(t, args){
     const w = push('msg--sys', 'Confirmación', esc('El agente quiere escribir: ') + detail +
       '<p>' + esc(summary) + '</p>' + (sample ? '<div class="confirm-preview">' + sample + '</div>' : '') + '<div class="msg__act"><button class="link link--acc" type="button" data-ok="1">Sí, hacelo</button>' +
       '<button class="link" type="button" data-no="1">No</button></div>');
+    w.dataset.confirmTool = t.name;
     const finish = yes => { window.removeEventListener('av:stop', cancel); resolve(yes); w.remove(); };
     const cancel = () => finish(false);
     window.addEventListener('av:stop', cancel, { once:true });

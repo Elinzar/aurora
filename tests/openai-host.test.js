@@ -99,3 +99,16 @@ Deno.test('an early cancellation prevents a later inference request from using c
   });
   assert(response.status === 499 && calls === 0);
 });
+
+Deno.test('vision payloads pass the host boundary and oversized requests remain bounded', async () => {
+  let calls=0;
+  const image='data:image/jpeg;base64,' + 'A'.repeat(3*1024*1024);
+  const request=req('responses',{method:'POST',body:JSON.stringify({input:[{role:'user',content:[{type:'input_image',image_url:image}]}]})});
+  const response=await openaiRoute(request,new URL(request.url),{getAuth:async()=>auth,fetchImpl:async(_url,init)=>{
+    calls++;const input=JSON.parse(init.body);assert(input.input[0].content[0].image_url===image);return new Response('ok');
+  }});
+  assert(response.status===200 && calls===1);await response.text();
+  const oversized=req('responses',{method:'POST',body:' '.repeat(16*1024*1024+1)});
+  const blocked=await openaiRoute(oversized,new URL(oversized.url),{getAuth:async()=>auth,fetchImpl:async()=>{calls++;return new Response('unexpected');}});
+  assert(blocked.status===413 && calls===1);
+});

@@ -68,6 +68,13 @@ const CSP =
 createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
 
+  if (urlPath === '/api/app-mode') {
+    const mode = process.env.AV_MODE === 'production' ? 'production' : 'development';
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...ISOLATION });
+    res.end(JSON.stringify({ mode, demoEnabled:mode === 'development' && process.env.AV_DEMO !== '0' }));
+    return;
+  }
+
   /* The agent's bridge, answered the way the protocol says when there is no
      host behind the page. It used to fall through to the filesystem and 404,
      which is a correct HTTP status and a wrong answer: the bridge treats a

@@ -158,15 +158,17 @@ function pdfToGrid(items, opts){
 
   /** @type {string[][]} */
   const grid = [];
-  let columns = 0;
-  for(let pi = 0; pi < Math.min(pages.length, limit); pi++){
-    const pageRows = rowsOf(byPage.get(pages[pi])).map(r => cellsOf(r.items));
+  const pageGrids=pages.slice(0,limit).map(page=>rowsOf(byPage.get(page)).map(row=>cellsOf(row.items)));
+  const allRows=pageGrids.flat();
+  const cols=columnsOf(allRows,Math.min(minRows,Math.max(1,Math.floor(allRows.length*0.25))));
+  let columns = cols.length;
+  for(let pi = 0; pi < pageGrids.length; pi++){
+    const pageRows = pageGrids[pi];
     if(!pageRows.length) continue;
     /* Columns are detected across the whole document, not per page: a table
        that continues over a page break has the same columns on both, and
        detecting them per page invents a new set on the second. */
-    const cols = columnsOf(pageRows, Math.min(minRows, Math.max(1, Math.floor(pageRows.length * 0.25))));
-    if(cols.length > columns) columns = cols.length;
+    // One coordinate schema for the document, including a short final page.
     for(const cells of pageRows){
       const row = new Array(cols.length).fill('');
       for(const c of cells){

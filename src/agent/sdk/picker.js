@@ -66,7 +66,7 @@ function stage(name, bytes){
   const ext = extOf(name);
   if(EXTS.indexOf(ext) < 0){
     return { ok: false, reason: 'unsupported-format',
-      reason_es: 'No sé leer un ' + (ext ? '.' + ext : 'archivo sin extensión') + '. Necesito un PDF, una hoja de cálculo (XLSX, XLS, ODS) o un texto (CSV, TSV, TXT).' };
+      reason_es: 'No sé leer un ' + (ext ? '.' + ext : 'archivo sin extensión') + '. Necesito un PDF, una imagen (JPEG, PNG), una hoja de cálculo (XLSX, XLS, ODS) o un texto (CSV, TSV, TXT).' };
   }
   if(STAGED.size >= MAX_FILES) throw new Error('Ya tengo ' + MAX_FILES + ' archivos esperando. Ingerí alguno antes de agregar más.');
   if(bytes.length > MAX_BYTES) throw new Error('El archivo pesa ' + Math.round(bytes.length / 1048576) + ' MB y el límite es 160 MB.');

@@ -47,7 +47,7 @@ export async function openaiRoute(req, url, deps = {}){
     let body;
     if(req.method === 'POST'){
       body = await req.text();
-      if(body.length > 2 * 1024 * 1024) return failure('La consulta es demasiado grande.', 413);
+      if(body.length > 16 * 1024 * 1024) return failure('La consulta es demasiado grande.', 413);
       let input;
       try { input = JSON.parse(body); } catch { return failure('La consulta no es JSON válido.', 400); }
       // Enforce the ChatGPT plan HTTP contract at the host boundary as well.

@@ -5,7 +5,7 @@ import { accountOf, authorizeUrl, AUTH, DYNAMIC_CLIENT, exchange, expiring, fetc
 /** OAuth state lives here; the UI only displays changes and requests actions. */
 export function createSession({ bridge, fetchImpl = (input, init) => fetch(input, init), now = Date.now, onEvent = (_event) => {}, onChange = (_record) => {} }){
   let record = null, loaded = false, loadFlight = null, loginFlight = null, refreshFlight = null;
-  let revision = 0, unsaved = false, lastError = '', loginState = '';
+  let revision = 0, unsaved = false, unsavedBase = null, lastError = '', loginState = '';
   const terminal = new Set(['invalid_grant', 'invalid_refresh_token', 'token_expired',
     'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused', 'bad-token', 'account-mismatch', 'invalid-token-response']);
   const publish = value => { record = value; onChange(value); };
@@ -17,6 +17,7 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
   async function store(value){
     const result = await call('token_put', { auth:value });
     unsaved = false;
+    unsavedBase = null;
     return result;
   }
   async function load(){
@@ -32,6 +33,24 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
       return record;
     })().finally(() => { loadFlight = null; });
     return loadFlight;
+  }
+  // Refresh the in-memory view from durable storage while a host-level lock is
+  // held. If this process has a rotated token whose write failed, retry it
+  // only while disk still contains the exact credentials it replaced; a newer
+  // generation from another process always wins.
+  async function reload(){
+    await load();
+    const local=record, localUnsaved=unsaved, base=unsavedBase;
+    const result=await call('token_get');
+    const disk=result?.auth?.client_id?.startsWith('oaiapp_')?result.auth:null;
+    const same=(a,b)=>!!a&&!!b&&a.client_id===b.client_id&&a.access_token===b.access_token&&a.refresh_token===b.refresh_token;
+    if(localUnsaved&&local&&((!disk&&!base)||same(disk,base))){
+      try { await store(local); publish(local); loaded=true; return record; }
+      catch(error){ lastError=(error instanceof Error?error.message:String(error)); return local; }
+    }
+    ++revision;
+    publish(disk); loaded=true; unsaved=false; unsavedBase=null;
+    return record;
   }
   async function login(options = {}){
     if(loginFlight) return loginFlight;
@@ -122,14 +141,14 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
           usePlan:current.usePlan && planGranted(scope) };
         // Save the rotated token in memory before persistence; retry that write
         // on the next request instead of replaying the old refresh token.
-        publish(value); unsaved = true;
+        unsavedBase=current; publish(value); unsaved = true;
         await store(value); lastError = '';
         return value;
       } catch (error){
         lastError = (error instanceof Error ? error.message : String(error));
         if(version === revision && terminal.has((error instanceof OAuthError ? error.code : ''))){
           const value = registration(current);
-          publish(value); unsaved = true;
+          unsavedBase=current; publish(value); unsaved = true;
           try { await store(value); } catch { /* retry persistence on the next action */ }
         }
         return null;
@@ -165,5 +184,5 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
     if(record){ const value = { ...record, usePlan:false }; await store(value); publish(value); }
     return { ok:true, usePlan:false };
   }
-  return { load, login, live, logout, plan, error:() => lastError, current:() => record };
+  return { load, reload, login, live, logout, plan, error:() => lastError, current:() => record };
 }

@@ -1,5 +1,5 @@
 import { inferenceFetch } from './bridge.js';
-/** @typedef {{role: string, content: string, calls?: any[], callId?: string, name?: string}} Msg */
+/** @typedef {{role: string, content: string, calls?: any[], callId?: string, name?: string, images?: string[]}} Msg */
 
 /* ---------------------------------------------------------------
    Responses — ChatGPT
@@ -25,7 +25,7 @@ const responses = {
     const input = [];
     for(const m of conv){
       if(m.role === 'system') continue;
-      if(m.role === 'user'){ input.push({ role:'user', content:[{ type:'input_text', text:m.content }] }); continue; }
+      if(m.role === 'user'){ input.push({ role:'user', content:[{ type:'input_text', text:m.content }, ...(m.images || []).map(image_url=>({type:'input_image',image_url,detail:'high'}))] }); continue; }
       if(m.role === 'assistant'){
         if(m.content) input.push({ role:'assistant', content:[{ type:'output_text', text:m.content }] });
         for(const c of m.calls || []){
@@ -41,7 +41,9 @@ const responses = {
       model: cfg.model,
       instructions: sys,
       input: input,
-      tools: tools.length ? [{ type:'namespace', name:'aurora', description:'Herramientas de Aurora', tools:tools.map(t => ({ type:'function', name:t.name, description:t.description, parameters:t.params })) }] : [],
+      // Optional workflow fields must stay optional: automatic strict schema
+      // normalization can require unused mapping roles and fabricated values.
+      tools: tools.length ? [{ type:'namespace', name:'aurora', description:'Herramientas de Aurora', tools:tools.map(t => ({ type:'function', name:t.name, description:t.description, parameters:t.params, strict:false })) }] : [],
       tool_choice: 'auto',
       /* Nothing about somebody's bank statement belongs in a server-side
          conversation store. Not retention — just not sending it. */

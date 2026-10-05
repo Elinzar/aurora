@@ -13,7 +13,9 @@
     "desktop": "deno task build && ./aurora-veil/aurora-veil",
     "run": "./aurora-veil/aurora-veil",
     "check": "deno check host/main.js",
-    "build:windows": "deno run --allow-read --allow-write --allow-run --allow-env --allow-net=go.microsoft.com,msedge.sf.dl.delivery.mp.microsoft.com,msedge.sf.tlu.dl.delivery.mp.microsoft.com,download.microsoft.com scripts/build-windows-installer.js"
+    "build:windows": "deno run --allow-read --allow-write --allow-run --allow-env --allow-net=go.microsoft.com,msedge.sf.dl.delivery.mp.microsoft.com,msedge.sf.tlu.dl.delivery.mp.microsoft.com,download.microsoft.com scripts/build-windows-installer.js",
+    "dev:clean": "deno run --allow-read --allow-run --allow-env scripts/start-clean-dev.js",
+    "dev:resume": "deno run --allow-read --allow-run --allow-env scripts/start-clean-dev.js --resume"
   },
   "imports": {},
   "nodeModulesDir": "none",

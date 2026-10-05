@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { complete, readStream } from '../src/agent/sdk/providers.js';
+import { complete, readStream, responses } from '../src/agent/sdk/providers.js';
 const event = value => 'data: ' + JSON.stringify(value) + '\r\n\r\n';
 test('account model catalog, streaming and namespaced tools are used', async () => {
   let requests = 0;
@@ -13,6 +13,7 @@ test('account model catalog, streaming and namespaced tools are used', async () 
     assert.equal(body.store, false);
     assert.equal(body.tools[0].type, 'namespace');
     assert.equal(body.tools[0].tools[0].name, 'inspect');
+    assert.equal(body.tools[0].tools[0].strict, false);
     assert.equal(body.instructions, 'rules');
     assert.equal(body.input[0].role, 'user');
     const bytes = new TextEncoder().encode(event({ type:'response.completed', response:{ output:[{ type:'message', content:[{ type:'output_text', text:'hola ñ' }] }] } }));
@@ -48,4 +49,13 @@ test('text deltas are delivered before the terminal event', async () => {
   controller.enqueue(new TextEncoder().encode(event({ type:'response.completed', response:{ output:[] } })));
   controller.close();
   await pending;
+});
+
+test('document images are encoded as real high-detail vision inputs, separate from tool text', () => {
+  const image='data:image/jpeg;base64,ZmFrZS1pbWFnZQ==';
+  const payload=responses.build({model:'available'},[{role:'system',content:'Read source safely'},{role:'user',content:'Page one',images:[image]}],[]);
+  assert.equal(payload.input[0].content[1].type,'input_image');
+  assert.equal(payload.input[0].content[1].image_url,image);
+  assert.equal(payload.input[0].content[1].detail,'high');
+  assert.equal(payload.store,false);
 });

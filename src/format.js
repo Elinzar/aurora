@@ -3,14 +3,18 @@
    5 · FORMAT
    ================================================================ */
 const CURNAME = { UYU:'pesos uruguayos', USD:'dólares' };
-const NF = {
+const currencyFormats=compact=>({get(cache,code){
+  if(typeof code!=='string'|| !/^[A-Z]{3}$/.test(code)) return cache[code];
+  return cache[code] || (cache[code]=new Intl.NumberFormat('es-UY',{style:'currency',currency:code,maximumFractionDigits:2,currencyDisplay:'narrowSymbol',...(compact?{notation:'compact'}:{})}));
+}});
+const NF = new Proxy({
   UYU: new Intl.NumberFormat('es-UY', { style:'currency', currency:'UYU', maximumFractionDigits:0, currencyDisplay:'narrowSymbol' }),
   USD: new Intl.NumberFormat('es-UY', { style:'currency', currency:'USD', maximumFractionDigits:2, currencyDisplay:'narrowSymbol' })
-};
-const NFC = {
+},currencyFormats(false));
+const NFC = new Proxy({
   UYU: new Intl.NumberFormat('es-UY', { style:'currency', currency:'UYU', notation:'compact', maximumFractionDigits:2, currencyDisplay:'narrowSymbol' }),
   USD: new Intl.NumberFormat('es-UY', { style:'currency', currency:'USD', notation:'compact', maximumFractionDigits:1, currencyDisplay:'narrowSymbol' })
-};
+},currencyFormats(true));
 const NI = new Intl.NumberFormat('es-UY', { maximumFractionDigits:0 });
 const ND = new Intl.NumberFormat('es-UY', { maximumFractionDigits:0 });
 const DF_S = new Intl.DateTimeFormat('es-UY', { day:'2-digit', month:'2-digit' });

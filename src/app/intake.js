@@ -34,7 +34,15 @@ function renderIntake(){
   $('#ro-cover').textContent = Math.round(TX.txns.length / 90 * 30) + ' movimientos/mes promedio';
 }
 function syncPeriod(){ $$('#seg-period button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.days === TX.days))); }
-function syncCur(){ $$('#seg-cur button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cur === TX.cur))); }
+function syncCur(){
+  const group=$('#seg-cur');
+  for(const button of group.querySelectorAll('[data-imported-currency]')) if(!TX.currencies.includes(button.dataset.cur)) button.remove();
+  for(const currency of TX.currencies){
+    if(!/^[A-Z]{3}$/.test(currency)||Array.from(group.querySelectorAll('button')).some(button=>button.dataset.cur===currency)) continue;
+    const button=document.createElement('button');button.type='button';button.dataset.cur=currency;button.dataset.importedCurrency='true';button.textContent=currency;group.append(button);
+  }
+  $$('#seg-cur button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cur === TX.cur)));
+}
 /** @type {any} */ let tT = 0;
 function toast(msg){
   const t = $('#toast');

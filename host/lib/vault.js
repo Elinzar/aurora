@@ -32,19 +32,17 @@
  * The page never sees the key in either case.
  */
 
+import { dataProfile } from "./data-profile.js";
 import { createVaultKeyLoader } from "./vault-key.js";
 import { open, recordPath, seal } from "../../shared/seal.js";
 import { probe, secretDelete, secretGet, secretPut } from "./keystore.js";
 
-const DIRNAME = "vault";
-const KEY_NAME = "aurora-veil.data-key";
+const PROFILE = dataProfile(name => Deno.env.get(name));
+const KEY_NAME = PROFILE.key;
 
 /** @returns {Promise<string>} */
 async function dir() {
-  const base = Deno.env.get("XDG_CONFIG_HOME") ||
-    `${Deno.env.get("HOME") || Deno.env.get("USERPROFILE")}/.config`;
-  const root = `${base.replace(/\/+$/, "")}/aurora-veil`;
-  const dir = `${root}/${DIRNAME}`;
+  const dir = PROFILE.dir;
   await Deno.mkdir(dir, { recursive: true, mode: 0o700 });
   /* `mkdir` only applies the mode when it creates the directory; an existing
      one keeps whatever it had. */

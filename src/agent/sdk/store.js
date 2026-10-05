@@ -1,6 +1,6 @@
 /* AGENT/SDK/STORE */
 
-import { applyMapping, profileTable, parseNum, parseDate } from '../../data/ingest.js';
+import { applyMapping, profileTable, parseNum, parseDate, sniffHeader } from '../../data/ingest.js';
 /* Aliased: this module already has a `get(id)` for the pending extract, and a
    second `get` in the same scope is a SyntaxError, not a merge conflict. */
 import { get as vaultGet, write } from '../../app/vault.js';
@@ -135,16 +135,34 @@ function drop(id){ return PENDING.delete(id); }
  * kind of quiet change that makes someone stop trusting the app.
  *
  * @param {string} id
- * @param {{invert?: boolean, acct?: string, cur?: string}} [opts]
+ * @param {any} [opts]
  */
 function rowsOf(id, opts){
   const x = PENDING.get(id);
   if(!x) return { error: 'No encuentro ese extracto. Volvé a leer el archivo.' };
+  if(opts?.mapping){
+    const map=opts.mapping,ncol=x.grid.reduce((max,row)=>Math.max(max,row.length),0);
+    const allowed=['date','desc','amount','credit','debit','balance','direction','cur','acct','originalAmount','notes','counterparty'];
+    for(const [role,col] of Object.entries(map)) if(!allowed.includes(role) || !Number.isInteger(col) || col<0 || col>=ncol) return {error:'El mapeo debe usar roles válidos e índices de columna desde cero.'};
+    if(map.date===undefined || (map.amount===undefined && map.credit===undefined && map.debit===undefined)) return {error:'Indicá fecha e importe, o débito/crédito.'};
+    const monetary=['amount','credit','debit','balance'].map(role=>map[role]).filter(col=>col!==undefined);
+    if(new Set(monetary).size!==monetary.length) return {error:'Saldo e importes deben usar columnas distintas.'};
+    const start=opts.start_row ?? ((opts.header_row ?? 0)+1),header=opts.header_row ?? start-1;
+    if(!Number.isInteger(start)||start<0||start>=x.grid.length||!Number.isInteger(header)||header< -1||header>=x.grid.length) return {error:'Fila de inicio/encabezado fuera del documento (índices desde cero).'};
+    for(const row of x.grid.slice(0,Math.min(start,50))){
+      const named=sniffHeader(row);
+      if(named?.date===undefined) continue;
+      if(['amount','debit','credit'].some(role=>map[role]!==undefined&&(map[role]===named.balance||map[role]===named.acct))) return {error:'Una columna identificada como saldo o cuenta no es el importe del movimiento. Revisá la grilla original.'};
+    }
+    x.profile={rows:x.grid,ncol,map:{...map},start,headerIndex:header,named:true,roles:Object.entries(map).map(([role,col])=>({role,col,label:role,confidence:1})),sign:{invert:false},declaredCurrency:opts.cur||x.profile?.declaredCurrency||'',account:opts.acct||x.profile?.account||''};
+    x.profileError=null;x.rows=null;x.bank='';
+  }
   if(!x.profile) return { error: x.profileError || 'No pude leer las columnas de ese archivo.' };
   const saved = x.bank ? MAPPINGS[x.bank] : null;
   const prof = saved && saved.map
     ? Object.assign({}, x.profile, { map: saved.map, start: x.profile.start })
     : x.profile;
+  if(['amount','debit','credit','balance'].some(role=>prof.map[role]!==undefined && prof.map[role]===prof.map.date)) return {error:'La fecha y los importes/saldo deben estar en columnas distintas. Revisá la fuente original.'};
   try {
     const rows = applyMapping(prof.rows, prof, Object.assign({ acct: prof.account || x.name }, opts || {}));
     const datedRows = prof.rows.slice(prof.start).filter(row => parseDate(row[prof.map.date])).length;
@@ -207,6 +225,8 @@ function factsOf(id){
   const rows = x.rows || [];
   const p = x.profile;
   const issues = [];
+  if(x.sourceCoverage?.complete===false) issues.push({level:'bad',text:'La fuente original contiene más movimientos que la tabla interpretada. Revisá todas las páginas y hojas.'});
+  if(x.recovery && !x.recovery.complete) issues.push({level:'bad',text:'La recuperación del documento está incompleta. Revisá todas las páginas y cubrí cada movimiento antes de importar.'});
   const reconciliation = reconcile(x);
   if(reconciliation && !reconciliation.ok) issues.push({level:'bad',text:'Los movimientos no concuerdan con los saldos en las filas: ' + reconciliation.errors.join(', ') + '.'});
   if(x.profileError) issues.push({ level: 'bad', text: x.profileError });

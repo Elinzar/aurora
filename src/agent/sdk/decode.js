@@ -329,5 +329,5 @@ async function workbook(bytes){
   return { ok: true, sheets };
 }
 
-export { inventory, ocr, pdfItems, pdfPng, scaleOf, workbook, xlsx as sheetjs };
+export { sniffImage, inventory, ocr, pdfItems, pdfPng, scaleOf, workbook, xlsx as sheetjs };
 export { capability as ocrCapability, warm as ocrWarm } from './rapidocr.js';

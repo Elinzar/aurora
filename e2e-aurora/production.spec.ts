@@ -40,3 +40,11 @@ test('production ignores a saved development demo instead of restoring it as use
   expect(await page.evaluate(()=>({rows:(window as any).AV.TX.txns.length,demo:(window as any).AV.TX.demo,loaded:(window as any).AV.TX.loaded}))).toEqual({rows:0,demo:false,loaded:false});
   await expect(page.locator('#btn-demo')).toHaveCount(0);
 });
+
+test('clean development disables all demo data and controls while retaining development mode',async({page})=>{
+ await mockChatGPT(page);
+ await page.route('**/api/app-mode',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({mode:'development',demoEnabled:false})}));
+ await page.goto(URL_);await page.evaluate(()=>(window as any).AV.ready);
+ expect(await page.evaluate(()=>({mode:document.documentElement.dataset.appMode,rows:(window as any).AV.TX.txns.length,loaded:(window as any).AV.TX.loaded}))).toEqual({mode:'development',rows:0,loaded:false});
+ await expect(page.locator('#btn-demo')).toHaveCount(0);
+});

@@ -53,7 +53,12 @@ async function attach(list){
       refused.push({ name: f.name, why: 'no se pudo abrir' });
       continue;
     }
-    const s = stage(f.name, bytes);
+    let s;
+    try { s = stage(f.name, bytes); }
+    catch(e){
+      refused.push({ name: f.name, why: e && e.message ? e.message : 'no se pudo adjuntar' });
+      continue;
+    }
     if(!s.ok){
       refused.push({ name: f.name, why: s.reason_es || 'no sé leer ese formato' });
       continue;
@@ -166,6 +171,16 @@ function acceptSync(){
   }
 }
 
+/** A dropped file is an instruction to read it, sent through the composer. */
+async function drop(files){
+  const result = await attach(files);
+  if(result.added){
+    const form = $('#ask');
+    if(form) form.requestSubmit();
+  }
+  return result;
+}
+
 /**
  * Wire the panel: the clip, the hidden input, and the whole panel as a
  * drop target.
@@ -227,11 +242,8 @@ function wire(){
      * different behaviour on purpose: attaching is an invitation to
      * type, dropping is a request to be read.
      */
-    const form = $('#ask');
-    attach(files).then(r => {
-      if(r.added && form) form.requestSubmit();
-    });
+    void drop(files);
   });
 }
 
-export { acceptSync, attach, detach, list, manifest, wire };
+export { acceptSync, attach, detach, drop, list, manifest, wire };

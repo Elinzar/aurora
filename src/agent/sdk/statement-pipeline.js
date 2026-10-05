@@ -239,11 +239,11 @@ const parse_pdf = { run: async (args) => {
       reason_es:'No pude abrir el PDF: ' + (r.detail || 'puede estar dañado o protegido con contraseña') };
     if(!r.items.length){
       return { ok:false, reason:'scanned', pages:r.pages,
-        reason_es:'Este PDF no tiene texto: es una imagen escaneada. Usá ocr_pdf, o pdf_pages_as_images si tenés visión.' };
+        reason_es:'Este PDF no tiene texto: es una imagen escaneada. Usá inspect_ledger kind document view image para leer cada página con visión y recuperar los movimientos.' };
     }
     const built = pdfToGrid(r.items, { maxPages: args.maxPages });
     return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || src.name || 'PDF', built.grid, {
-      pages: built.pages, columns: built.columns, items: r.items.length
+      pages: built.pages, columns: built.columns, items: r.items.length, metadata:r.items.filter(item=>item.page===1).slice(0,40).map(item=>item.str).join(" ")
     });
   } };
 
@@ -265,7 +265,7 @@ const ocr_pdf = { run: async (args) => {
          no text found at all, boxes found but none legible, or rows found
          that were not two columns wide. */
       const how = (r.boxes || 0) === 0
-        ? 'No encontré texto en la imagen. Probá con una página escaneada más nítida, o con pdf_pages_as_images si tenés un modelo con visión.'
+        ? 'No encontré texto en la imagen. Probá con una página escaneada más nítida, o con inspect_ledger kind document view image.'
         : (r.lines || 0) === 0
           ? 'Encontré ' + r.boxes + ' zonas de texto pero no pude leer ninguna. La imagen es de muy baja resolución.'
           : 'Leí ' + r.lines + ' líneas pero ninguna en dos columnas: este archivo no parece un extracto.';
@@ -363,7 +363,7 @@ const profile_table = { run: async (args) => {
   } };
 
 const apply_mapping = { run: async (args) => {
-    const res = rowsOf(args.extract_id, { invert: args.invert, acct: args.acct, cur: args.cur });
+    const res = rowsOf(args.extract_id, { invert: args.invert, acct: args.acct, cur: args.cur, mapping:args.mapping, start_row:args.start_row, header_row:args.header_row });
     if(res.error) return { ok:false, reason:'unreadable', reason_es: res.error };
     const rows = res.rows;
     const income = rows.filter(r => r.amt > 0);

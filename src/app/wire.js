@@ -1,8 +1,8 @@
-import { loadMode, MODE } from './mode.js';
+import { loadMode, DEMO_ENABLED } from './mode.js';
 import { beginConversation, dismissWelcome, welcome } from '../agent/chat-history.js';
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
-import { list as attached, manifest as attachmentManifest, detach as detachAttachments, acceptSync as syncAccepted, wire as wireAttach } from '../agent/sdk/attach.js';
+import { drop as dropChatFiles, list as attached, manifest as attachmentManifest, detach as detachAttachments, acceptSync as syncAccepted, wire as wireAttach } from '../agent/sdk/attach.js';
 import { forgetThread, isWorking, stopTurn, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { restoreHistory, restoreMaps } from '../agent/sdk/store.js';
 import { restoreMem } from '../agent/sdk/agent.js';
@@ -95,10 +95,24 @@ function wire(){
   ['dragleave', 'dragend'].forEach(ev => drop.addEventListener(ev, () => { drop.dataset.over = 'false'; Veil.energy(0); }));
   drop.addEventListener('drop', e => {
     e.preventDefault(); drop.dataset.over = 'false'; Veil.energy(0);
-    if(e.dataTransfer.files && e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if(!files || !files.length) return;
+    /* A statement dropped on the instrument is still a question for the
+       agent. Sending it through the chat staging path preserves the agent's
+       read and confirmation flow instead of importing rows behind the
+       person's back. */
+    toggleConsole(true);
+    void dropChatFiles(files);
   });
   window.addEventListener('dragover', e => e.preventDefault());
-  window.addEventListener('drop', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    if(e.defaultPrevented) return;
+    e.preventDefault();
+    const files=e.dataTransfer?.files;
+    if(!files?.length) return;
+    toggleConsole(true);
+    void dropChatFiles(files);
+  });
   $('#btn-demo')?.addEventListener('click', () => {
     TX.txns = demoExtract(); TX.loaded = true; TX.source = 'extracto de demostración'; TX.demo = true;
     reindex(); save(); closeIntake(); renderIntake(); go('pulso');
@@ -205,6 +219,7 @@ function wire(){
   $('#reg-drill').addEventListener('click', e => { if(e.target.closest('#drill-close')) { $('#reg-drill').hidden = true; } });
   $('#ask-send').addEventListener('click', event => { if(isWorking()){ event.preventDefault(); stopTurn(); } });
   window.addEventListener('keydown', event => { if(event.key === 'Escape' && !document.hidden && document.hasFocus() && isWorking()){ event.preventDefault(); stopTurn(); } }, true);
+  let offlineImportConfirmed = '';
   $('#ask').addEventListener('submit', e => {
     e.preventDefault();
     if(isWorking()) return;
@@ -213,7 +228,29 @@ function wire(){
     const files = attached();
     if(!typed && !files.length) return;
 
-    /* What the person is asking for, when they only dropped a file.
+    /* Without a model there is a deterministic reader, but it still writes
+       rows. Keep the staged chips in place until the person approves the
+       exact set of files in the visible confirmation. */
+    const fileSet = files.map(f => f.file_id).join('|');
+    if(!sdkConnected() && files.length && offlineImportConfirmed !== fileSet){
+      offlineImportConfirmed = '';
+      const names = files.map(f => esc(f.name)).join('<br>');
+      const confirm = push('msg--sys', 'Confirmación',
+        esc('No hay un modelo conectado. Aurora puede leer y cargar estos archivos en tus movimientos, después de validarlos:') +
+        '<div class="confirm-preview">' + names + '</div>' +
+        '<div class="msg__act"><button class="link link--acc" type="button" data-offline-import-yes>Sí, cargar</button>' +
+        '<button class="link" type="button" data-offline-import-no>No, dejarlos adjuntos</button></div>');
+      confirm.querySelector('[data-offline-import-yes]').addEventListener('click', () => {
+        confirm.remove();
+        offlineImportConfirmed = fileSet;
+        $('#ask').requestSubmit();
+      });
+      confirm.querySelector('[data-offline-import-no]').addEventListener('click', () => confirm.remove());
+      return;
+    }
+    offlineImportConfirmed = '';
+
+  /* What the person is asking for, when they only dropped a file.
      *
      * This used to be pasted into the transcript as the *user's* words, so a
      * drop produced a message they never wrote, in their own voice — and the
@@ -393,7 +430,7 @@ function savePrefs(){
 function save(){
   return write('extract', JSON.stringify({
     source: TX.source, demo: TX.demo,
-    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt, { balance:t.balance, originalCurrency:t.originalCurrency, originalAmount:t.originalAmount, sourceRow:t.sourceRow, notes:t.notes, counterparty:t.counterparty }])
+    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt, { balance:t.balance, originalCurrency:t.originalCurrency, originalAmount:t.originalAmount, sourceRow:t.sourceRow, sourceRefs:t.sourceRefs, notes:t.notes, counterparty:t.counterparty }])
   }));
 }
 async function restore(){
@@ -412,7 +449,7 @@ async function restore(){
   let d = null;
   try { d = JSON.parse(r.text); } catch { return false; /* corrupt or absent */ }
   if(!d || !d.txns || !d.txns.length) return false;
-  TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5], balance:a[6]?.balance ?? null, originalCurrency:a[6]?.originalCurrency ?? null, originalAmount:a[6]?.originalAmount ?? null, sourceRow:a[6]?.sourceRow ?? null, notes:String(a[6]?.notes || ''), counterparty:String(a[6]?.counterparty || '') }))
+  TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5], balance:a[6]?.balance ?? null, originalCurrency:a[6]?.originalCurrency ?? null, originalAmount:a[6]?.originalAmount ?? null, sourceRow:a[6]?.sourceRow ?? null, sourceRefs:a[6]?.sourceRefs || [], notes:String(a[6]?.notes || ''), counterparty:String(a[6]?.counterparty || '') }))
     .filter(t => !isNaN(t.amt) && t.date.getTime() > 0);
   if(!TX.txns.length) return false;
   TX.loaded = true; TX.source = d.source || 'sesión anterior'; TX.demo = !!d.demo;
@@ -460,7 +497,7 @@ async function init(){
   await restoreMaps();
   await restoreHistory();
   await restore();
-  if(MODE === 'production' && TX.demo){ TX.txns = []; TX.loaded = false; TX.demo = false; TX.source = ''; reindex(); }
+  if(!DEMO_ENABLED && TX.demo){ TX.txns = []; TX.loaded = false; TX.demo = false; TX.source = ''; reindex(); }
   /* The conversation comes back with the window. It is restored BEFORE the
      greeting below, because the greeting is only true on a first run — an
      agent that reloads and then says "cargué una demostración, preguntame"
@@ -480,7 +517,7 @@ async function init(){
        opens itself on boot. */
     if(!GEOM.G.float) openConsoleIfDocked();
     go(TX.view);
-  } else if(MODE === 'production'){
+  } else if(!DEMO_ENABLED){
     TX.txns = []; TX.loaded = false; TX.demo = false; TX.source = ''; reindex();
     openConsoleIfDocked(); go('pulso'); openIntake();
   } else {

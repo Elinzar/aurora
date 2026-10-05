@@ -42,7 +42,7 @@ for(const file of files) test('every source row reconciles: '+file,async({page})
   verify(result.rows,truth.filter(row=>row.source_file===file));
 });
 test('live Luna imports all three files through the chat API and explicit visible confirmation',async({page})=>{
-  test.skip(process.env.AV_LIVE_DOCUMENTS!=='1','Live model requests are explicitly opt-in.');test.setTimeout(240000);
+  test.skip(process.env.AV_LIVE_DOCUMENTS!=='1','Live model requests are explicitly opt-in.');test.setTimeout(600000);
   await page.evaluate(()=>{const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;av.sdk.configure({model:'gpt-5.6-luna'});});
   for(const file of files){
     const before = await page.evaluate(()=>(window as any).AV.TX.txns.length);
@@ -51,10 +51,18 @@ test('live Luna imports all three files through the chat API and explicit visibl
       (window as any).documentTurnDone=false;
       (window as any).AV.chat.send({text:'Leé el extracto adjunto y verificá las columnas, fechas, moneda de cuenta y saldos. Importá todos los movimientos válidos, sin invertir signos por intuición, sin incluir totales y agregando a los archivos ya cargados. Usá las herramientas, no sólo una explicación. Mostrá la confirmación de importación. Los datos son ejemplos ficticios.',files:[new File([Uint8Array.from(bytes)],name)]}).then((result:any)=>{(window as any).documentTurn=result;(window as any).documentTurnDone=true;});
     },{bytes,name:path.basename(file)});
-    await expect(page.locator('#log [data-ok]')).toBeVisible({timeout:60000});
+    await expect(page.locator('#log [data-confirm-tool="import_statement"] [data-ok]')).toBeVisible({timeout:120000});
     expect(await page.evaluate(()=>(window as any).AV.TX.txns.length)).toBe(before);
     await page.evaluate(()=>(window as any).AV.chat.confirm(true));
-    await page.waitForFunction(()=>(window as any).documentTurnDone,null,{timeout:60000});
+    // The app's import workflow can also propose category assignments. Drive
+    // each real confirmation, approving only that scoped post-import write.
+    for(let approvals=0;approvals<10;approvals++){
+      await page.waitForFunction(()=>(window as any).documentTurnDone||document.querySelector('#log [data-ok]'),null,{timeout:180000});
+      if(await page.evaluate(()=>(window as any).documentTurnDone)) break;
+      await expect(page.locator('#log [data-confirm-tool="categorize_movements"] [data-ok]')).toBeVisible();
+      expect(await page.evaluate(()=>(window as any).AV.chat.confirm(true))).toBe(true);
+    }
+    expect(await page.evaluate(()=>(window as any).documentTurnDone)).toBe(true);
     expect(await page.evaluate(()=>(window as any).documentTurn.ok)).toBe(true);
     const rows=await page.evaluate(name=>(window as any).AV.TX.txns.filter((row:any)=>row.acct===name),file.includes('delta')?'0011-2233-4455':file.includes('costa')?'2233-4455':'7788-9900-1122');
     verify(rows,truth.filter(row=>row.source_file===file));

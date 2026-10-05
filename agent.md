@@ -14,3 +14,6 @@ Follow any repository/session `AGENTS.md` instructions. Use branch-scoped CodeLe
 - Windows setup requires WebView2; install only the Microsoft-signed prerequisite. Do not assume Wine proves Windows rendering or credential persistence.
 - Run `npm run typecheck`, `deno test -A tests/`, production UI checks, and affected browser tests. Document unsigned artifacts and any missing real-Windows verification honestly.
 - Source documents in `/home/elinzar/Projects/accounting-test-data` are read-only examples. `docs/chat-testing.md` describes the actual chat API and opt-in live verification.
+- For client ingestion testing, use `deno task dev:clean` (new isolated data/key profile every launch) or `dev:resume <id>` for an existing run. See `docs/clean-development.md`. Never copy client inputs into fixtures or git. OAuth login is shared; ledger profiles are isolated.
+
+Document ingestion recovery: follow [docs/agent-ingestion.md](docs/agent-ingestion.md). Preserve originals. Verify PDF, JPEG/PNG, Excel, and CSV through real attachments plus explicit confirmation; use source pagination, explicit mapping and source-backed recovery before refusing a layout. Plans and execution evidence live in planning/document-recovery.md and execution/document-recovery.md. Do not add client statements or credentials to git/build inputs.

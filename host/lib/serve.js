@@ -153,7 +153,7 @@ export async function handler(req) {
     return notFound();
   }
   const pathname = parsed.pathname;
-  if(pathname === '/api/app-mode') return Response.json({ mode:Deno.env.get('AV_MODE') || BUILD_MODE }, { headers:{ 'cache-control':'no-store' } });
+  if(pathname === '/api/app-mode') return Response.json({ mode:Deno.env.get('AV_MODE') || BUILD_MODE, demoEnabled:(Deno.env.get('AV_MODE') || BUILD_MODE) === 'development' && Deno.env.get('AV_DEMO') !== '0' }, { headers:{ 'cache-control':'no-store' } });
   if (pathname !== "/healthz") console.error("[req]", req.method, pathname);
   if (pathname === "/healthz") return new Response("ok", { headers: { "content-type": "text/plain" } });
 
