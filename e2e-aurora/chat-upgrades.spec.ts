@@ -122,3 +122,24 @@ test('a custom chat name is saved through settings and rendered as text', async 
   await expect(user.locator('img')).toHaveCount(0);
   await expect(user.locator('.msg__b')).toHaveText('Probá el nombre');
 });
+
+test('OpenAI account name defaults the settings field and speaker while custom names take precedence', async ({ page }) => {
+  await mockChatGPT(page);
+  await page.route('**/api/bridge/chatgpt_*', route => route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ ok:true, auth:{ authenticated:true, usePlan:true, scope:'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct', account:{ email:'account@example.com', name:'Nombre OpenAI' } } }) }));
+  await page.goto(APP);
+  await page.waitForFunction(() => (window as any).AV?.sdk?.config().provider === 'chatgpt');
+  await expect(page.locator('#chat-home')).toBeVisible();
+  await page.click('#btn-settings');
+  await expect(page.getByLabel('Tu nombre', { exact:true })).toHaveValue('Nombre OpenAI');
+  await page.click('#set-close');
+  await answerWith(page, 'Listo.');
+  await page.fill('#ask-in', 'Probá la cuenta'); await page.click('#ask-send');
+  await expect(page.locator('.msg--u .msg__t').last()).toHaveText('Nombre OpenAI');
+  await expect(page.getByRole('button', { name:'Enviar', exact:true })).toBeVisible();
+  await page.click('#btn-settings');
+  const field = page.getByLabel('Tu nombre', { exact:true });
+  await field.fill('Nombre elegido'); await field.press('Tab');
+  await expect(page.locator('.msg--u .msg__t').last()).toHaveText('Nombre elegido');
+  await field.fill(''); await field.press('Tab');
+  await expect(page.locator('.msg--u .msg__t').last()).toHaveText('Nombre OpenAI');
+});

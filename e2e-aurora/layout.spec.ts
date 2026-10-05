@@ -18,7 +18,7 @@ test('minimizing the docked console lets the dashboard use the returned width', 
   await expect(page.locator('#view-pulso')).toHaveCSS('max-width', 'none');
 });
 
-test('floating console keeps the dashboard clear on its larger side', async ({ page }) => {
+test('floating console leaves the dashboard stretched regardless of its position', async ({ page }) => {
   await page.locator('#btn-float-console').click();
   await expect(page.locator('#shell')).toHaveAttribute('data-float', 'on');
   await page.waitForFunction(() => {
@@ -38,22 +38,15 @@ test('floating console keeps the dashboard clear on its larger side', async ({ p
     await expect.poll(() => page.locator('#console').evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(targetX);
   };
 
-  const assertClearLane = async () => {
-    const boxes = await page.evaluate(() => {
-      const view = document.getElementById('view-pulso')!.getBoundingClientRect();
-      const con = document.getElementById('console')!.getBoundingClientRect();
-      return { viewLeft:view.left, viewRight:view.right, consoleLeft:con.left, consoleRight:con.right };
-    });
-    expect(boxes.viewRight <= boxes.consoleLeft || boxes.viewLeft >= boxes.consoleRight).toBe(true);
-  };
-
-  // The default placement is on the right; dashboard text uses the left lane.
-  await assertClearLane();
-  await dragTo(100);
-  await assertClearLane();
-  // A centered window still leaves a readable lane on the roomier side.
-  await dragTo(Math.round((await page.evaluate(() => innerWidth) - (await page.locator('#console').evaluate(el => el.getBoundingClientRect().width))) / 2));
-  await assertClearLane();
+  await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('view-pulso')!.getBoundingClientRect().right - innerWidth))).toBeLessThan(2);
+  const initial = await page.locator('#view-pulso').evaluate(el => ({ left:el.getBoundingClientRect().left, width:el.getBoundingClientRect().width }));
+  expect(initial.width).toBeGreaterThan(await page.evaluate(() => innerWidth * .8));
+  for(const target of [100, Math.round((await page.evaluate(() => innerWidth) - (await page.locator('#console').evaluate(el => el.getBoundingClientRect().width))) / 2)]){
+    await dragTo(target);
+    const next = await page.locator('#view-pulso').evaluate(el => ({ left:el.getBoundingClientRect().left, width:el.getBoundingClientRect().width }));
+    expect(Math.abs(next.width - initial.width)).toBeLessThan(2);
+    expect(Math.abs(next.left - initial.left)).toBeLessThan(2);
+  }
 });
 
 test('the narrow layout remains a drawer below 980px', async ({ page }) => {

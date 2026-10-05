@@ -1,5 +1,5 @@
 import { push } from '../agent/places.js';
-import { P } from './prefs.js';
+import { P, chatName, syncChatName } from './prefs.js';
 import { redrawAll } from './redraw.js';
 import { TX, reindex } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
@@ -80,7 +80,7 @@ function apply(repaint){
   setMotion(SET.motion);
   /* Publish the two facts the agent and the spotlight read. */
   Object.assign(P, SET);
-  document.querySelectorAll('.msg--u').forEach(message => { const name = P.name || 'Tu'; message.setAttribute('aria-label', name); message.querySelector('.msg__t').textContent = name; });
+  syncChatName();
   readTokens();
   if(repaint !== false){ Veil.theme(); redrawAll(); }
 }
@@ -200,7 +200,7 @@ function render(){
     '</div>' +
 
     '<div class="sgroup"><div class="sgroup__k"><span class="micro">Comportamiento</span><hr class="rule"></div>' +
-    srow('Tu nombre', 'Así aparecés en la conversación. Vacío usa Tu.', '<input class="sinput" id="set-name" maxlength="60" value="' + esc(SET.name) + '" placeholder="Tu" aria-label="Tu nombre">') +
+    srow('Tu nombre', 'Usa tu nombre de OpenAI; podés cambiarlo. Vacío vuelve al nombre de la cuenta o Tu.', '<input class="sinput" id="set-name" maxlength="60" value="' + esc(SET.name || (chatName() === 'Tu' ? '' : chatName())) + '" placeholder="Tu" aria-label="Tu nombre">') +
     srow('Intervención en pantalla', 'Automática navega y señala; suave señala lo visible sin mover la pantalla; botón espera tu clic; desactivada responde sólo en el chat.', segCtl('navigation', [['auto','Auto'],['soft','Suave'],['button','Botón'],['off','No']])) +
     srow('Inicio de recorridos', 'Los recorridos empiezan solos o esperan un botón en el chat.', segCtl('tourStart', [['auto','Auto'],['button','Botón']])) +
     srow('Final de recorridos', 'Avanzar y terminar solos, o recorrer con las flechas.', segCtl('tourFinish', [['auto','Auto'],['manual','Manual']])) +

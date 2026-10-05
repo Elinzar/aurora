@@ -59,13 +59,9 @@
   }
   @keyframes floatIn{ from{ opacity:0; transform: translateY(-6px); } to{ opacity:1; transform: none; } }
   .shell[data-float="on"]{ grid-template-columns: var(--rail) minmax(0,1fr) 0px; }
-  /* The console floats over the main column. Keep the dashboard in the
-     larger clear lane, including when the window is centered, so prose and
-     labels can never continue underneath the glass. */
+  /* Floating chat overlays the full-width dashboard without changing its layout. */
   .shell[data-float="on"] .view{
     max-width:none;
-    margin-left:var(--console-safe-left, 0px);
-    margin-right:var(--console-safe-right, 0px);
   }
   .console[data-float="on"] .console__head{ cursor: grab; }
   .console[data-float="on"][data-dragging="true"] .console__head{ cursor: grabbing; }

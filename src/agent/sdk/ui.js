@@ -1,5 +1,5 @@
 import { newConversation } from '../chat-history.js';
-import { P } from '../../app/prefs.js';
+import { P, setAccountName } from '../../app/prefs.js';
 import { revealEnd } from '../stream-reveal.js';
 import { layoutMessage } from '../message-layout.js';
 import { ask, clearMemory, configure, config, load, loadThread, restore, stop, CHATGPT_MODEL } from './agent.js';
@@ -19,6 +19,7 @@ async function sessionAction(action, args = {}){
   authError = result?.ok ? '' : result?.reason_es || result?.reason || '';
   if(result && Object.hasOwn(result, 'auth')){
     SESSION = result.auth;
+    setAccountName(SESSION?.authenticated ? SESSION.account?.name : '');
     configure({ provider:SESSION?.authenticated ? 'chatgpt' : '', model:config().model || CHATGPT_MODEL });
     syncConnect();
   }

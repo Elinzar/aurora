@@ -186,27 +186,6 @@ function paint(geom){
   const root = document.documentElement;
   root.style.setProperty('--console', r0(G.w) + 'px');
   const r = rect();
-  /* A detached window no longer owns a grid column, but it still covers
-     part of the reading surface. Give the view the larger clear lane and
-     keep the decision in CSS geometry so every dashboard view reflows as
-     the window moves. The middle case uses the roomier side as its lane. */
-  const main = $('#main');
-  if(G.float && !G.min && !overlay() && main){
-    const mainLeft = main.getBoundingClientRect().left;
-    const gap = 32;
-    const leftRoom = Math.max(0, r.x - mainLeft);
-    const rightRoom = Math.max(0, window.innerWidth - (r.x + r.w));
-    if(leftRoom > rightRoom){
-      root.style.setProperty('--console-safe-left', '0px');
-      root.style.setProperty('--console-safe-right', Math.ceil(window.innerWidth - r.x + gap) + 'px');
-    } else {
-      root.style.setProperty('--console-safe-left', Math.ceil(r.x + r.w + gap - mainLeft) + 'px');
-      root.style.setProperty('--console-safe-right', '0px');
-    }
-  } else {
-    root.style.setProperty('--console-safe-left', '0px');
-    root.style.setProperty('--console-safe-right', '0px');
-  }
   if(G.float || G.min){
     root.style.setProperty('--cf-x', r.x + 'px');
     root.style.setProperty('--cf-y', r.y + 'px');

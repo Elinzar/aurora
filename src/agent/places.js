@@ -1,5 +1,5 @@
 import { layoutMessage } from './message-layout.js';
-import { P } from '../app/prefs.js';
+import { P, chatName } from '../app/prefs.js';
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
 import { CURNAME, money, norm } from '../format.js';
@@ -33,7 +33,7 @@ const logEl = $('#log');
 function push(cls, t, inner){
   const w = document.createElement('div');
   w.className = 'msg ' + cls;
-  const speaker = cls.includes('msg--a') ? 'Aurora' : cls.includes('msg--u') ? P.name || 'Tu' : t;
+  const speaker = cls.includes('msg--a') ? 'Aurora' : cls.includes('msg--u') ? chatName() : t;
   w.setAttribute('aria-label', speaker);
   set(w, '<div class="msg__t">' + esc(speaker) + '</div><div class="msg__b">' + inner + '</div>');
   logEl.appendChild(w);
