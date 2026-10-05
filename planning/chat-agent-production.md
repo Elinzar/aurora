@@ -8,12 +8,12 @@ A self-contained Deno desktop app for Linux and Windows, with a responsive anima
 - Immediately show an animated working message, including authentication/tool/network waits.
 - Send becomes stop during a turn. Escape cancels only while this app is foreground. Cancel actual inference and pending guidance; preserve partial text.
 - User messages enter from right; Aurora messages enter from left.
-- Settings name defaults to `Tu`; custom names are escaped and update message labels.
+- Settings name defaults to the OpenAI account name, then `Tu` when absent; custom names are escaped and update message labels.
 - Welcome chat shows encrypted conversation history instead of the demo greeting. Sending dismisses it with animation; selecting a conversation resumes it.
 - Model control supports searchable catalog, dropdown selection and custom IDs. Default is GPT-5.6-Luna (live catalog lacks GPT-6-Luna); never silently choose Astra.
 - Replace 27 model-facing tools with eight coherent tools. Preserve proven parsing/analytics as internal services rather than exposing implementation steps to the model.
 - Navigation modes: automatic, soft (visible targets only; no navigation or scroll), chat button, off. Independent tour start, completion, pace and annotation preferences. Actual execution enforces these, not only the prompt.
-- Dashboard fills reclaimed space when chat is minimized. Floating chat geometry affects available reading space. Apply Pretext where it improves stable text wrapping.
+- Dashboard fills reclaimed space when chat is minimized. Floating chat overlays the full-width dashboard without changing available reading space (updated preference). Apply Pretext where it improves stable text wrapping.
 - Existing branch remains development. Create production branch containing implementation, production default mode and no shipped test data. Production can neither seed nor restore demo data. Production defaults remain conservative (button guidance, Luna, OS credential protection).
 - Access, refresh and identity tokens belong only to the native host and OS credential storage. Remove plaintext fallback; use memory-only credentials if OS storage is unavailable, keeping the current session usable.
 
@@ -49,3 +49,8 @@ A self-contained Deno desktop app for Linux and Windows, with a responsive anima
 
 ## Validation
 Use WebKit through local compatible launcher. Cover cancellation during initial wait and streaming, history resume, name injection, model selection/custom IDs, eight-tool catalog, imports/categorization/edits, all intervention modes, tour auto completion, content width/occlusion and production empty startup. Run TypeScript and Deno checks plus native OAuth/storage tests. Inspect actual credential metadata without printing tokens. Test live Luna once if needed, with existing authorized login. No unrelated deployment.
+
+## Follow-up: floating layout and account name
+- [x] Keep dashboard full width regardless of floating chat placement.
+- [x] Default Settings/chat name from the signed-in OpenAI identity; custom name takes precedence, empty resets to account name or Tu.
+- [x] Check layout and name behavior; rebuild desktop and synchronize production.

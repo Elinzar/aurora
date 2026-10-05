@@ -35,3 +35,8 @@
 - Production Linux package built at prod/aurora-veil; Windows x64 cross-build also passed. Windows runtime behavior has not been exercised on a Windows machine. Native packages require their platform webview (see docs/production.md).
 - master remains development. production contains the complete implementation, pins production mode, and replaces the sample generator with an empty module; its packaged app excludes tests and fixtures.
 - No crash can be guaranteed harmless during external token rotation: an OS process death between the provider rotating a refresh token and the local durable write can require signing in again. Atomic encrypted generations protect completed local writes and recover malformed/tampered/interrupted files; no plaintext fallback is written.
+
+## Follow-up — floating width and account name
+- Removed floating clear-lane margins and position-dependent dashboard sizing. Floating chat overlays the stretched dashboard; docked/minimized/narrow behavior remains covered.
+- Settings shows the account name already supplied by the verified login identity. A custom name overrides it; clearing reverts to the current account name or Tu. Account defaults are session-derived rather than copied into persisted overrides; logout clears the account fallback.
+- Five chat/settings checks and three layout checks passed, including account-name override/reset. TypeScript/Deno checks and development desktop build passed. Rebuilt/restarted desktop and synchronized the same fix to production.
