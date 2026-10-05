@@ -94,10 +94,55 @@ export function issuedFrom(got){
 }
 
 /**
+ * What the token response ACTUALLY granted, as a Set.
+ *
+ * This is not the scope that was requested. They differ exactly when it
+ * matters: the user can sign in, approve identity, and decline to let the
+ * app spend their ChatGPT plan — and a request is not a grant.
+ *
+ * @param {string|undefined} granted the space-separated `scope` from the response
+ */
+export function grantedScopes(granted){
+  const set = new Set();
+  for(const s of String(granted || '').split(' ')) if(s) set.add(s);
+  return set;
+}
+
+/**
+ * Whether the response authorised the app to spend the ChatGPT plan.
+ *
+ * A verified ID token is NOT enough on its own — it proves who the person
+ * is, not what they agreed to pay with. Reading this off the grant is what
+ * keeps the app from trying inference it has no right to make.
+ *
+ * @param {string|undefined} granted the response's space-separated `scope`
+ */
+export function planGranted(granted){
+  return grantedScopes(granted).has('chatgpt.tokens.use.direct');
+}
+
+/**
  * The URL that opens the system browser.
  *
  * `redirect_uri` is only defaulted, never guessed: under the installed app
  * the host owns the loopback port, and the webview cannot know it.
+ *
+ * The three optional parameters have genuinely different lifetimes, and
+ * collapsing them behind one flag is how they got lost:
+ *
+ *   `ext_agent_host_id`  REQUIRED on every request — it is what identifies
+ *                        THIS installation to OpenAI, on registration and
+ *                        on every return alike. The docs say to send the same
+ *                        value for the same host.
+ *   `agent_name_hint`    initial registration ONLY. Resending it with an
+ *                        issued id re-opens the naming screen instead of
+ *                        letting a known host back in.
+ *   `id_token_hint`      returning sign-in ONLY, from the ID token retained
+ *                        at the last successful sign-in. It skips the account
+ *                        selector and redirects straight through — that is
+ *                        the documented "expected returning sign-in".
+ *   `login_hint`         returning sign-in ONLY, the email from that same
+ *                        validated token, to pre-select the account.
  */
 export function authorizeUrl(cfg, attempt){
   const p = new URLSearchParams({
@@ -111,11 +156,15 @@ export function authorizeUrl(cfg, attempt){
     code_challenge: attempt.challenge,
     code_challenge_method: attempt.method
   });
-  /* First registration only. Sending `agent_name_hint` again with an issued
-     id re-opens the naming screen instead of just returning. */
-  if(cfg.first_registration && cfg.host_id){
+  /* Required every time. Absent it, a returning host is not identifiable. */
+  if(cfg.host_id) p.set('ext_agent_host_id', cfg.host_id);
+  if(cfg.first_registration){
     p.set('agent_name_hint', cfg.name_hint || 'Aurora Veil');
-    p.set('ext_agent_host_id', cfg.host_id);
+  } else {
+    /* A retained ID token identifies the account; it is a hint, not a
+       session, so an expired one is still correct to send. */
+    if(cfg.id_token) p.set('id_token_hint', cfg.id_token);
+    if(cfg.login_hint) p.set('login_hint', cfg.login_hint);
   }
   return AUTHORIZE + '?' + p.toString();
 }
@@ -195,7 +244,7 @@ function decodeHeader(jwt){ return decodePart(jwt, 0, 'encabezado'); }
  * Verify an ID token: signature first, then claims.
  *
  * @param {string} jwt
- * @param {{jwks: {keys: any[]}, issuer: string, audience: string, nonce?: string, now?: number}} opts
+ * @param {{jwks: {keys: any[]}, issuer: string, audience: string, nonce?: string, now?: number, clockTolerance?: number}} opts
  * @param {typeof crypto} [cryptoImpl]
  */
 async function verifyIdToken(jwt, opts, cryptoImpl){
@@ -216,11 +265,20 @@ async function verifyIdToken(jwt, opts, cryptoImpl){
   /* Claims are only read after the signature, and a token that fails
      verification has already thrown. */
   const now = Math.floor((opts.now === undefined ? Date.now() : opts.now) / 1000);
+  /* A few seconds of clock skew. Zero tolerance rejects a token that is
+     still inside its own lifetime on OpenAI's clock, and the user is told
+     their session expired when it did not. */
+  const skew = typeof opts.clockTolerance === 'number' ? opts.clockTolerance : 5;
   if(claims.iss !== opts.issuer) throw new Error('El token no es de OpenAI.');
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if(aud.indexOf(opts.audience) < 0) throw new Error('Este token no es para esta aplicación.');
-  if(typeof claims.exp === 'number' && claims.exp <= now) throw new Error('El token ya venció.');
-  if(typeof claims.nbf === 'number' && claims.nbf > now) throw new Error('El token todavía no es válido.');
+  /* `sub` is the identity. A token without one verifies fine and identifies
+     nobody, so it is required rather than tolerated as undefined. */
+  if(typeof claims.exp !== 'number') throw new Error('El token no dice cuándo vence.');
+  if(typeof claims.iat !== 'number') throw new Error('El token no dice cuándo se emitió.');
+  if(typeof claims.sub !== 'string' || !claims.sub) throw new Error('El token no dice quién es.');
+  if(claims.exp <= now - skew) throw new Error('El token ya venció.');
+  if(typeof claims.nbf === 'number' && claims.nbf > now + skew) throw new Error('El token todavía no es válido.');
   if(opts.nonce && claims.nonce !== opts.nonce) throw new Error('El nonce no coincide con el de este intento.');
   return claims;
 }
@@ -244,5 +302,6 @@ export function accountOf(claims){
 
 export {
   AUTHORIZE, AUTH, DYNAMIC_CLIENT, JWKS, RESOURCE, TOKEN,
-  b64u, decodeHeader, exchange, fromB64u, haveHost, host, pkce, refresh, sha256, verifyIdToken
+  b64u, decodeHeader, exchange, fromB64u, haveHost, host, pkce,
+  refresh, sha256, verifyIdToken
 };

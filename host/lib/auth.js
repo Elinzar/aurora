@@ -73,6 +73,10 @@ export async function hostId() {
 const SECRETS = [
   ["access_token", "auth-access"],
   ["refresh_token", "auth-refresh"],
+  /* The ID token is a bearer credential for as long as it is valid, AND the
+     docs require it to be retained so the next sign-in can send it as
+     `id_token_hint`. Two reasons to keep it and one reason to lock it. */
+  ["id_token", "auth-id"],
   ["openrouter_key", "openrouter-key"],
 ];
 
@@ -139,7 +143,6 @@ export async function storageReport() {
   const r = await secretGet("auth-access") !== null || await secretGet("openrouter-key") !== null;
   return { keystore: r };
 }
-
 export async function clearAuth() {
   try {
     await Deno.remove(authPath());
@@ -190,19 +193,19 @@ export async function stopLoopback() {
  *
  * @param {string} want the state this attempt generated
  * @param {number} [timeoutMs]
- * @returns {Promise<{code: string, state: string, client_id?: string}|null>}
+ * @returns {Promise<{code: string, state: string, client_id?: string, denied?: string}|null>}
  */
 export async function awaitCallback(want, timeoutMs = 180_000) {
   await stopLoopback();
 
-  /** @type {(v: {code: string, state: string, client_id?: string}|null) => void} */
+  /** @type {(v: {code: string, state: string, client_id?: string, denied?: string}|null) => void} */
   let finish = () => {};
   const arrived = new Promise((resolve) => {
     finish = resolve;
   });
   const timer = setTimeout(() => finish(null), timeoutMs);
 
-  /** @param {{code: string, state: string, client_id?: string}|null} v */
+  /** @param {{code: string, state: string, client_id?: string, denied?: string}|null} v */
   const settle = (v) => {
     clearTimeout(timer);
     finish(v);
@@ -221,9 +224,22 @@ export async function awaitCallback(want, timeoutMs = 180_000) {
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
     const err = url.searchParams.get("error");
+    /* `state` is validated BEFORE the error is reported. A denial arriving
+       on an unverified callback is somebody else's denial, and echoing it
+       into this app's UI is a way to make the user chase a flow they never
+       started. */
     if (err) {
-      settle(null);
-      return html(`No se pudo completar el inicio de sesión: <b>${err}</b>. Podés cerrar esta pestaña.`);
+      if (state !== want) {
+        settle(null);
+        return html("Ese enlace no coincide con el que esta aplicación abrió. Podés cerrar esta pestaña.");
+      }
+      /* Denied is an ANSWER, not a missing callback. Reporting it as "I
+         never heard back" sends the user to look for a broken app instead of
+         at the choice they just made. */
+      settle({ code: "", state, denied: err });
+      return html(err === "access_denied"
+        ? "No autorizaste el acceso, así que no entró nada. Podés cerrar esta pestaña."
+        : `No se pudo completar el inicio de sesión: <b>${err}</b>. Podés cerrar esta pestaña.`);
     }
     if (!code || !state || state !== want) {
       settle(null);

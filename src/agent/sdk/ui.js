@@ -1,6 +1,6 @@
 import { ask, clearMemory, configure, config, load, loadThread, restore, setKey, CHATGPT_MODEL } from './agent.js';
 import { fetchModels, label as modelLabel, search, testConnection } from './openrouter.js';
-import { accountOf, authorizeUrl, DYNAMIC_CLIENT, exchange, expiring, fetchJwks, issuedFrom, newAttempt, refresh, RESOURCE, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
+import { accountOf, authorizeUrl, DYNAMIC_CLIENT, exchange, expiring, fetchJwks, grantedScopes, issuedFrom, newAttempt, planGranted, refresh, RESOURCE, SCOPE_IDENTITY, SCOPE_PLAN, verifyIdToken } from './oauth.js';
 import { host } from './bridge.js';
 import { push, say } from '../places.js';
 import { esc, set } from '../../dom/writer.js';
@@ -76,13 +76,23 @@ async function signIn(){
     resource: RESOURCE,
     host_id: hid.id,
     name_hint: 'Aurora Veil',
-    first_registration: first
+    first_registration: first,
+    /* Only meaningful for a return, and only from the LAST verified sign-in:
+       the retained ID token names the account, the email pre-selects it. */
+    id_token: first ? '' : ((store && store.id_token) || ''),
+    login_hint: first ? '' : ((store && store.account && store.account.email) || '')
   }, at);
   const opened = await host('oauth_open', { url: url });
   if(!opened.ok) return { ok:false, reason:'open-failed', reason_es: opened.reason || 'No pude abrir el navegador.' };
 
   const got = await host('oauth_await', { state: at.state });
-  if(!got.ok) return { ok:false, reason:'no-callback', reason_es: got.reason_es || 'No volví a recibir el enlace del navegador.' };
+  if(!got.ok){
+    /* Pass the host's reason through. Collapsing a refusal into "I never
+       heard back" is how a person who deliberately declined ends up
+       debugging an app that is working exactly as they asked. */
+    return { ok:false, reason: got.reason || 'no-callback',
+      reason_es: got.reason_es || 'No volví a recibir el enlace del navegador.' };
+  }
 
   /* The issued id arrives in the callback. For a first registration its
      absence means registration did not complete; for a return sign-in a
@@ -106,34 +116,51 @@ async function signIn(){
   }
 
   /* Verify before storing. A token that cannot be verified is not a
-     session, it is a string somebody handed us. */
-  let claims = null;
-  if(tokens.id_token){
-    try {
-      const jwks = await fetchJwks();
-      claims = await verifyIdToken(tokens.id_token, {
-        jwks, issuer:'https://auth.openai.com', audience: clientId, nonce: at.nonce
-      });
-    } catch (e){
-      return { ok:false, reason:'bad-token', reason_es:'El token que volvió no passes la verificación: ' + ((e && e.message) || String(e)) };
-    }
+     session, it is a string somebody handed us. A response with NO id token
+     is a failure rather than a downgrade: identity is the whole product of
+     this exchange, and a session we cannot attribute to a person is a
+     session we must not act on. */
+  if(typeof tokens.id_token !== 'string' || !tokens.id_token){
+    return { ok:false, reason:'no-id-token', reason_es:'OpenAI no devolvió un token de identidad, así que no puedo saber quién sos. No lo guardo.' };
   }
+  let claims = null;
+  try {
+    const jwks = await fetchJwks();
+    claims = await verifyIdToken(tokens.id_token, {
+      jwks, issuer:'https://auth.openai.com', audience: clientId, nonce: at.nonce
+    });
+  } catch (e){
+    return { ok:false, reason:'bad-token', reason_es:'El token que volvió no pasa la verificación: ' + ((e && e.message) || String(e)) };
+  }
+
+  /* What OpenAI GRANTED, which is not what we asked for. The person can
+     approve the sign-in and decline to let the app spend their plan, and a
+     toggle in our own settings has no authority over that answer. */
+  const granted = grantedScopes(tokens.scope);
+  const usePlan = planGranted(tokens.scope);
+
   const rec = {
     client_id: clientId,
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
     id_token: tokens.id_token,
     expires_at: tokens.expires_at || (Date.now() + (tokens.expires_in || 3600) * 1000),
-    scope: scope,
-    account: claims ? accountOf(claims) : null,
-    usePlan: !!(store && store.usePlan),
+    scope: tokens.scope || SCOPE_IDENTITY,
+    granted: Array.from(granted),
+    account: accountOf(claims),
+    sub: claims.sub,
+    usePlan: usePlan,
     host_id: hid.id
   };
   const put = await host('token_put', { auth: rec });
   if(!put.ok) return { ok:false, reason:'store-failed', reason_es:'No pude guardar la sesión en disco.' };
   SESSION = rec;
   configure({ provider:'chatgpt', model: CHATGPT_MODEL });
-  return { ok:true, account: rec.account, usePlan: rec.usePlan };
+  if(store && store.usePlan && !usePlan){
+    return { ok:true, account: rec.account, usePlan:false,
+      note:'Entraste, pero no autorizaste a Aurora Veil a usar tu plan de ChatGPT. La sesión sirve sólo para identificarte.' };
+  }
+  return { ok:true, account: rec.account, usePlan: usePlan };
 }
 
 async function signOut(){
@@ -144,11 +171,29 @@ async function signOut(){
   push('msg--sys', 'Sistema', 'Cerré la sesión de ChatGPT.');
 }
 
+/**
+ * Turning plan usage on cannot grant it. It can only ask, and the answer
+ * arrives on the next sign-in as a granted scope — so this reports what is
+ * actually true instead of what the switch now says.
+ */
 async function togglePlan(on){
-  if(SESSION) SESSION.usePlan = !!on;
+  if(!SESSION){
+    return { ok:true, usePlan:false, needsSignIn:true,
+      reason_es:'Para usar tu plan de ChatGPT hay que iniciar sesión otra vez y dar ese permiso.' };
+  }
+  if(SESSION.usePlan === !!on){
+    return { ok:true, usePlan: SESSION.usePlan };
+  }
+  SESSION.usePlan = !!on;
   await host('token_put', { auth: SESSION });
-  configure({ provider: SESSION ? 'chatgpt' : '' });
-  return { ok:true, usePlan: !!on, scopes: on ? SCOPE_PLAN : null };
+  /* The session on disk is now a preference, not a grant, until the next
+     sign-in — so tell the caller that, rather than let it look active. */
+  if(on){
+    return { ok:true, usePlan:false, pending:true,
+      reason_es:'Pedí el permiso. Vuelve a iniciar sesión para que OpenAI lo conceda.' };
+  }
+  configure({ provider: 'chatgpt' });
+  return { ok:true, usePlan:false };
 }
 
 /** A valid, unexpired access token — refreshing it if it is about to go. */
@@ -630,6 +675,10 @@ function wireSettingsAgent(){
     const r = await signIn();
     if(!r.ok){ push('msg--sys', 'Sistema', esc(r.reason_es || 'No pude completar el inicio de sesión.')); return; }
     push('msg--sys', 'Sistema', 'Conectado' + (r.account && r.account.email ? ' como <b>' + esc(r.account.email) + '</b>' : '') + '.');
+    /* Signed in, but the person declined to let the app spend their plan.
+       They asked for that permission and did not get it — say so instead of
+       reporting a success that quietly does less than they expected. */
+    if(r.note) push('msg--sys', 'Sistema', esc(r.note));
     render(); syncConnect();
   };
 
@@ -682,10 +731,14 @@ function wireSettingsAgent(){
     if(so) so.addEventListener('click', async () => { await signOut(); render(); });
     const plan = $('#set-agent [data-plan]');
     if(plan) plan.addEventListener('change', async () => {
-      await togglePlan(plan.checked);
-      push('msg--sys', 'Sistema', plan.checked
+      /* Ask, then say what came back. The switch cannot grant anything —
+         OpenAI does that on the next sign-in — so telling the user it is
+         already permitted is a claim nobody verified. */
+      const r = await togglePlan(plan.checked);
+      push('msg--sys', 'Sistema', esc(r.reason_es || (plan.checked
         ? 'El agente puede usar tu plan de ChatGPT. Se aplica en la próxima pregunta.'
-        : 'Vuelvo a identidad solamente: tu plan de ChatGPT no se toca.');
+        : 'Vuelvo a identidad solamente: tu plan de ChatGPT no se toca.')));
+      if(r.needsSignIn || r.pending) render();
     });
 
     /* The key IS the control, so leaving the field is what commits it —
@@ -765,6 +818,7 @@ function mountConnect(){
     const r = await signIn();
     if(!r.ok){ push('msg--sys', 'Sistema', esc(r.reason_es || 'No pude completar el inicio de sesión.')); syncConnect(); return; }
     push('msg--sys', 'Sistema', 'Conectado' + (r.account && r.account.email ? ' como <b>' + esc(r.account.email) + '</b>' : '') + '. Ya podés preguntarme lo que quieras.');
+    if(r.note) push('msg--sys', 'Sistema', esc(r.note));
     syncConnect();
   });
   const os = $('#ask-open-settings');

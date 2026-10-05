@@ -223,7 +223,19 @@ const HANDLERS = {
       const { awaitCallback } = await import("./lib/auth.js");
       const got = await awaitCallback(state, Math.min(600_000, Math.max(10_000, Number(args?.timeoutMs) || 180_000)));
       if (!got) return { ok: false, reason: "timeout", reason_es: "No volví a recibir el enlace. Podés intentar de nuevo." };
-      return { ok: true, code: got.code, state: got.state };
+      if (got.denied) {
+        return {
+          ok: false,
+          reason: got.denied === "access_denied" ? "denied" : "provider-error",
+          reason_es: got.denied === "access_denied"
+            ? "No autorizaste el acceso, así que no entró nada. Podés intentarlo otra vez cuando quieras."
+            : "OpenAI no completó el inicio de sesión (" + got.denied + ").",
+        };
+      }
+      /* `client_id` is the whole point of a first registration: it does not
+         exist anywhere before this callback, so dropping it here made the
+         registration permanently incomplete no matter what the page did. */
+      return { ok: true, code: got.code, state: got.state, client_id: got.client_id || "" };
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }

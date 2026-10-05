@@ -40,7 +40,7 @@ export { chat, complete, provider, responses } from './providers.js';
 export { fetchModels, label, normalise, search, testConnection } from './openrouter.js';
 export {
   SCOPE_IDENTITY, SCOPE_PLAN, authorizeUrl, accountOf, decodeClaims, issuedFrom, RESOURCE,
-  exchange, expiring, newAttempt, pkce, refresh, verifyIdToken
+  exchange, expiring, grantedScopes, newAttempt, pkce, planGranted, refresh, verifyIdToken
 } from './oauth.js';
 export { ocrToGrid, pdfToGrid, pickSheet, tabularity } from './tables.js';
 export { MAPPINGS, banks, forget, history, mappingOf, remember, restoreHistory, restoreMaps } from './store.js';
