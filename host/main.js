@@ -1,5 +1,5 @@
 /**
- * Aurora Veil, installed.
+ * Aurora Agente Personal Financiero, installed.
  *
  * A `deno desktop` app is a `Deno.serve` handler and a window. This file is
  * both, and nothing else — the instrument itself is untouched: the same
@@ -44,7 +44,7 @@ if (hasWindow) {
      and navigates it at our handler. Constructing a second one opens a new
      window, so this is written once and never in a loop. */
   const win = new Deno.BrowserWindow({
-    title: "Aurora Veil",
+    title: "Aurora Agente Personal Financiero",
     width: 1440,
     height: 940,
     /* No minimum is set because Deno 2.9.7's BrowserWindowOptions has no
@@ -245,5 +245,5 @@ if (hasWindow) {
 }
 
 if (import.meta.main) {
-  console.log(`Aurora Veil en ${origin}${hasWindow ? "" : "  (headless)"}`);
+  console.log(`Aurora Agente Personal Financiero en ${origin}${hasWindow ? "" : "  (headless)"}`);
 }

@@ -159,7 +159,7 @@ export function authorizeUrl(cfg, attempt){
   /* Required every time. Absent it, a returning host is not identifiable. */
   if(cfg.host_id) p.set('ext_agent_host_id', cfg.host_id);
   if(cfg.first_registration){
-    p.set('agent_name_hint', cfg.name_hint || 'Aurora Veil');
+    p.set('agent_name_hint', cfg.name_hint || 'Aurora Agente Personal Financiero');
   } else {
     /* A retained ID token identifies the account; it is a hint, not a
        session, so an expired one is still correct to send. */

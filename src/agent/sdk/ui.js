@@ -75,7 +75,7 @@ async function signIn(){
     scope: scope,
     resource: RESOURCE,
     host_id: hid.id,
-    name_hint: 'Aurora Veil',
+    name_hint: 'Aurora Agente Personal Financiero',
     first_registration: first,
     /* Only meaningful for a return, and only from the LAST verified sign-in:
        the retained ID token names the account, the email pre-selects it. */
@@ -173,7 +173,7 @@ async function signIn(){
   const onDisk = !!put.fellBack;
   if(store && store.usePlan && !usePlan){
     return { ok:true, account: rec.account, usePlan:false, onDisk,
-      note:'Entraste, pero no autorizaste a Aurora Veil a usar tu plan de ChatGPT. La sesión sirve sólo para identificarte.' };
+      note:'Entraste, pero no autorizaste a Aurora a usar tu plan de ChatGPT. La sesión sirve sólo para identificarte.' };
   }
   if(onDisk){
     return { ok:true, account: rec.account, usePlan: usePlan, onDisk,

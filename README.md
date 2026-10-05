@@ -1,4 +1,4 @@
-# Aurora Veil
+# Aurora Agente Personal Financiero
 
 Instrumento de lectura de extractos bancarios. WebGL para el campo y los
 gráficos, DOM para el texto, y un agente que **explica los números y los

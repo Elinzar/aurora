@@ -14,7 +14,7 @@ import { contentOf } from './content.js';
 /* ================================================================
    THE SCREEN, AS A FRAMEWORK
    ------------------------------------------------------------
-   Nothing in this file knows the names of Aurora Veil's regions.
+   Nothing in this file knows the names of Aurora's regions.
    It enumerates whatever the markup has marked with data-od-id,
    reads each one's own text and role, and hands the model a searchable
    list.

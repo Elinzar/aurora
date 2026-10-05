@@ -11,7 +11,7 @@ import { daySpan, dkey, median, merchant, plusDays, sum } from '../format.js';
 /* ================================================================
    10b · FACTS — what the product knows, computed exactly once
    ------------------------------------------------------------
-   Every panel in Aurora Veil derives something: a Pareto count, a
+   Every panel in Aurora Agente Personal Financiero derives something: a Pareto count, a
    crossing day, a monthly series, a per-category total. Before this
    file those derivations lived inside the renderers that draw them,
    which is fine right up until a second consumer needs the same

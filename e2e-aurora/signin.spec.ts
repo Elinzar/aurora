@@ -239,7 +239,11 @@ test('22.1 · el primer registro llega completo a donde tiene que llegar', async
   expect((url.searchParams.get('code_challenge') || '').length, 'un challenge S256').toBe(43);
   expect(url.searchParams.get('resource')).toBe('https://api.openai.com/v1');
   expect(url.searchParams.get('ext_agent_host_id'), 'identifica la instalación, siempre').toBeTruthy();
-  expect(url.searchParams.get('agent_name_hint'), 'sólo en el registro inicial').toBe('Aurora Veil');
+  /* A bare UUID here is the exact request OpenAI refuses — measured, not
+     inferred: it answers `invalid_authorize_request` on this parameter and no
+     page ever opens. It wants a URN. */
+  expect(url.searchParams.get('ext_agent_host_id'), 'un URN, no un UUID pelado').toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
+  expect(url.searchParams.get('agent_name_hint'), 'sólo en el registro inicial, con el nombre del producto').toBe('Aurora Agente Personal Financiero');
   expect(url.searchParams.get('id_token_hint'), 'no hay hint en el primer registro').toBeNull();
 
   const res: any = await pending;

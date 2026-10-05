@@ -61,7 +61,7 @@ async function putMac(name, value) {
   const r = await run([
     "security", "add-generic-password",
     "-a", SERVICE, "-s", SERVICE + "/" + name,
-    "-D", "application password", "-j", "Aurora Veil",
+    "-D", "application password", "-j", "Aurora Agente Personal Financiero",
     "-w", value, "-U",
   ]);
   /* The exit code, not an unconditional true: `security` fails when the
@@ -91,7 +91,7 @@ async function putLinux(name, value) {
   // `secret-tool` reads the secret from stdin, so it never appears in the
   // process table where any other local user could read it with `ps`.
   const p = new Deno.Command("secret-tool", {
-    args: ["store", "--label=Aurora Veil", "service", SERVICE, "name", name],
+    args: ["store", "--label=Aurora Agente Personal Financiero", "service", SERVICE, "name", name],
     stdin: "piped", stdout: "null", stderr: "null",
   });
   const child = p.spawn();

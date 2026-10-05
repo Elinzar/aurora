@@ -218,7 +218,7 @@ function context(tools){
   const groups = [];
   tools.forEach(t => { if(groups.indexOf(t.group) < 0) groups.push(t.group); });
   const lines = [];
-  lines.push('Estás dentro de Aurora Veil, un instrumento de finanzas. Hablás con alguien sobre sus propios movimientos bancarios.');
+  lines.push('Estás dentro de Aurora Agente Personal Financiero, un asistente de finanzas personales. Hablás con alguien sobre sus propios movimientos bancarios.');
   lines.push('');
   lines.push('REGLAS, en este orden:');
   lines.push('1. No calcules nunca. No sumes, no promedies, no percentagees, no inventes un total. Para cada número llamá a una herramienta: analyze y validate_extract ya vienen con los cálculos hechos y son la única fuente de verdad.');

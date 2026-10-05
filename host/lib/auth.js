@@ -17,6 +17,10 @@
 
 const DIRNAME = "aurora-veil";
 
+/* The product's own name. OpenAI shows it to the person on the consent
+   screen, so it is the name the product answers to — not a build label. */
+export const NAME = "Aurora Agente Personal Financiero";
+
 /**
  * @typedef {object} StoredAuth
  * @property {string} client_id
@@ -53,16 +57,37 @@ async function ensureDir() {
   await Deno.mkdir(configDir(), { recursive: true, mode: 0o700 });
 }
 
-/** The stable per-installation id the authorize request carries. */
+/* OpenAI does not accept a bare UUID here. Asked for one, the authorize
+   endpoint answers
+
+     {"error":{"message":"Invalid authorize request",
+               "param":"ext_agent_host_id",
+               "code":"invalid_authorize_request"}}
+
+   and no page ever opens. It wants a URN, and its own credential records are
+   written `urn:uuid:<uuid>`. Measured against the live endpoint: a bare UUID is
+   refused, `urn:uuid:` opens the consent page. */
+const HOST_URN = "urn:uuid:";
+
+/** The stable per-installation id the authorize request carries, as a URN. */
 export async function hostId() {
   const path = join(configDir(), "host-id");
   try {
     const existing = (await Deno.readTextFile(path)).trim();
-    if (existing) return existing;
+    if (existing) {
+      /* A value written before the URN requirement was known still identifies
+         this installation — prefixing it keeps the identity instead of
+         minting a second one for the same machine. */
+      if (existing.startsWith(HOST_URN)) return existing;
+      const fixed = HOST_URN + existing;
+      await ensureDir();
+      await Deno.writeTextFile(path, fixed + "\n", { mode: 0o600 });
+      return fixed;
+    }
   } catch {
     // first run, or the config directory is gone
   }
-  const id = crypto.randomUUID();
+  const id = HOST_URN + crypto.randomUUID();
   await ensureDir();
   await Deno.writeTextFile(path, id + "\n", { mode: 0o600 });
   return id;
@@ -181,9 +206,9 @@ let server = null;
 let armed = null;
 
 const PAGE = (body) =>
-  `<!doctype html><meta charset="utf-8"><title>Aurora Veil</title>` +
+  `<!doctype html><meta charset="utf-8"><title>${NAME}</title>` +
   `<body style="font:15px/1.6 system-ui;max-width:34rem;margin:18vh auto;padding:0 2rem;background:#0b0d10;color:#e8e6e1">` +
-  `<h1 style="font-size:19px;font-weight:600;letter-spacing:-.01em">Aurora Veil</h1><p>${body}</p></body>`;
+  `<h1 style="font-size:19px;font-weight:600;letter-spacing:-.01em">${NAME}</h1><p>${body}</p></body>`;
 
 const html = (body) => new Response(PAGE(body), { headers: { "content-type": "text/html; charset=utf-8" } });
 
@@ -268,7 +293,7 @@ export async function armLoopback(want) {
        separate registration endpoint. Sending back whatever arrived means
        the page never has to guess it. */
     settle({ code, state, client_id: url.searchParams.get("client_id") || undefined });
-    return html("Listo. Podés volver a Aurora Veil.");
+    return html("Listo. Podés volver a " + NAME + ".");
   });
 
   server = /** @type {{shutdown(): Promise<void>}} */ (

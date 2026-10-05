@@ -101,7 +101,7 @@ const chat = {
       /* OpenRouter attributes usage when it knows who is calling. Two
          headers, both optional, both from configuration. */
       'http-referer': cfg.referer || 'https://aurora-veil.local',
-      'x-title': cfg.title || 'Aurora Veil'
+      'x-title': cfg.title || 'Aurora Agente Personal Financiero'
     };
   },
 
