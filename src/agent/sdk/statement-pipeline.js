@@ -1,3 +1,5 @@
+import { syncCur, syncPeriod, renderIntake } from '../../app/intake.js';
+import { go } from '../../app/nav.js';
 import { openConsole } from '../../app/wire.js';
 import { clearData, exportCsv } from '../../app/settings.js';
 import { analyse, filterRows, recurrences } from '../../data/analytics.js';
@@ -156,7 +158,7 @@ function sourceOf(args, expects){
 function finishHold(name, source, grid, extra){
   if(!grid || grid.length < 2) return { ok:false, reason:'empty-grid', rows: grid ? grid.length : 0,
     reason_es:'Del archivo no salieron filas con datos. ¿Es un extracto o es una carátula?' };
-  const x = hold({ name:name, source:source, grid: grid });
+  const x = hold({ name:name, source:source, grid: grid, metadata:extra?.metadata });
   return Object.assign({
     ok:true, extract_id: x.id, name: x.name,
     /* Movements, not lines. `grid` starts at the header, so a statement with 915
@@ -215,6 +217,7 @@ const parse_workbook = { run: async (args) => {
     if(!pick.name) return { ok:false, reason:'no-statement-sheet', reason_es:'Ninguna hoja parece un extracto: ' + pick.why, ranked: pick.ranked };
     const sheet = sheets.find(s => s.name === pick.name);
     return finishHold((args.name || pick.name).replace(/\.[^.]+$/, ''), args.name || pick.name, sheet.rows, {
+      metadata:sheets.map(sheet => sheet.rows.slice(0,10).flat().join(' ')).join(' '),
       sheet: pick.name, why: pick.why, confident: pick.confident,
       /* Every sheet, and why each was scored. Choosing between three sheets
        * and saying nothing is a decision the user cannot check — "Movimientos
@@ -467,11 +470,7 @@ const commit_extract = { run: async (args) => {
        the rows they produced are committed — nor, in a long session, for a
        dozen of them to accumulate. */
     forgetFiles(args.file_id);
-    /* Navigate by hand rather than through `go`: importing nav.js here would
-       make the tool layer part of the render path, and the redraw has to
-       happen after the section is actually visible to have a size. */
-    const view = document.getElementById('view-pulso');
-    if(view) view.dataset.active = 'true';
+    syncCur(); syncPeriod(); renderIntake(); go(TX.view, {from:'statement-import'});
     try { openConsole(); } catch { /* the panel may be a closed drawer */ }
     return {
       ok:true, rows: TX.txns.length, currencies: TX.currencies.slice(),
@@ -590,7 +589,7 @@ async function ingestById(file_id){
   const verdict = await validate_extract.run({ extract_id: read.extract_id });
   return {
     ok:true, extract_id: read.extract_id, name: src.name, kind,
-    rows: read.rows, columns: read.columns,
+    rows: verdict.rows || read.rows, decodedLines:read.lines, columns: read.columns,
     profile: profile.ok ? profile.roles : null,
     verdict: verdict.ok ? verdict.verdict : 'no',
     verdict_es: verdict.ok ? verdict.verdict_es : (verdict.reason_es || 'No pude verificar el archivo.'),

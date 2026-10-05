@@ -1,13 +1,14 @@
+import { syncCur, syncPeriod, renderIntake } from '../../app/intake.js';
+import { go } from '../../app/nav.js';
 import { TX, reindex } from '../../data/state.js';
-import { rowId, dkey, sum } from '../../format.js';
+import { rowId, sum } from '../../format.js';
 import { analyse, recurrences } from '../../data/analytics.js';
 import { setAnalysis, setRecurrences } from '../../views/pulso.js';
-import { redrawAll } from '../../app/redraw.js';
 import { save } from '../../app/wire.js';
 import { P } from '../../app/prefs.js';
 import { analyze, query, explain_category } from './analysis.js';
 import { pick } from './picker.js';
-import { get } from './store.js';
+import { get, reconcile } from './store.js';
 import { describe_settings, find_targets, set_currency, set_range } from './screen.js';
 import { present, configureView } from './presentation.js';
 import { ingestById, commitById, pipelineStatus, previewText, correctMapping, validateStatement, removeRows, eraseLedger, exportLedger } from './statement-pipeline.js';
@@ -15,8 +16,8 @@ const string = { type:'string' };
 const strings = { type:'array', items:string, maxItems:500 };
 const object = properties => ({ type:'object', properties, additionalProperties:false });
 const reason = text => ({ ok:false, reason:'bad-value', reason_es:text });
-const snapshot = row => ({ id:rowId(row), date:dkey(row.date), description:row.desc, category:row.cat, account:row.acct, amount:row.amt, currency:row.cur });
-function refresh(){ reindex(); setAnalysis(analyse(TX.days, TX.cur)); setRecurrences(recurrences()); save(); redrawAll(); }
+const snapshot = row => ({ id:rowId(row), date:[row.date.getFullYear(),String(row.date.getMonth()+1).padStart(2,'0'),String(row.date.getDate()).padStart(2,'0')].join('-'), description:row.desc, category:row.cat, account:row.acct, amount:row.amt, currency:row.cur, balance:row.balance ?? null, originalCurrency:row.originalCurrency ?? null, originalAmount:row.originalAmount ?? null, sourceRow:row.sourceRow ?? null });
+function refresh(){ reindex(); setAnalysis(analyse(TX.days, TX.cur)); setRecurrences(recurrences()); save(); syncCur(); syncPeriod(); renderIntake(); go(TX.view, {from:'ledger-update'}); }
 function select(ids){
   if(!Array.isArray(ids) || !ids.length || ids.length > 500) return null;
   const wanted = new Set(ids);
@@ -34,6 +35,8 @@ const import_statement = {
       const verdict = await validateStatement(args.extract_id);
       if(!verdict.ok || verdict.verdict === 'no') return { ...verdict, ok:false, reason:'invalid-statement' };
       const staged = get(args.extract_id);
+      const reconciliation = reconcile(staged);
+      if(reconciliation && !reconciliation.ok) return reason('Los movimientos no concuerdan con los saldos del archivo.');
       if(!staged?.rows?.length) return reason('No hay movimientos validados para cargar.');
       const before = TX.demo ? [] : TX.txns.slice();
       const result = await commitById(args.extract_id);
@@ -43,7 +46,7 @@ const import_statement = {
         TX.txns = [...before, ...imported]; refresh();
         return { ...result, added:imported.length, duplicates:staged.rows.length - imported.length, rows:TX.txns.length };
       }
-      return result;
+      refresh(); return result;
     }
     let preview;
     if(args.extract_id){
@@ -56,9 +59,14 @@ const import_statement = {
       preview = await ingestById(file);
     }
     const staged = get(preview.extract_id || args.extract_id);
+    const reconciliation = reconcile(staged);
+    if(reconciliation && !reconciliation.ok){ preview.verdict = 'no'; preview.verdict_es = 'Los importes no concuerdan con los saldos; revisá el mapeo antes de importar.'; }
+    preview.reconciliation = reconciliation;
+    preview.evidence = staged ? { headers:staged.grid[staged.profile?.headerIndex] || [], map:staged.profile?.map, metadata:staged.metadata, rawSample:staged.grid.slice(staged.profile?.start || 0, (staged.profile?.start || 0) + 12) } : null;
     const currencyTotals = [...new Set((staged?.rows || []).map(row => row.cur))].map(currency => {
       const rows = staged.rows.filter(row => row.cur === currency);
-      return { currency, movements:rows.length, income:sum(rows.filter(row => row.amt > 0).map(row => row.amt)), spending:sum(rows.filter(row => row.amt < 0).map(row => row.amt)), net:sum(rows.map(row => row.amt)) };
+      const cents = selected => sum(selected.map(row => Math.round(row.amt * 100))) / 100;
+      return { currency, movements:rows.length, income:cents(rows.filter(row => row.amt > 0)), spending:cents(rows.filter(row => row.amt < 0)), net:cents(rows) };
     });
     delete preview.incomeTotal; delete preview.spendTotal; delete preview.total;
     return { ...preview, currencyTotals, sample:staged?.rows?.slice(0,12).map(snapshot), next:'Revisá el veredicto; import_statement stage commit después de confirmar.' };
@@ -66,10 +74,15 @@ const import_statement = {
 };
 const inspect_ledger = {
   name:'inspect_ledger', group:'ledger',
-  desc:'Leer cifras calculadas por Aurora, movimientos, categorías, archivos pendientes y elementos de la pantalla. kind overview devuelve análisis por moneda y preferencias; groups agrupa por by; rows devuelve IDs para categorizar/corregir; category explica una categoría; screen busca objetivos para presentar. Usala como única fuente de cifras; nunca sumes monedas.',
-  params:object({ kind:{ type:'string', enum:['overview','groups','rows','category','screen'] }, by:{ type:'string', enum:['cat','acct','cur','desc','month','date','sign'] }, currency:string, category:string, contains:string, limit:{ type:'integer', minimum:1, maximum:100 }, offset:{ type:'integer', minimum:0 }, days:string, query:string, view:string }),
+  desc:'Leer cifras calculadas por Aurora, movimientos, categorías, archivos pendientes y elementos de la pantalla. kind statement con extract_id devuelve encabezados, filas originales y reconciliación del archivo pendiente para verificar la interpretación; kind overview devuelve análisis por moneda y preferencias; groups agrupa por by; rows devuelve IDs para categorizar/corregir; category explica una categoría; screen busca objetivos para presentar. Usala como única fuente de cifras; nunca sumes monedas.',
+  params:object({ kind:{ type:'string', enum:['overview','groups','rows','category','screen','statement'] }, by:{ type:'string', enum:['cat','acct','cur','desc','month','date','sign'] }, currency:string, category:string, contains:string, limit:{ type:'integer', minimum:1, maximum:100 }, offset:{ type:'integer', minimum:0 }, days:string, query:string, view:string, extract_id:string }),
   run:async args => {
     const limit = Math.min(100, Math.max(1, Number(args.limit) || 30));
+    if(args.kind === 'statement'){
+      const staged = get(args.extract_id); if(!staged) return reason('No encuentro ese extracto pendiente.');
+      const offset = Math.max(0, Number(args.offset) || 0);
+      return { ok:true, name:staged.name, headers:staged.grid[staged.profile?.headerIndex] || [], mapping:staged.profile?.roles, metadata:staged.metadata, rawRows:staged.grid.slice(offset,offset+limit), offset, totalRawRows:staged.grid.length, reconciliation:reconcile(staged) };
+    }
     if(args.kind === 'screen') return find_targets({ query:args.query, view:args.view, limit });
     if(args.kind === 'groups') return query.run({ ...args, limit, by:args.by || 'cat' });
     if(args.kind === 'category') return explain_category.run({ cat:args.category, currency:args.currency });
@@ -119,7 +132,7 @@ const edit_movements = {
       if(change.amount !== undefined){ if(typeof change.amount !== 'number' || !Number.isFinite(change.amount)) return reason('El importe no es válido.'); next.amt = change.amount; }
       if(change.date !== undefined){
         if(!/^\d{4}-\d{2}-\d{2}$/.test(change.date)) return reason('La fecha debe ser YYYY-MM-DD.');
-        const date = new Date(change.date + 'T00:00:00'); if(!Number.isFinite(date.getTime()) || dkey(date) !== change.date) return reason('La fecha no existe.'); next.date = date;
+        const date = new Date(change.date + 'T00:00:00'); if(!Number.isFinite(date.getTime()) || [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-') !== change.date) return reason('La fecha no existe.'); next.date = date;
       }
       if(!/^[A-Z]{3}$/.test(next.cur)) return reason('La moneda debe ser un código de tres letras.');
       prepared.push({ row:rows[0], next });

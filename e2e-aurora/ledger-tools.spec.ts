@@ -12,6 +12,7 @@ async function boot(page: Page){
   await mockChatGPT(page);
   await page.goto(APP);
   await page.waitForFunction(() => !!(window as any).AV?.sdk);
+  await page.evaluate(() => (window as any).AV.ready);
 }
 
 async function seedRows(page: Page){
@@ -100,9 +101,12 @@ test('edit_movements validates the whole batch before applying any correction', 
       { id:rowIds[1], date:'2025-02-30' }
     ] });
     const after = await sdk.tool('inspect_ledger').run({ kind:'rows', currency:'UYU', contains:'QA ' });
-    return { before, rejected, after };
+    const valid = await sdk.tool('edit_movements').run({preview:true,changes:[{id:rowIds[0],date:'2025-06-15'}]});
+    return { before, rejected, after, valid };
   }, ids);
   expect(result.rejected.ok).toBe(false);
+  expect(result.valid.ok).toBe(true);
+  expect(result.valid.sample[0].after.date).toBe('2025-06-15');
   expect(result.after.rows.map((row: any) => row.description)).toEqual(result.before.rows.map((row: any) => row.description));
 });
 

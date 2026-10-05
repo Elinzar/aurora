@@ -3,6 +3,7 @@
   "version": "1.1.0",
   "exports": "./host/main.js",
   "tasks": {
+    "verify:documents": "deno run -A scripts/verify-documents.js",
     "app": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --check host/main.js",
     "app:dev": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --check scripts/run-app.js development",
     "app:prod": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --check scripts/run-app.js production",
