@@ -1,3 +1,4 @@
+import { layoutNote } from '../agent/message-layout.js';
 import { openIntake } from '../app/intake.js';
 import { go } from '../app/nav.js';
 import { P } from '../app/prefs.js';
@@ -90,6 +91,7 @@ const Spot = (function(){
      describes, and it never crosses the viewport edge. */
   function placeNote(el, lead, r){
     const vw = window.innerWidth, vh = window.innerHeight, M = 14, G = 26;
+    layoutNote(el.querySelector('.pin__notx'));
     const w = el.offsetWidth, h = el.offsetHeight;
     const fits = (x, y) => x >= M && y >= M && x + w <= vw - M && y + h <= vh - M;
     const cands = [

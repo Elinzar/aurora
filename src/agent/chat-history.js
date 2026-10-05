@@ -1,3 +1,4 @@
+import { mdToHtml } from './prose.js';
 import { get, write } from '../app/vault.js';
 import { memory, restore, clearMemory } from './sdk/agent.js';
 import { push } from './places.js';
@@ -34,7 +35,7 @@ export function showHistory(){
     const chat = chats.find(c => c.id === id); if(!chat) return;
     active = id; newPending = false; restore(chat.rows);
     dismissWelcome();
-    for(const row of chat.rows) push(row.role === 'user' ? 'msg--u' : 'msg--a', '', esc(row.content).replace(/\n/g, '<br>'));
+    for(const row of chat.rows) push(row.role === 'user' ? 'msg--u' : 'msg--a', '', row.role === 'user' ? esc(row.content).replace(/\n/g, '<br>') : mdToHtml(row.content));
   });
   log.appendChild(home);
 }

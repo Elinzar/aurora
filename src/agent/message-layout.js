@@ -51,3 +51,22 @@ if(container){
     for(const message of entries.keys()) measure(message);
   });
 }
+
+let noteCache = new WeakMap();
+document.fonts.ready.then(() => { noteCache = new WeakMap(); });
+// Called before spotlight placement, so its box includes the reserved text height.
+export function layoutNote(body){
+  if(!body?.isConnected || !body.clientWidth) return;
+  const style = getComputedStyle(body);
+  const text = body.textContent || '';
+  const font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+  const available = body.clientWidth;
+  let cached = noteCache.get(body);
+  if(!cached || cached.text !== text || cached.font !== font){
+    cached = { text, font, prepared:prepareWithSegments(text, font) };
+    noteCache.set(body, cached);
+  }
+  const height = layout(cached.prepared, available, parseFloat(style.lineHeight)).height;
+  body.style.minHeight = height + 'px';
+  body.dataset.textLayout = 'pretext';
+}
