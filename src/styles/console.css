@@ -271,6 +271,7 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
   font-family: var(--font-mono); font-size: .86em; color: var(--fg);
   border: var(--hair) solid var(--border); padding: 1px 5px;
 }
+.msg--a .msg__b code{ color:var(--accent); border:0; padding:0; background:none; }
 .msg__act{ display:flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
 .msg--sys .msg__b{ font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing:.02em; }
 /* What you sent, listed under what you said: a name is not an argument,

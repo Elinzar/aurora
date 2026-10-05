@@ -82,3 +82,5 @@
 .foot{ margin-top: 70px; border-top: var(--hair) solid var(--border); padding-top: 22px; display:flex; gap: 30px; flex-wrap: wrap; }
 
 .pin__notx em{ font-style:normal; color:var(--accent); }
+
+.pin__notx code{ font-family:var(--font-mono); color:var(--accent); border:0; padding:0; background:none; }

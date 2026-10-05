@@ -223,9 +223,13 @@ test('chat emphasis and Pretext highlight notes follow every selected accent', a
     const { push } = await import(String('/src/agent/places.js'));
     const { mdToHtml } = await import(String('/src/agent/prose.js'));
     P.navigation = 'auto'; P.tourFinish = 'manual'; P.notes = true;
-    push('msg--a', 'Aurora', mdToHtml('La **categoría principal** y *este importe*.'));
-    await (window as any).AV.sdk.tool('present_insight').run({ steps:[{ ids:['pulso-rings'], message:'Revisá **esta categoría** y *este importe*. <img src=x onerror=alert(1)>', label:'Tu lectura' }] });
+    push('msg--a', 'Aurora', mdToHtml('La **categoría principal**, *este importe* y `inspect_ledger`.'));
+    await (window as any).AV.sdk.tool('present_insight').run({ steps:[{ ids:['pulso-rings'], message:'Revisá **esta categoría**, *este importe* y `inspect_ledger`. <img src=x onerror=alert(1)>', label:'Tu lectura' }] });
   });
+  for(const code of [page.locator('.msg--a .msg__b code'), page.locator('.pin__notx code')]){
+    await expect(code).toHaveCSS('border-top-width', '0px');
+    await expect(code).toHaveCSS('padding-left', '0px');
+  }
   const note = page.locator('.pin__notx');
   await expect(note).toBeVisible();
   await expect(note).toHaveAttribute('data-text-layout', 'pretext');
@@ -236,9 +240,9 @@ test('chat emphasis and Pretext highlight notes follow every selected accent', a
     const colors = await page.evaluate(() => {
       const reference = document.createElement('span'); reference.style.color = 'var(--accent)'; document.body.appendChild(reference);
       const expected = getComputedStyle(reference).color; reference.remove();
-      return { expected, actual:Array.from(document.querySelectorAll('.msg--a .msg__b b,.msg--a .msg__b em,.pin__notx b,.pin__notx em')).map(node => getComputedStyle(node).color) };
+      return { expected, actual:Array.from(document.querySelectorAll('.msg--a .msg__b b,.msg--a .msg__b em,.pin__notx b,.pin__notx em,.msg--a .msg__b code,.pin__notx code')).map(node => getComputedStyle(node).color) };
     });
-    expect(colors.actual.length).toBe(4);
+    expect(colors.actual.length).toBe(6);
     for(const color of colors.actual) expect(color).toBe(colors.expected);
   }
 });
