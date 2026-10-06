@@ -126,7 +126,7 @@ place({ id:'carga', label:'Dónde cargar el archivo', view:null, intake:true, ta
   keys:'cargar archivo extracto subir importar entrada umbral demo demo.csv nuevo reemplazar extracto fuente',
   note: () => TX.loaded
     ? 'Ya tenés un extracto cargado. Este botón lo reemplaza por otro sin perder nada de lo que estás viendo.'
-    : 'Arrastrá el CSV que baja tu banco. También podés cargar el de demostración: está generado con semilla fija y marcado como ficticio.' });
+    : 'Arrastrá el archivo que baja tu banco: CSV, Excel, PDF o imagen. También podés cargar el de demostración: está generado con semilla fija y marcado como ficticio.' });
 place({ id:'extracto', label:'Tu extracto', view:null, intake:true, targets:['umbral-readout'],
   keys:'extracto movimientos cuentas periodo cobertura metadata resumen del archivo',
   note: () => 'Lo que efectivamente se pudo leer del archivo: cuántos movimientos, cuántas cuentas, qué monedas y qué rango de fechas.' });

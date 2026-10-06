@@ -23,7 +23,7 @@ async function boot(page: any){
 }
 test('text is visible before completion, speakers differ, and Pretext sizes the user message', async ({ page }) => {
   await boot(page);
-  expect(await page.evaluate(() => (window as any).requestedModel)).toBe('gpt-5.6-luna');
+  expect(await page.evaluate(() => (window as any).requestedModel)).toBe('gpt-6-luna');
   await page.evaluate(() => (window as any).emitEvent({ type:'response.output_text.delta', delta:'Estoy leyendo' }));
   const live = page.locator('.msg--streaming');
   await expect(live.locator('.msg__b')).toHaveText('Estoy leyendo');

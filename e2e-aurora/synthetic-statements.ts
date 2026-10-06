@@ -14,7 +14,7 @@ export function syntheticTruth(count:number,label='Fictional shop'): SyntheticRo
 
 export function syntheticCsv(count=220,label='Fictional shop'){
   const truth=syntheticTruth(count,label);
-  return ['Fecha,Detalle,Valor,Moneda',...truth.map(row=>`${row.date},${row.description},${row.amount.toFixed(2)},${row.currency}`)].join('\n');
+  return ['BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY · ESTADO FICTICIO','Fecha,Detalle,Valor,Moneda',...truth.map(row=>`${row.date},${row.description},${row.amount.toFixed(2)},${row.currency}`)].join('\n');
 }
 
 /** A generated, uncompressed PDF with selectable fictional text and multiple pages. */
@@ -23,7 +23,7 @@ export function syntheticPdf(count=120,label='Fictional shop'){
   const pages:Array<string[]> = [];
   for(let i=0;i<truth.length;i+=38){
     const rows=truth.slice(i,i+38);
-    pages.push(['FICTIONAL STATEMENT · RECOVERY FIXTURE','Fecha | Detalle | Valor | Moneda',...rows.map(r=>`${r.date}\t${r.description}\t${r.amount.toFixed(2)}\t${r.currency}`)]);
+    pages.push(['BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY · ESTADO FICTICIO','Fecha | Detalle | Valor | Moneda',...rows.map(r=>`${r.date}\t${r.description}\t${r.amount.toFixed(2)}\t${r.currency}`)]);
   }
   const net=truth.reduce((sum,row)=>sum+row.amount,0);
   pages[pages.length-1].push(`TOTAL\tTOTAL CONTROL - NOT A MOVEMENT\t${net.toFixed(2)}\tUYU`);
@@ -69,7 +69,7 @@ export async function syntheticXlsx(page:Page,count=120,label='Fictional shop'):
       return [date,`${label} ${String(i+1).padStart(3,'0')}`,amount,'UYU'];
     })];
     const book=X.utils.book_new();
-    X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([['Demo account'],['Synthetic fixture'],[],...rows]),'Fictional ledger');
+    X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([['BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY · ESTADO FICTICIO'],['Synthetic fixture'],[],...rows]),'Fictional ledger');
     X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([['No transactions here']]),'Cover');
     return Array.from(new Uint8Array(X.write(book,{type:'array',bookType:'xlsx'}) as ArrayBuffer));
   },{n:count,label});
@@ -77,20 +77,20 @@ export async function syntheticXlsx(page:Page,count=120,label='Fictional shop'):
 }
 
 /** A 20-row JPEG scan generated from canvas; no image fixture is checked in. */
-export async function syntheticVisionJpeg(page:Page,label='Fictional shop'){
-  return page.evaluate(async label=>{
+export async function syntheticVisionJpeg(page:Page,label='Fictional shop',count=20){
+  return page.evaluate(async ({label,count})=>{
     const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1100;
     const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle='#111';ctx.font='bold 32px sans-serif';ctx.fillText('FICTIONAL STATEMENT',70,60);
+    ctx.fillStyle='#111';ctx.font='bold 28px sans-serif';ctx.fillText('BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY · ESTADO FICTICIO',70,60);
     ctx.font='22px monospace';
-    for(let i=0;i<20;i++){
+    for(let i=0;i<count;i++){
       const date=new Date(Date.UTC(2026,8,i+1)).toISOString().slice(0,10),amount=(i%7===0?1:-1)*(125+(i*37)%987)/100;
       const line=`${date} ${label} ${String(i+1).padStart(3,'0')} ${amount.toFixed(2)} UYU`;
       ctx.fillText(line,70,120+i*45);
     }
     const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('canvas JPEG generation failed')),'image/jpeg',0.94));
     return Array.from(new Uint8Array(await blob.arrayBuffer()));
-  },label);
+  },{label,count});
 }
 
 /** A PDF with selectable cover text and a scanned JPEG transaction page. */
@@ -102,7 +102,7 @@ export async function syntheticMixedScannedPdf(page:Page,label='Fictional shop')
   const pages=add('');
   const font=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   const image=add(Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width 1600 /Height 1100 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),jpeg,Buffer.from('\nendstream')]));
-  const coverStream='BT /F1 12 Tf 30 560 Td (FICTIONAL COVER 2026) Tj ET';
+  const coverStream='BT /F1 12 Tf 30 560 Td (BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY - ESTADO FICTICIO - FICTIONAL COVER 2026) Tj ET';
   const coverContent=add(`<< /Length ${Buffer.byteLength(coverStream,'latin1')} >>\nstream\n${coverStream}\nendstream`);
   const scanStream='q 842 0 0 579 0 0 cm /Im0 Do Q\nBT /F1 9 Tf 20 585 Td (FICTIONAL SCAN 2026) Tj ET';
   const scanContent=add(`<< /Length ${Buffer.byteLength(scanStream,'latin1')} >>\nstream\n${scanStream}\nendstream`);

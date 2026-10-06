@@ -14,12 +14,11 @@ import { log } from '../../util/log.js';
  * decides what to do with the file with its own tools, exactly as if
  * it had opened the dialog itself.
  *
- * That matters in one direction more than the other: nothing is
- * ingested on attach. An attachment is a *reference*, and turning a
- * reference into 3,742 rows in the user's extract is a write, which
- * goes through the same confirmation the agent's own commits go
- * through. A paperclip that silently replaced the user's statement
- * would be the worst thing this panel could do.
+ * Sending the composer with a financial attachment authorizes a
+ * validated append and categories on the rows that append added. It
+ * never authorizes replacement or deletion; every other write keeps
+ * its visible confirmation. Merely staging a file does not start a
+ * turn or write anything.
  *
  * With no model connected the same attachment goes to the app's own
  * file intake — the identical chain the window drop uses — and the

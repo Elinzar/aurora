@@ -6,10 +6,28 @@ const APP = 'http://localhost:4321/index.html';
 const RESPONSES = '**/api/openai/responses';
 const ROOT = process.cwd();
 
+test('intake explains every supported statement format and exposes them in its file picker',async({page})=>{
+  await page.goto(APP);
+  await page.waitForFunction(()=>(window as any).AV?.ready);
+  await page.evaluate(()=>(window as any).AV.ready);
+  await page.evaluate(()=>{
+    const av=(window as any).AV;
+    av.TX.txns=[];av.TX.loaded=false;av.TX.demo=false;
+    (document.querySelector('#btn-extracto') as HTMLButtonElement).click();
+  });
+  await expect(page.locator('#umbral-drop .micro')).toHaveText('Arrastrá tu archivo acá');
+  await expect(page.locator('#umbral-drop .note')).toContainText(/CSV\/TXT, Excel, PDF o imagen/);
+  await expect(page.locator('#umbral-spec')).toContainText(/Leo CSV, Excel, PDF o imagen/);
+  for(const input of ['#file','#ask-file']){
+    const accept=(await page.locator(input).getAttribute('accept'))||'';
+    for(const extension of ['.csv','.txt','.xlsx','.xls','.ods','.pdf','.png','.jpg','.jpeg']) expect(accept).toContain(extension);
+  }
+});
+
 test('dropping supported statement formats from the main view sends every file through chat', async ({ page }) => {
   await mockChatGPT(page);
   await page.addInitScript(() => {
-    localStorage.setItem('av.agent', JSON.stringify({ provider:'chatgpt', model:'gpt-5.6-luna' }));
+    localStorage.setItem('av.agent', JSON.stringify({ provider:'chatgpt', model:'gpt-6-luna' }));
   });
   await page.route(RESPONSES, route => route.fulfill({
     status:200,

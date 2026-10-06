@@ -47,7 +47,7 @@ const tourHint = '<br>También podés escribir <em>"recorremé la app"</em>, <em
 function answer(q){
   const n = norm(q);
   if(!TX.loaded){
-    say('Necesito un extracto antes de poder responderte. Arrastrá el CSV que baja tu banco, o probá con el de demostración — está generado con una semilla fija y te lo dejo marcado como ficticio.',
+    say('Necesito un extracto antes de poder responderte. Arrastrá el archivo que baja tu banco: puede ser CSV, Excel, PDF o una imagen. También podés probar con el de demostración — está generado con una semilla fija y te lo dejo marcado como ficticio.',
       { targets:['umbral-drop'], label:'Dónde cargar el archivo', view:null, intake:true, ask:'Cargar el de demostración' });
     Spot.start({ targets:['umbral-drop'], alt:['btn-replace','umbral-readout','intake'],
       label:'Dónde cargar el archivo', view:null, intake:true });

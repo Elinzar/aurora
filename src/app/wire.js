@@ -250,14 +250,14 @@ function wire(){
     }
     offlineImportConfirmed = '';
 
-  /* What the person is asking for, when they only dropped a file.
-     *
-     * This used to be pasted into the transcript as the *user's* words, so a
-     * drop produced a message they never wrote, in their own voice — and the
-     * model, reading a conversation, believed they had asked it. A file with no
-     * question is an intent the app infers, and the app says so, in its own
-     * voice, instead of forging theirs. */
-    const intent = typed || 'La persona adjuntó archivos y no escribió nada: leelos con las herramientas y decile qué son.';
+    /* What the person is asking for, when they only dropped a file.
+       *
+       * This used to be pasted into the transcript as the *user's* words, so a
+       * drop produced a message they never wrote, in their own voice — and the
+       * model, reading a conversation, believed they had asked it. A file with no
+       * question is an intent the app infers, and the app says so, in its own
+       * voice, instead of forging theirs. */
+    const intent = typed || 'La persona envió archivos financieros sin texto. Leelos completos, agregá al libro en modo append todos los movimientos válidos, categorizá las filas nuevas y analizá el resultado. No preguntes si quiere cargarlos.';
     const said = typed || (files.length === 1
       ? 'Leé el archivo adjunto.'
       : 'Leé los ' + files.length + ' archivos adjuntos.');
@@ -273,6 +273,14 @@ function wire(){
        its own tools. A statement typed into the conversation would end up in
        whatever the provider keeps. */
     const outbound = intent + attachmentManifest();
+    const normalizedTyped = typed.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const explicitNoImport = /\b(?:no\s+(?:(?:lo|la|los|las)\s+)?(?:cargues|importes|guardes|agregues)|sin\s+(?:cargar|importar|guardar|agregar)|solo\s+(?:lee|revisa|resume)|unicamente\s+(?:lee|revisa|resume))\b/i.test(normalizedTyped);
+    const attachmentAuthorization = {
+      fileIds:files.map(file => file.file_id),
+      allowImport:files.length > 0 && !explicitNoImport,
+      explicitNoImport,
+      requireConfirmation:/\b(?:mostra|pedi|espera|solicita)[^.!?]{0,40}\bconfirmacion\b/i.test(normalizedTyped)
+    };
     /* Clear the CHIPS, never the bytes. `releaseAttachments()` used to run
        here, and `release()` drops the staged bytes along with the chip — so
        every attachment was deleted from memory about a millisecond before
@@ -313,7 +321,7 @@ function wire(){
          alive and clears it when the answer is in. Clearing 40ms after the
          question — which is all this timeout is — wiped the caption of a
          folded agent in the middle of the work it was describing. */
-      void sdkRun(outbound);
+      void sdkRun(outbound, { attachmentAuthorization });
       return;
     }
     setTimeout(() => { answer(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 240);

@@ -43,7 +43,7 @@ for(const file of files) test('every source row reconciles: '+file,async({page})
 });
 test('live Luna imports all three files through the chat API and explicit visible confirmation',async({page})=>{
   test.skip(process.env.AV_LIVE_DOCUMENTS!=='1','Live model requests are explicitly opt-in.');test.setTimeout(600000);
-  await page.evaluate(()=>{const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;av.sdk.configure({model:'gpt-5.6-luna'});});
+  await page.evaluate(()=>{const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;av.sdk.configure({model:'gpt-6-luna'});});
   for(const file of files){
     const before = await page.evaluate(()=>(window as any).AV.TX.txns.length);
     const bytes=Array.from(fs.readFileSync(path.join(root,file)));

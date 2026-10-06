@@ -1,6 +1,6 @@
 /* AGENT/SDK/STORE */
 
-import { applyMapping, profileTable, parseNum, parseDate, sniffHeader } from '../../data/ingest.js';
+import { applyMapping, inferInstitution, profileTable, parseNum, parseDate, sniffHeader } from '../../data/ingest.js';
 /* Aliased: this module already has a `get(id)` for the pending extract, and a
    second `get` in the same scope is a SyntaxError, not a merge conflict. */
 import { get as vaultGet, write } from '../../app/vault.js';
@@ -85,6 +85,10 @@ function hold(input){
   let profile = null, profileError = null;
   try { profile = profileTable({ rows: grid, ncol: grid.reduce((m, r) => Math.max(m, r.length), 0) }); }
   catch (e){ profileError = (e && e.message) || String(e); }
+  if(profile){
+    const leading=grid.slice(0,Math.max(profile.start||0,4)).flat().join(' ');
+    profile.institution=inferInstitution([input.name,input.source,input.metadata,leading].filter(Boolean).join(' '))||profile.institution||'';
+  }
   if(profile && input.metadata){
     const metadata = input.metadata;
     const currencies = [...new Set(metadata.match(/\b(?:USD|UYU|EUR|GBP)\b/g) || [])];
@@ -154,7 +158,7 @@ function rowsOf(id, opts){
       if(named?.date===undefined) continue;
       if(['amount','debit','credit'].some(role=>map[role]!==undefined&&(map[role]===named.balance||map[role]===named.acct))) return {error:'Una columna identificada como saldo o cuenta no es el importe del movimiento. Revisá la grilla original.'};
     }
-    x.profile={rows:x.grid,ncol,map:{...map},start,headerIndex:header,named:true,roles:Object.entries(map).map(([role,col])=>({role,col,label:role,confidence:1})),sign:{invert:false},declaredCurrency:opts.cur||x.profile?.declaredCurrency||'',account:opts.acct||x.profile?.account||''};
+    x.profile={rows:x.grid,ncol,map:{...map},start,headerIndex:header,named:true,roles:Object.entries(map).map(([role,col])=>({role,col,label:role,confidence:1})),sign:{invert:false},declaredCurrency:opts.cur||x.profile?.declaredCurrency||'',account:opts.acct||x.profile?.account||'',institution:x.profile?.institution||''};
     x.profileError=null;x.rows=null;x.bank='';
   }
   if(!x.profile) return { error: x.profileError || 'No pude leer las columnas de ese archivo.' };
@@ -164,7 +168,10 @@ function rowsOf(id, opts){
     : x.profile;
   if(['amount','debit','credit','balance'].some(role=>prof.map[role]!==undefined && prof.map[role]===prof.map.date)) return {error:'La fecha y los importes/saldo deben estar en columnas distintas. Revisá la fuente original.'};
   try {
-    const rows = applyMapping(prof.rows, prof, Object.assign({ acct: prof.account || x.name }, opts || {}));
+    const fallbackAccount=prof.institution||prof.account||x.name;
+    const requestedAccount=String(opts?.acct||'').trim();
+    const genericAccount=/^(?:extracto|cuenta(?: del extracto)?|tarjeta|sin cuenta)$/i.test(requestedAccount);
+    const rows = applyMapping(prof.rows, prof, Object.assign({},opts||{},{acct:genericAccount?fallbackAccount:(requestedAccount||fallbackAccount)}));
     const datedRows = prof.rows.slice(prof.start).filter(row => parseDate(row[prof.map.date])).length;
     if(rows.length !== datedRows) return {error:'El archivo tiene ' + datedRows + ' filas con fecha, pero sólo ' + rows.length + ' movimientos interpretados. Revisá las columnas: no importé una parte incompleta.'};
     x.rows = rows;

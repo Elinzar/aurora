@@ -102,16 +102,7 @@ function failure(res){
 
     const f = res.failures || [];
     if(f.length){
-      const counts = {};
-      f.forEach(x => { counts[x.name] = (counts[x.name] || 0) + 1; });
-      const worst = f.slice().sort((a, b) => (b.why ? b.why.length : 0) - (a.why ? a.why.length : 0))[0];
-      const list = Object.keys(counts)
-        .map(n => n + ' ×' + counts[n])
-        .join(', ');
-      return 'No llegué a responder: leí ' + f.length + ' herramienta' + (f.length === 1 ? '' : 's') +
-        ' y todas fallaron (' + list + ').' +
-        (worst && worst.why ? ' La primera: ' + worst.why + '.' : '') +
-        ' Volvé a preguntar en un momento; si sigue, fijate en Ajustes → Conexión.';
+      return 'No pude completar todos los pasos. Lo que ya se confirmó permanece cargado; volvé a intentarlo para terminar.';
     }
     return 'El modelo se quedó pensando y no devolvió nada. Volvé a preguntar.';
   }
@@ -156,7 +147,7 @@ function workingUI(on){
   $('#agent-state').textContent = on ? 'pensando' : 'esperando';
   pillBusy(on ? 'pensando' : '');
 }
-async function runTurn(text){
+async function runTurn(text, options = {}){
   if(working) return;
   working = true; stopped = false; workingUI(true);
   let thinking = push('msg--a msg--thinking', 'Aurora', '<span class="thinking-label">Pensando</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>');
@@ -206,6 +197,7 @@ async function runTurn(text){
     else lastFrame = 0;
   }
   const res = await ask(text, {
+    attachmentAuthorization:options.attachmentAuthorization,
     session: session,
     getSession: async () => {
       const live = await liveSession();
@@ -245,8 +237,11 @@ async function runTurn(text){
       }
       if(thinking) $('.thinking-label', thinking).textContent = 'Pensando';
       const bad = result && result.ok === false;
-
-      push('msg--sys', 'Herramienta', esc(name) + ' · ' + (bad ? (result.reason_es || result.reason || 'falló') : 'listo'));
+      /* Full tool results stay in the agent transcript above so Aurora can
+         repair a failed read. The chat shows only live progress; raw parser
+         diagnostics can contain dozens of rows and are not useful to the
+         person using the app. */
+      if(bad) pillBusy(key === 'import_statement' ? 'Ajustando la lectura' : 'Revisando');
     }
   });
   turnOutcome = res;

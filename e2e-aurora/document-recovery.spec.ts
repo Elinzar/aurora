@@ -71,6 +71,44 @@ test('statement preview applies an explicit zero-based mapping to recover unfami
   ]);
 });
 
+test('issuer metadata becomes the account name when recovery proposes generic Extracto',async({page})=>{
+  await boot(page);
+  const result=await page.evaluate(async()=>{
+    const av=(window as any).AV,sdk=av.sdk;
+    av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;
+    const csv=[
+      'BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY',
+      'Fecha,Descripción,Importe,Moneda',
+      '2026-09-01,Compra local,-12.50,UYU',
+      '2026-09-02,Transferencia recibida,20.00,UYU'
+    ].join('\n');
+    const staged=sdk.stage('statement-with-issuer.csv',new TextEncoder().encode(csv));
+    const source=await sdk.tool('inspect_ledger').run({kind:'document',file_id:staged.file_id,offset:0,limit:20});
+    const records=source.lines.filter((line:any)=>line.text.includes('2026-09-')).map((line:any,index:number)=>({
+      date:`2026-09-0${index+1}`,description:index===0?'Compra local':'Transferencia recibida',
+      amount:index===0?-12.5:20,currency:'UYU',account:'Extracto',source_ids:[line.id]
+    }));
+    const recovered=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,records,complete:true});
+    const committed=await sdk.tool('import_statement').run({stage:'commit',extract_id:recovered.extract_id,mode:'append'});
+    const rows=await sdk.tool('inspect_ledger').run({kind:'rows',currency:'UYU',contains:'local',limit:10});
+    const regularFile=sdk.stage('statement-with-issuer-preview.csv',new TextEncoder().encode(csv));
+    const firstPreview=await sdk.tool('import_statement').run({stage:'preview',file_id:regularFile.file_id});
+    const genericPreview=await sdk.tool('import_statement').run({stage:'preview',extract_id:firstPreview.extract_id,acct:'Extracto'});
+    const ocaFile=sdk.stage('oca-statement.csv',new TextEncoder().encode(csv.replace('BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY','OCA S.A.')));
+    const ocaInitial=await sdk.tool('import_statement').run({stage:'preview',file_id:ocaFile.file_id});
+    const ocaGeneric=await sdk.tool('import_statement').run({stage:'preview',extract_id:ocaInitial.extract_id,acct:'Extracto'});
+    return {source,recovered,committed,rows,firstPreview,genericPreview,ocaGeneric};
+  });
+  expect(result.source.lines).toHaveLength(4);
+  expect(result.recovered.ok).toBe(true);
+  expect(result.recovered.complete).toBe(true);
+  expect(result.recovered.sample.map((row:any)=>row.account)).toEqual(['Banco República','Banco República']);
+  expect(result.committed.ok).toBe(true);
+  expect(result.rows.rows[0].account).toBe('Banco República');
+  expect(result.genericPreview.sample.map((row:any)=>row.account)).toEqual(['Banco República','Banco República']);
+  expect(result.ocaGeneric.sample.map((row:any)=>row.account)).toEqual(['OCA','OCA']);
+});
+
 test('mapping recovers a semicolon statement with preamble, day-first dates, and separate credit/debit columns',async({page})=>{
   await boot(page);
   const result=await page.evaluate(async()=>{

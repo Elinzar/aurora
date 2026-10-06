@@ -1,6 +1,6 @@
 import { documentSource, viewedPages } from './document-source.js';
 import { get, hold } from './store.js';
-import { parseDate, parseNum } from '../../data/ingest.js';
+import { inferInstitution, parseDate, parseNum } from '../../data/ingest.js';
 import { day0 } from '../../format.js';
 import { classify } from '../../data/taxonomy.js';
 
@@ -37,6 +37,7 @@ const stableIds=xs=>Array.isArray(xs)?xs.map(String):[];
 export async function recoverDocument(args={}){
   const source=await documentSource(args.file_id);
   if(!source.ok) return err(source.reason||'source-unavailable',[source.message||source.reason||'Could not read document source.']);
+  const institution=inferInstitution([source.name,...source.lines.slice(0,40).map(line=>line.text||'')].join(' '));
   const sourceSha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',source.bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');
   let x=args.extract_id?get(args.extract_id):null;
   if(args.extract_id&&!x) return err('extract-not-found',['The extract_id does not identify a pending extract.']);
@@ -102,7 +103,10 @@ export async function recoverDocument(args={}){
     if(!sourceDate||!amountFound||!descGrounded){errors.push(`Record ${i+1} date, amount, or description does not match its cited source text.`);continue;}
     let balance=null;
     if(r.balance!=null){balance=Number(r.balance);if(!Number.isFinite(balance)){errors.push(`Record ${i+1} balance must be finite when provided.`);continue;}}
-    staged.push({date:day0(d),desc,cat:classify(desc,amt),acct:String(r.account||'Extracto'),cur,amt,
+    const suppliedAccount=String(r.account||'').trim();
+    const genericAccount=/^(?:extracto|cuenta(?: del extracto)?|tarjeta|sin cuenta)$/i.test(suppliedAccount);
+    const account=genericAccount?(institution||source.name.replace(/\.[^.]+$/,'')):(suppliedAccount||institution||source.name.replace(/\.[^.]+$/,''));
+    staged.push({date:day0(d),desc,cat:classify(desc,amt),acct:account,cur,amt,
       originalCurrency:null,originalAmount:null,notes:'',counterparty:'',sourceRow:ids.join(','),balance,
       sourceRefs:ids.map(id=>({file_id:args.file_id,file_name:source.name,source_sha256:sourceSha256,line_id:id,page:isVisual?Number(id.slice(1)):source.lines.find(l=>l.id===id)?.page})),_visual:isVisual});
   }
@@ -136,7 +140,7 @@ export async function recoverDocument(args={}){
   if(!x){
     x=hold({name:source.name.replace(/\.[^.]+$/,''),source:source.name,grid:[['date','description','amount','currency']]});
     x.rows=[]; x.profileError=null;
-    x.profile={rows:x.grid,ncol:4,map:{date:0,desc:1,amount:2,cur:3},start:0,headerIndex:-1,named:true,roles:[],sign:{invert:false},declaredCurrency:'',account:''};
+    x.profile={rows:x.grid,ncol:4,map:{date:0,desc:1,amount:2,cur:3},start:0,headerIndex:-1,named:true,roles:[],sign:{invert:false},declaredCurrency:'',account:'',institution};
   }
   const prior=x.recovery||{records:[],excluded:[],complete:false};
   const all=[...prior.records,...staged];
@@ -150,11 +154,11 @@ export async function recoverDocument(args={}){
   const missing=[...candidateIds].filter(id=>!covered.has(id));
   const complete=!!args.complete&&all.length>0&&!missing.length&&(!isVisual||viewed.size>=source.pages);
   x.profileError=null;
-  x.profile={rows:x.grid,ncol:4,map:{date:0,desc:1,amount:2,cur:3},start:0,headerIndex:-1,named:true,roles:[],sign:{invert:false},declaredCurrency:'',account:''};
+  x.profile={rows:x.grid,ncol:4,map:{date:0,desc:1,amount:2,cur:3},start:0,headerIndex:-1,named:true,roles:[],sign:{invert:false},declaredCurrency:'',account:'',institution};
   x.sourceCoverage={complete,source_ids:[...covered],candidate_source_ids:[...candidateIds]};
   x.rows=all;
   x.recovery={complete,records:all,excluded:[...allExcluded],file_id:args.file_id,file_name:source.name,source_sha256:sourceSha256,visual:isVisual,missing_source_ids:missing,
     pages:source.pages,viewed_pages:[...viewed].sort((a,b)=>a-b),candidate_source_ids:[...candidateIds]};
-  return {ok:true,extract_id:x.id,status:complete?'complete':(missing.length?'needs-coverage':'held'),rows:all.length,
+  return {ok:true,extract_id:x.id,status:complete?'complete':(missing.length?'needs-coverage':'held'),rows:all.length,institution:institution||null,
     missing_source_ids:missing,excluded_source_ids:[...allExcluded],candidate_source_ids:[...candidateIds],complete};
 }

@@ -2,8 +2,9 @@ import { attach } from './sdk/attach.js';
 import { isWorking, stopTurn } from './sdk/ui.js';
 import { config, memory } from './sdk/agent.js';
 
-// Drives the actual composer and attachment flow; writes still require its
-// visible confirmation buttons. No direct tool execution or hidden approval.
+// Drives the actual composer and attachment flow. Sending a financial file
+// authorizes only its validated append and categories on newly added rows;
+// destructive and unrelated writes keep visible confirmation.
 export const chat = {
   busy:isWorking,
   stop:stopTurn,

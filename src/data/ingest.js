@@ -291,6 +291,30 @@ function signOf(rows, map, start){
       : (share < 0.2 ? 'Casi todos los importes vienen negativos.' : 'El signo está repartido, como corresponde a una columna con ingresos y egresos.')
   };
 }
+
+/** Infer an issuer from statement heading/metadata, never from a merchant
+ * chosen merely because it appears in a movement description. Callers pass
+ * the document's leading text and may use the result as an account label. */
+function inferInstitution(value){
+  const text=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
+  /** @type {[RegExp,string][]} */
+  const known=[
+    [/\b(?:BANCO\s+(?:DE\s+LA\s+)?REPUBLICA(?:\s+ORIENTAL(?:\s+DEL\s+URUGUAY)?)?|BROU|RED\s*BROU)\b/,'Banco República'],
+    [/\bOCA(?:\s*S\.?\s*A\.?)?\b/,'OCA'],
+    [/\bITAU\b/,'Itaú'],
+    [/\bSANTANDER\b/,'Santander'],
+    [/\bSCOTIABANK\b/,'Scotiabank'],
+    [/\bBBVA\b/,'BBVA'],
+    [/\bHSBC\b/,'HSBC'],
+    [/\b(?:BANCO\s+)?NACION(?:AL)?\b/,'Banco Nación']
+  ];
+  for(const [pattern,name] of known) if(pattern.test(text)) return name;
+  const generic=text.match(/\b(?:BANCO|BANK|BANQUE)\s+(?:DE\s+LA\s+|DEL\s+)?([A-Z][A-Z0-9'-]*(?:\s+(?:[A-Z][A-Z0-9'-]*|DE|DEL|LA|LOS|Y)){0,4})/);
+  if(!generic) return '';
+  const words=('Banco '+generic[1].toLowerCase()).split(/\s+/);
+  return words.map((word,index)=>index>1&&['de','del','la','los','y'].includes(word)?word:word[0].toUpperCase()+word.slice(1)).join(' ');
+}
+
 function profileTable(grid){
   const rows = grid && grid.rows ? grid.rows : grid;
   if(!rows || rows.length < 2) throw new Error('No hay filas suficientes para leer columnas.');
@@ -337,9 +361,10 @@ function profileTable(grid){
   const currencies = [...new Set(metadata.match(/\b(?:USD|UYU|EUR|GBP)\b/g) || [])];
   const declaredCurrency = currencies.length === 1 ? currencies[0] : '';
   const account = metadata.match(/(?:cuenta|compte|account)\s*:?\s*(?:USD|UYU|EUR|GBP)?\s*([0-9][0-9-]{5,})/i)?.[1] || '';
+  const institution = inferInstitution(metadata);
   const sign = signOf(rows, map, start);
   return {
-    rows, ncol, map, conf, roles, sign, declaredCurrency, account,
+    rows, ncol, map, conf, roles, sign, declaredCurrency, account, institution,
     headerIndex: hi, start,
     named,
     sample: rows.slice(start, start + 3)
@@ -354,7 +379,7 @@ function profileTable(grid){
 function applyMapping(rows, prof, opts){
   opts = opts || {};
   const map = prof.map;
-  const acctName = opts.acct || prof.account || 'Extracto';
+  const acctName = opts.acct || prof.institution || prof.account || 'Extracto';
   const cur = opts.cur || prof.declaredCurrency || TX.cur;
   const invert = !!opts.invert;
   const start = prof.start;
@@ -417,4 +442,4 @@ function ingestText(text, acctName){
   const prof = profileTable(grid);
   return applyMapping(prof.rows, prof, { acct: acctName, cur: TX.cur });
 }
-export { HDR, ROLE_LABEL, applyMapping, ingestText, inferColumns, parseDate, parseDelimited, parseNum, profileTable, signOf, sniffDelim, sniffHeader, splitRows };
+export { HDR, ROLE_LABEL, applyMapping, inferInstitution, ingestText, inferColumns, parseDate, parseDelimited, parseNum, profileTable, signOf, sniffDelim, sniffHeader, splitRows };

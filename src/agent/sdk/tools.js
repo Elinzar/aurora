@@ -28,7 +28,7 @@ function select(ids){
 }
 const import_statement = {
   name:'import_statement', group:'ledger',
-  desc:'Importar un extracto completo. stage preview elige un archivo, lee file_id adjunto o texto CSV, detecta formato, decodifica, perfila y valida automáticamente. Devuelve extract_id, problemas y muestra. Corregí mapping/invert/acct/cur si hace falta (columnas y filas desde cero). Para formatos irregulares o imágenes usá records: fecha ISO, description, amount con signo, currency, source_ids de inspect_ledger document; imágenes usan page o source_ids p1, p2. Si un PDF tiene texto incompleto/incorrecto o páginas escaneadas, elegí explícitamente visual:true, inspectá la página completa de todas las páginas y usá page en records; no cambies a visual si los datos digitales son confiables. Los lotes de hasta 100 records se acumulan con extract_id y file_id, complete true sólo tras cubrir todas las páginas/líneas fuente. exclusions sólo para líneas reales de resumen/metadata. No repitas records al confirmar; commit lleva sólo extract_id y mode. stage commit usa el extract_id validado: mode append agrega sin duplicados; replace reemplaza. No inventes filas ni cifras; revisá el veredicto antes de confirmar la carga.',
+  desc:'Importar movimientos de un extracto completo. stage preview lee el file_id adjunto o texto CSV, detecta formato, decodifica y valida; devuelve extract_id, problemas, cobertura y muestra. Corregí mapping/invert/acct/cur si hace falta (columnas y filas desde cero). Para formatos irregulares o imágenes usá records: fecha ISO, description, amount con signo, currency, account con el emisor/producto leído de la cabecera o logo y source_ids de inspect_ledger document; repetí una etiqueta estable en todas las filas de esa cuenta y no uses “Extracto” si el documento permite identificarla. Imágenes usan page o source_ids p1, p2. Si un PDF tiene texto incompleto/incorrecto o páginas escaneadas, elegí explícitamente visual:true, inspeccioná la página completa de todas las páginas y usá page en records; no cambies a visual si los datos digitales son confiables. Los lotes de hasta 100 records se acumulan con extract_id y file_id, complete true sólo tras cubrir todas las páginas/líneas fuente. exclusions sólo para líneas reales de resumen/metadata. No repitas records al confirmar; commit lleva sólo extract_id y mode. Tras validar, commit mode append para incorporar sin duplicados; nunca uses replace por inferencia. Cuando la persona adjuntó el archivo, el producto autoriza el append validado sin otra confirmación. No inventes filas ni cifras; no cargues si el veredicto o la cobertura indican datos incompletos.',
   params:object({ stage:{ type:'string', enum:['preview','commit'] }, file_id:string, text:string, extract_id:string, mode:{ type:'string', enum:['append','replace'] }, visual:{type:'boolean'}, mapping:object(Object.fromEntries(['date','desc','amount','credit','debit','balance','direction','cur','acct','originalAmount','notes','counterparty'].map(role=>[role,{type:'integer',minimum:0}]))), records:{type:'array',maxItems:100,items:object({date:string,description:string,amount:{type:'number'},currency:string,account:string,balance:{type:'number'},source_ids:strings,page:{type:'integer',minimum:1}})}, exclusions:{type:'array',maxItems:100,items:object({source_ids:strings,reason:string})}, complete:{type:'boolean'}, start_row:{type:'integer',minimum:0}, header_row:{type:'integer',minimum:-1}, invert:{ type:'boolean' }, acct:string, cur:string }),
   write:args => args.stage === 'commit',
   opensDialog:args => !args.file_id && !args.text && args.stage !== 'commit' && !args.extract_id,
@@ -41,7 +41,10 @@ const import_statement = {
       if(reconciliation && !reconciliation.ok) return reason('Los movimientos no concuerdan con los saldos del archivo.');
       if(!staged?.rows?.length) return reason('No hay movimientos validados para cargar.');
       const before = TX.demo ? [] : TX.txns.slice();
-      const result = await commitById(args.extract_id);
+      // Release only this extract's source bytes. Omitting file_id makes the
+      // underlying picker clear every staged attachment, so committing the
+      // first of several files makes the remaining files unreadable.
+      const result = await commitById(args.extract_id,{file_id:staged.file_id});
       if((args.mode || 'append') === 'append' && before.length){
         const seen = new Set(before.map(rowId));
         const imported = TX.txns.filter(row => !seen.has(rowId(row)));
@@ -93,7 +96,7 @@ const import_statement = {
       return { currency, movements:rows.length, income:cents(rows.filter(row => row.amt > 0)), spending:cents(rows.filter(row => row.amt < 0)), net:cents(rows) };
     });
     delete preview.incomeTotal; delete preview.spendTotal; delete preview.total;
-    return { ...preview, currencyTotals, sample:staged?.rows?.slice(0,12).map(snapshot), next:preview.verdict==='no'||!preview.ok?'Revisá la fuente; para corregir mapping usá los índices de inspect_ledger kind statement, o recuperá records desde kind document.':'Si la persona pidió importar, llamá import_statement stage commit con este extract_id: abre la confirmación real de la interfaz y espera su aprobación antes de guardar.' };
+    return { ...preview, currencyTotals, sample:staged?.rows?.slice(0,12).map(snapshot), next:preview.verdict==='no'||!preview.ok?'Revisá la fuente; para corregir mapping usá los índices de inspect_ledger kind statement, o recuperá records desde kind document.':'Si el archivo fue adjuntado y la validación está completa, llamá import_statement stage commit con este extract_id y mode append; categorizá después sólo los IDs que se acaban de agregar.' };
   }
 };
 const inspect_ledger = {
@@ -121,7 +124,7 @@ const inspect_ledger = {
 };
 const categorize_movements = {
   name:'categorize_movements', group:'ledger',
-  desc:'Asignar categorías a IDs exactos o a comercios que coinciden con contains. Usá preview:true primero; devuelve muestra y cantidad antes de guardar. Para clasificar todo, enviá assignments por lotes; los IDs salen de inspect_ledger kind rows. Categorías claras y consistentes; no cambies importe, moneda ni fecha.',
+  desc:'Asignar categorías de texto libre a IDs exactos o a comercios que coinciden con contains. Las categorías “Otros” y “Otros ingresos” que vienen del clasificador de importación son provisionales: revisá cada fila nueva y reemplazalas cuando haya pistas. Para clasificar movimientos recién importados, leé inspect_ledger kind rows con paginación y enviá assignments por lotes de hasta 500 filas usando row_ids reales (no contains). Elegí etiquetas útiles según descripción, comercio y contexto; un crédito positivo con comercio puede llevar una etiqueta de crédito ligada a ese rubro, sin inventar si fue devolución. Reutilizá categorías existentes cuando encajen y creá una nueva si ayuda. No cambies importe, moneda ni fecha. La autorización del adjunto cubre sólo filas agregadas desde ese adjunto; otros cambios mantienen su confirmación visible.',
   params:object({ assignments:{ type:'array', maxItems:500, items:object({ row_ids:strings, contains:string, category:string }) }, preview:{ type:'boolean' } }),
   write:args => args.preview !== true,
   run:async args => {
