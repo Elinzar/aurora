@@ -1,17 +1,17 @@
 # Aurora document ingestion contract
 
-Aurora accepts PDF, JPEG/PNG images, Excel workbooks (XLSX/XLS/ODS), and CSV/text exports. Originals are read only. Files are staged locally with `file_id`; previews and recovery batches do not change the ledger. Every model write goes through the product's visible confirmation.
+Aurora accepts PDF, JPEG/PNG images, Excel workbooks (XLSX/XLS/ODS), and CSV/text exports. Originals are read locally with `file_id`; previews and recovery batches do not change the ledger. Attaching a statement authorizes the agent to append validated movements and categorize the rows it adds.
 
 ## Read, recover, validate, commit
 
 The model has eight public workflow tools. Document work uses two of them:
 
-1. `import_statement` with `stage:"preview"` and `file_id` decodes the original and proposes a table interpretation. The response includes evidence, sample, currency totals, reconciliation, and completeness information. A failed detector is a reason to investigate the source, not reject the format.
-2. `inspect_ledger` with `kind:"document"`, `file_id`, `offset`, and `limit` returns original source lines, stable IDs and cell geometry. Follow `next` until null. Workbooks expose all sheets; PDFs expose all pages. For images or scanned/irregular PDF layouts, use `view:"image"` and `page` starting at 1.
+1. `import_statement` with `stage:"preview"` and `file_id` decodes CSV, Excel, and selectable PDF text. It returns evidence, samples, currency totals, reconciliation, and completeness information. For an image, scanned PDF, or incomplete digital PDF it returns `stage:"vision"` and sends source pages as high-detail ChatGPT Vision image inputs in the same model turn. Included pages are marked as viewed for recovery validation.
+2. `inspect_ledger` with `kind:"document"`, `file_id`, `offset`, and `limit` returns original source lines, stable IDs and cell geometry. Follow `next` until null. Workbooks expose all sheets; PDFs expose all pages. For images or scanned/irregular PDF layouts, use `view:"image"` and `page` starting at 1. A visual preview includes up to four pages; inspect every `nextPages` entry before recovering records.
 3. For a table, correct the pending extract using `import_statement` preview plus `extract_id`, `mapping`, `header_row`, and `start_row`. Column and row indices start at zero. Allowed roles include date, desc, amount, debit, credit, balance, direction, cur and acct. Saldo/balance is never a transaction amount. Explicit currency/account override missing metadata; never assume a sign from a merchant description.
 4. For irregular layouts, submit canonical `records` with `file_id`, optionally an existing `extract_id`, and `complete`. Each record has `date` (YYYY-MM-DD), `description`, signed `amount`, `currency`, optional `account`/`balance`, and `source_ids`. Digital source IDs come from source inspection; visual records cite `page` or page IDs such as `p1`. Batches have at most 100 records; later batches use the returned `extract_id`. Set `complete:true` only after reviewing the entire source.
-5. Fix the reported missing coverage or invalid source references. Digital records must match dates and absolute amounts in their cited source. Exclusions require actual nonmovement summary/metadata evidence, not merely a model assertion. Images require pages to have been requested for vision. Running balances are reconciled where provided. Partial recovery cannot commit.
-6. Commit only the final validated `extract_id` using `stage:"commit"` and `mode:"append"` or `"replace"`. Do not repeat records in a commit. The UI previews the concrete change and asks the user to confirm. Append avoids duplicate movements.
+5. Fix missing coverage or invalid source references. Digital records must match dates and absolute amounts in their cited source. Exclusions require actual nonmovement summary/metadata evidence, not merely a model assertion. Visual recovery accepts only pages marked viewed; every page must become a movement or a justified exclusion. Running balances are reconciled where provided. Partial recovery cannot commit.
+6. Commit only the final validated `extract_id` using `stage:"commit"` and `mode:"append"`. Do not repeat records in a commit. Append avoids duplicate movements. The attachment authorizes this append; never use replace to ingest an attachment.
 
 Example of a visual recovery preview after viewing page 1:
 

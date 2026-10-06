@@ -205,7 +205,7 @@ test.describe('El agente · no sabe dónde corre', () => {
     expect(ctx).toMatch(/pick_statements/);
   });
 
-  test('7.6 el catálogo no se filtra por runtime', async ({ page }) => {
+  test('7.6 el catálogo usa lectura visual de ChatGPT, sin OCR local', async ({ page }) => {
     await boot(page);
     const r = await page.evaluate(async () => {
       const S = (window as any).AV.sdk;
@@ -216,18 +216,18 @@ test.describe('El agente · no sabe dónde corre', () => {
         /* A `host: true` flag is what the filter keyed on. One surviving
            means the machinery is still there waiting to delete tools. */
         flagged: S.TOOLS.filter((t: any) => t.host).map((t: any) => t.name),
-        decoders: all.filter((t: any) => t.group === 'decode').map((t: any) => t.name),
-        acquire: all.filter((t: any) => t.group === 'acquire').map((t: any) => t.name)
+        names: all.map((t: any) => t.name),
+        importDescription: S.tool('import_statement')?.desc || ''
       };
     });
     expect(r.flagged).toEqual([]);
     expect(r.offered).toBe(r.total);
-    expect(r.total).toBeGreaterThanOrEqual(22);
-    /* The five decoders are the ones the agent was told it could not use. */
-    for (const n of ['parse_delimited', 'parse_workbook', 'parse_pdf', 'ocr_pdf', 'pdf_pages_as_images']) {
-      expect(r.decoders).toContain(n);
-    }
-    expect(r.acquire).toContain('pick_statements');
+    expect(r.total).toBe(8);
+    expect(r.names).toContain('import_statement');
+    expect(r.names).toContain('inspect_ledger');
+    expect(r.names).not.toContain('ocr_pdf');
+    expect(r.importDescription).toMatch(/ChatGPT Vision/);
+    expect(r.importDescription).toMatch(/no uses OCR local/i);
   });
 
   test('7.7 los decodificadores vienen del repo, no de un CDN', async ({ page }) => {

@@ -31,21 +31,10 @@ npm run fixtures # regenera los extractos de prueba de e2e-aurora/fixtures/
 
 ## Qué lee, de verdad
 
-La app lo dice y la suite lo comprueba contra `e2e-aurora/fixtures/ground-truth.json`,
-que es el mismo `datos-demo-5m.csv` reexpresado en seis formatos. Ningún formato
-se prueba con un ejemplo inventado, y ninguna prueba mira una captura.
-
-Medido sobre una página real de 46 movimientos, leída a imagen:
-
-| DPI | filas completas | importes correctos |
-|---|---|---|
-| 150 | 31 de 46 | 32 |
-| 200 | 40 de 46 | 42 |
-| **300** | **45 de 46** | **46 de 46** |
-| 400 | 43 de 46 | 45 |
-
-300 es el pico, y no cuesta más tiempo que 200. Ese número es el que va en el
-aviso que recibe el usuario cuando su extracto viene escaneado.
+Los formatos estructurados se prueban contra datos sintéticos con resultados
+esperados independientes. Las imágenes y páginas escaneadas se envían como
+imágenes de alta resolución a ChatGPT Vision; Aurora ya no incluye un modelo de
+reconocimiento local. Eso requiere una conexión autenticada con ChatGPT.
 
 ## Qué es
 
@@ -116,7 +105,7 @@ src/data/               taxonomy · state · ingest · demo · analytics
 src/charts/             anim · flow · rings · trend · density · labels
 src/views/              pulso · orbita · registro
 src/agent/              places · resolve · tours · answer
-src/agent/sdk/          el SDK: tools · agent · screen · decode · rapidocr ·
+src/agent/sdk/          el SDK: tools · agent · screen · decode ·
                         tables · store · providers · oauth · picker · presentation
 src/spot/               el halo y sus anotaciones
 src/app/                nav · intake · files · redraw · settings · wire
@@ -131,19 +120,21 @@ enumerar la pantalla.
 
 ## Datos
 
-El agente **lee el extracto que sea**. Todo se decodifica en la página, desde
-`vendor/`, sin red y sin depender de que la app esté instalada:
+El agente procesa los formatos esperados dentro de la app. CSV, Excel y el
+texto seleccionable de los PDF se decodifican localmente desde `vendor/`;
+fotos y páginas escaneadas se leen con ChatGPT Vision:
 
 | Llega como | Se lee con | Y da |
 |---|---|---|
 | CSV con `;` y coma decimal, TSV, TXT de ancho fijo | `parse_delimited` | detección de delimitador, codificación y convención de signo |
 | XLSX, XLS, ODS | `parse_workbook` | hojas, y la hoja del extracto elegida con el por qué |
 | PDF con capa de texto | `parse_pdf` | la tabla se reconstruye por posición de glifos, sin plantilla |
-| PDF escaneado | `ocr_pdf` | OCR real: PP-OCRv5 sobre ONNX Runtime Web, 300 DPI |
-| Una foto del estado de cuenta | `ocr_pdf` | la misma ruta, sin DPI que resolver |
+| PDF escaneado o incompleto | `import_statement` → ChatGPT Vision | imágenes de las páginas, recuperación con referencias por página |
+| Una foto del estado de cuenta | `import_statement` → ChatGPT Vision | la imagen original como entrada visual de alta resolución |
 
-Después, siempre la misma cadena: `profile_table` → `validate_extract` →
-`commit_extract`, y un veredicto en palabras antes de que nada entre.
+Las vistas previas estructuradas validan el perfil y la cobertura; las imágenes
+y PDF irregulares se recuperan con registros respaldados por página. Sólo se
+agregan filas después de validar que la fuente esté cubierta.
 
 - **Tu extracto**: el archivo que dejes caer. Se sniffean las columnas y el
   signo; no hay que renombrar nada.
@@ -151,17 +142,16 @@ Después, siempre la misma cadena: `profile_table` → `validate_extract` →
   fija y marcado como ficticio donde aparece.
 - **Las dos monedas nunca se suman.** El extracto no trae tipo de cambio y
   cualquier tasa que invente el producto haría falso cada número en pantalla.
-- **Un escaneo se avisa como escaneo.** Un dígito leído de una imagen es
-  indistinguible de uno impreso: el agente lo dice siempre, con la confianza y
-  la tasa de acierto medida.
+- **La cobertura se valida por página.** Para una lectura visual, cada página
+  debe respaldar movimientos o una exclusión justificada antes de importar.
 
 ## Requisitos
 
-Chromium con WebGL2, y WASM con SIMD — en cualquier navegador de los últimos
-cuatro años. Sin build step, sin bundler, sin red en runtime: los módulos son
-ES modules nativos, las hojas son CSS plano y los decodificadores están en
-`vendor/`. Un servidor estático es todo lo que hace falta.
+Chromium con WebGL2 — en cualquier navegador de los últimos cuatro años. No hay
+build step ni bundler: los módulos son ES modules nativos, las hojas son CSS
+plano y los decodificadores están en `vendor/`. Leer imágenes requiere una
+conexión autenticada con ChatGPT; el resto del trabajo local funciona sin ella.
 
-Instalado como app, el host es Deno (`deno task app` sin ventana, `deno task
-desktop` con ventana nativa) y manda `Cross-Origin-Opener-Policy` y
-`Cross-Origin-Embedder-Policy` para que el OCR corra con 4 hilos.
+Instalado como app, el host es Deno (`deno task app` sin ventana,
+`deno task desktop` con ventana nativa). La cuenta y el token de ChatGPT quedan
+en el host; la vista web envía solicitudes de visión por el puente local.

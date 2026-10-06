@@ -24,7 +24,7 @@ const EXTENSIONS = ['csv', 'tsv', 'txt', 'xlsx', 'xls', 'ods', 'pdf', 'png', 'jp
 /** Los que son texto y se decodifican con la regla de codificación. */
 const TEXT = ['csv', 'tsv', 'txt'];
 
-/** Los que son una fotografía de un estado de cuenta y van al OCR. */
+/** Los que se adjuntan como páginas de imagen para ChatGPT Vision. */
 const IMAGES = ['png', 'jpg', 'jpeg'];
 
 /** Los que son una hoja de cálculo. */

@@ -92,8 +92,7 @@ test('probe · análisis, contenido y borrado acotado', async ({ page }) => {
     /* --- los defectos que reportó una revisión a mano --- */
     R.fixImportPaths = await run('import_paths', { paths:['/no/existe.pdf'] });
     R.fixWrongFile = [
-      await run('parse_workbook', { file_id:'no-such-file' }),
-      await run('ocr_pdf', { file_id:'no-such-file' })
+      await run('parse_workbook', { file_id:'no-such-file' })
     ].map((r: any) => (r.reason_es || '').slice(0, 60));
     const pt = await run('profile_table', { extract_id: run });
     R.fixNoProfile = pt.ok ? 'ok' : pt.reason_es;

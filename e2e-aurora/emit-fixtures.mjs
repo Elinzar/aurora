@@ -151,8 +151,8 @@ const col = (n) => String(n);
 
 /** Helvetica at 7.2pt is a hair under the usual 8pt of a statement, and
  *  7.2pt at 96 DPI is about 9.6 px tall — a real scan of a real page.
- *  Bigger and the detector finds fewer, larger boxes; smaller and the digits
- *  fall below the stroke width the recogniser was trained on. */
+ *  Bigger and the layout becomes cramped; smaller and the digits fall below
+ *  what is legible in the generated statement image. */
 const PDF_FONT_SIZE = 7.2;
 const PDF_LEAD = 9.4;
 
@@ -164,7 +164,7 @@ const PDF_LEAD = 9.4;
  *  Only the LAST column is right-aligned. Right-aligning the last two put
  *  the account and the amount on the same edge, where they printed on top
  *  of each other — which is a broken fixture that looks exactly like a
- *  broken OCR, and cost a full debugging round to tell apart. */
+ *  failed image-reading pass, and cost a full debugging round to tell apart. */
 const COLS = [0.11, 0.42, 0.25, 0.22];
 
 /**
@@ -453,7 +453,7 @@ const truth = {
     income: Number(incomeOf(usd).toFixed(2)),
     spend: Number(spendOf(usd).toFixed(2))
   },
-  /* The first PDF page, which is what the OCR fixture is derived from. */
+  /* The first PDF page, which is also rendered as a vision fixture. */
   pdf: { pages: Math.ceil(uyu.length / PER_PAGE), rows_on_page_one: Math.min(PER_PAGE, uyu.length) },
   files: written
 };

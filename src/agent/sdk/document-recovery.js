@@ -160,5 +160,6 @@ export async function recoverDocument(args={}){
   x.recovery={complete,records:all,excluded:[...allExcluded],file_id:args.file_id,file_name:source.name,source_sha256:sourceSha256,visual:isVisual,missing_source_ids:missing,
     pages:source.pages,viewed_pages:[...viewed].sort((a,b)=>a-b),candidate_source_ids:[...candidateIds]};
   return {ok:true,extract_id:x.id,status:complete?'complete':(missing.length?'needs-coverage':'held'),rows:all.length,institution:institution||null,
-    missing_source_ids:missing,excluded_source_ids:[...allExcluded],candidate_source_ids:[...candidateIds],complete};
+    missing_source_ids:missing,excluded_source_ids:[...allExcluded],candidate_source_ids:[...candidateIds],
+    viewed_pages:[...viewed].sort((a,b)=>a-b),complete};
 }

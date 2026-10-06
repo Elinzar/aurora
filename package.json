@@ -16,7 +16,7 @@
     "audit": "node scripts/dup-audit.mjs",
     "dataset": "node e2e-aurora/emit-dataset.mjs",
     "fixtures": "node e2e-aurora/emit-fixtures.mjs",
-    "test:ocr": "playwright test --config playwright.aurora.config.ts e2e-aurora/ocr.spec.ts",
+    "test:vision": "playwright test --config playwright.aurora.config.ts e2e-aurora/vision-ingestion.spec.ts",
     "test:real": "playwright test --config playwright.aurora.config.ts e2e-aurora/realmodel.spec.ts",
     "test:engine": "playwright test --config playwright.webkit.config.ts"
   },

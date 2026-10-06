@@ -37,6 +37,7 @@ function expectFixture(actual:any[],expected:any[]){
 }
 
 test.beforeEach(async({page})=>{
+  test.skip(process.env.AV_LIVE_DOCUMENTS!=='1','Live model requests are explicitly opt-in.');
   if(process.env.AV_DOCUMENT_TRACE==='1') page.on('request',request=>{
     if(!request.url().endsWith('/api/openai/responses')) return;
     const body=request.postDataJSON();
@@ -147,6 +148,14 @@ test('live Luna imports and categorizes JPEG, CSV, workbook, and PDF sent with n
     av.sdk.configure({model:'gpt-6-luna'});
     (window as any).fileOnlyTurnDone=false;
   });
+  const visionImageCounts:number[]=[];
+  page.on('request',request=>{
+    if(!request.url().endsWith('/api/openai/responses'))return;
+    const body=request.postDataJSON();
+    const count=(body.input||[]).filter((item:any)=>item.role==='user')
+      .flatMap((item:any)=>item.content||[]).filter((item:any)=>item.type==='input_image').length;
+    visionImageCounts.push(count);
+  });
   await page.evaluate(fixtures=>{
     const files=fixtures.map(({name,mime,bytes}:any)=>new File([typeof bytes==='string'?bytes:Uint8Array.from(bytes)],name,{type:mime}));
     (window as any).AV.chat.send({files}).then((result:any)=>{
@@ -156,6 +165,7 @@ test('live Luna imports and categorizes JPEG, CSV, workbook, and PDF sent with n
   await page.waitForFunction(()=>(window as any).fileOnlyTurnDone,null,{timeout:660000});
   const result=await page.evaluate(()=>(window as any).fileOnlyTurn);
   expect(result.ok).toBe(true);
+  expect(visionImageCounts.some(count=>count>0)).toBe(true);
   const imports=result.steps.filter((step:any)=>step.name==='import_statement'&&step.ok&&step.args?.stage==='commit');
   expect(imports).toHaveLength(4);
   expect(new Set(imports.map((step:any)=>step.args.extract_id)).size).toBe(4);

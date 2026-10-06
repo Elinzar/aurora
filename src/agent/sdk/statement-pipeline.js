@@ -8,12 +8,13 @@ import { day0, daySpan, dkey, n0, rowId, sum } from '../../format.js';
 import { setAnalysis, setRecurrences } from '../../views/pulso.js';
 import { redrawAll } from '../../app/redraw.js';
 import { save } from '../../app/wire.js';
-import { ocr, pdfItems, pdfPng, workbook } from './decode.js';
+import { sniffImage, pdfItems, workbook } from './decode.js';
 import { nativeDialog } from './bridge.js';
 import { forgetFiles, pick, stage, staged, take, decodeText } from './picker.js';
 import { banks, committed, dataRows, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
-import { ocrToGrid, pdfToGrid, pickSheet } from './tables.js';
-import { imageDataUri, unb64 } from '../../../shared/bytes.js';
+import { pdfToGrid, pickSheet } from './tables.js';
+import { documentSource, inspectDocument } from './document-source.js';
+import { candidateLine } from './document-recovery.js';
 /* AGENT/SDK/TOOLS */
 
 
@@ -239,7 +240,7 @@ const parse_pdf = { run: async (args) => {
       reason_es:'No pude abrir el PDF: ' + (r.detail || 'puede estar dañado o protegido con contraseña') };
     if(!r.items.length){
       return { ok:false, reason:'scanned', pages:r.pages,
-        reason_es:'Este PDF no tiene texto: es una imagen escaneada. Usá inspect_ledger kind document view image para leer cada página con visión y recuperar los movimientos.' };
+        reason_es:'Este PDF necesita lectura visual de sus páginas con ChatGPT Vision.' };
     }
     const built = pdfToGrid(r.items, { maxPages: args.maxPages });
     return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || src.name || 'PDF', built.grid, {
@@ -247,69 +248,9 @@ const parse_pdf = { run: async (args) => {
     });
   } };
 
-const ocr_pdf = { run: async (args) => {
-    const src = sourceOf(args, ['un PDF escaneado']);
-    if(!src.ok) return src;
-    const r = await ocr(src.bytes, args.pages, args.dpi);
-    if(!r.ok) return { ok:false, reason: r.reason || 'ocr-unavailable',
-      reason_es: r.reason_es || ('No pude correr el OCR: ' + (r.detail || 'motivo desconocido')),
-      missing: r.missing };
-    /* The row assembly lives in tables.js with the rest of the geometry, so
-       the scanned path and the digital path agree on what a cell is. */
-    const flat = [];
-    for(const p of r.pages || []) for(const row of p.rows || []) flat.push(row);
-    const built = ocrToGrid(flat);
-    if(!built.grid.length){
-      /* Three numbers, because "nothing came back" has three different
-         causes and one sentence cannot tell the user which one to act on:
-         no text found at all, boxes found but none legible, or rows found
-         that were not two columns wide. */
-      const how = (r.boxes || 0) === 0
-        ? 'No encontré texto en la imagen. Probá con una página escaneada más nítida, o con inspect_ledger kind document view image.'
-        : (r.lines || 0) === 0
-          ? 'Encontré ' + r.boxes + ' zonas de texto pero no pude leer ninguna. La imagen es de muy baja resolución.'
-          : 'Leí ' + r.lines + ' líneas pero ninguna en dos columnas: este archivo no parece un extracto.';
-      return { ok:false, reason:'empty', reason_es: how, boxes: r.boxes, lines: r.lines };
-    }
-    /* `source` is the file the person recognises, not the kind of file.
-     * `commit_extract` puts it in the header, and it says so: "mostrar
-     * 'arrastrado' cuando dejaron 'arrastrado.xlsx' es una pérdida de
-     * confianza a cambio de nada". Passing 'PDF escaneado' as the source
-     * quietly undid that for every scanned statement — the only format where
-     * the filename is the user's own name for their statement. The kind
-     * travels in `kind` instead, where it is a fact about the read rather
-     * than a substitute for the file. */
-    return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), src.name || 'extracto', built.grid, {
-      kind: 'PDF escaneado',
-      columns: built.columns, meanConf: built.meanConf, ocr: true,
-      /* Reported, so the agent can tell the user what this read was worth
-         *before* the numbers go on screen rather than after. */
-      read: { boxes: r.boxes, lines: r.lines, rows: r.rows, dpi: r.dpi ?? null, threads: r.threads, ms: r.ms },
-      /* This caution is UNCONDITIONAL, and that is the correction. It used to
-         be gated on a confidence below 80, which could never fire: measured on
-         a real page at 300 DPI the mean confidence was 96 while one row in
-         forty-six was still misread, and a wrong row scored 0.89 against 0.96
-         for a right one — close enough that no threshold on the mean
-         separates them. The recogniser does not know it is wrong. A digit read
-         from an image is indistinguishable from one that was printed, so the
-         honest sentence is that this was read at an image and a digit may be
-         off, always, with the confidence and the measured rate attached. */
-      caution: 'Leído a imagen a ' + (r.dpi ?? 'la resolución original') + ' DPI. Confianza ' +
-        built.meanConf + '%: en pruebas, 300 DPI leyó bien 45 de cada 46 filas y los 46 importes, ' +
-        'pero un dígito mal leído es indistinguible de uno bien leído. Revisá los importes antes de confiar en el total.',
-      /* Separately, so a caller can escalate: the reading whose numbers moved
-         most between two reads is the one to look at. */
-      lowConfidence: built.meanConf < 97
-    });
-  } };
-
-
-
 /* This had its own chunked byte-to-base64 loop, identical to the one
    `host/bindings.js` carried and to the one `shared/bytes.js` now owns. Three
    copies of one codec is three places for a RangeError to hide. */
-function bytesToDataUri(bytes){ return imageDataUri(bytes, 'image/png'); }
-
 /* ---------------------------------------------------------------
    C · schema inference
    --------------------------------------------------------------- */
@@ -573,20 +514,65 @@ const clear_extract = { run: async () => {
     return { ok:true, cleared: had, note:'El extracto se borró. La pantalla quedó en vacío.' };
   } };
 
+const VISION_PAGES_PER_TURN = 4;
+
+/** Return source pages as actual model vision inputs. Each included page is
+ * marked viewed here, so source-backed recovery can validate its reference. */
+async function visionPreview(file_id, pages, reason){
+  const source=await documentSource(file_id);
+  if(!source.ok) return source;
+  const requested=Array.from(new Set((pages||[]).map(Number)))
+    .filter(page=>Number.isInteger(page)&&page>=1&&page<=source.pages)
+    .slice(0,VISION_PAGES_PER_TURN);
+  const images=[];
+  for(const page of requested){
+    const inspected=await inspectDocument({file_id,kind:'document',view:'image',page,offset:0,limit:1});
+    if(!inspected.ok) return inspected;
+    images.push(...(inspected._images||[]));
+  }
+  if(!images.length) return {ok:false,reason:'vision-unavailable',reason_es:'No pude preparar páginas del archivo para enviarlas a visión.'};
+  const remaining=Array.from({length:source.pages},(_,i)=>i+1).filter(page=>!requested.includes(page));
+  return {
+    ok:true,stage:'vision',visionRequired:true,file_id,name:source.name,kind:source.kind,
+    pages:source.pages,imagePages:requested,nextPages:remaining,
+    reason_es:reason||'Leé las páginas adjuntas con visión y recuperá los movimientos visibles.',
+    next:remaining.length
+      ? 'Leé visualmente estas páginas y después inspeccioná cada página pendiente con inspect_ledger kind document, view image y page. Recuperá registros con source_ids pN; complete:true sólo cuando todas las páginas estén revisadas.'
+      : 'Leé visualmente las páginas adjuntas y recuperá todos los movimientos con records, source_ids pN y complete:true. Excluí explícitamente páginas revisadas que no tengan movimientos.',
+    _images:images
+  };
+}
+
 async function ingestById(file_id){
   const src = take(file_id);
   if(!src.ok) return src;
+
+  if(sniffImage(src.bytes)) return await visionPreview(file_id,[1],
+    'Este archivo es una imagen. La adjunté directamente a ChatGPT Vision; transcribí todos los movimientos visibles, identificá la institución y recuperá las filas con referencia p1.');
 
   const kind = (src.name.split('.').pop() || '').toLowerCase();
   const decoder = (kind === 'pdf')
     ? parse_pdf
     : ((kind === 'xlsx' || kind === 'xls' || kind === 'ods') ? parse_workbook : parse_delimited);
 
-  let read = /\.(png|jpe?g|webp|bmp)$/i.test(src.name) ? await ocr_pdf.run({ file_id, name:src.name }) : await decoder.run({ file_id, name:src.name });
-  if(read.reason === 'scanned') read = await ocr_pdf.run({ file_id, name:src.name, pages:Array.from({ length:read.pages || 1 }, (_,index) => index + 1) });
+  const read = await decoder.run({ file_id, name:src.name });
+  if(read.reason === 'scanned') return await visionPreview(file_id,
+    Array.from({ length:read.pages || 1 }, (_,index) => index + 1),
+    'Este PDF no tiene texto seleccionable. Sus páginas se adjuntaron directamente a ChatGPT Vision para recuperar los movimientos.');
   if(read.ok === false) return Object.assign({ stage:'decode' }, read);
   const profile = await profile_table.run({ extract_id: read.extract_id });
   const verdict = await validate_extract.run({ extract_id: read.extract_id });
+  if(kind==='pdf'){
+    const source=await documentSource(file_id);
+    if(source.ok){
+      const candidates=source.lines.filter(candidateLine).length;
+      const parsed=Number(verdict.rows||read.rows||0);
+      if(verdict.verdict!=='sí'||candidates>parsed){
+        return await visionPreview(file_id,Array.from({length:source.pages},(_,index)=>index+1),
+          `La lectura tabular del PDF no quedó completa (${parsed} movimientos interpretados frente a ${candidates} líneas candidatas). Revisá visualmente las páginas adjuntas con ChatGPT Vision y recuperá todos los movimientos; no aceptes esta vista tabular parcial.`);
+      }
+    }
+  }
   return {
     ok:true, extract_id: read.extract_id, name: src.name, kind,
     rows: verdict.rows || read.rows, decodedLines:read.lines, columns: read.columns,

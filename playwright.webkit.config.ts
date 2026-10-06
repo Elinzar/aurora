@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
  * ------------------------------------------------------------
  * Chromium es el motor con el que corre casi toda la suite, y por eso
  * casi nada de lo que se rompe lo ve. `deno desktop` no usa Chromium:
- * laufey es **WebKitGTK**. Los dos bugs más caros de este repo —el OCR
+ * laufey es **WebKitGTK**. Los dos bugs más caros de este repo —un decodificador
  * muerto por la CSP, y los `getContext('webgl2')` que devolvían null en
  * silencio— eran indistinguibles en Chromium yisdiction en WebKit.
  *

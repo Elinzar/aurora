@@ -3,8 +3,8 @@
    The instrument's voice when something goes wrong.
 
    WHY THIS EXISTS. Three of the four bugs that reached the installed
-   app were invisible there and obvious here: the OCR blocked by CSP,
-   the roots pointing at the wrong directory, and a window that
+   app were invisible there and obvious here: a local decoder blocked
+   by CSP, roots pointing at the wrong directory, and a window that
    reloaded itself 153 times. In a browser a console exists. In a
    `deno desktop` window there is nothing — no devtools wired to a
    terminal, no console anyone reads — so a thrown error renders an

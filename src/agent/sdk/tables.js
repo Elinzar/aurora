@@ -194,45 +194,6 @@ function pdfToGrid(items, opts){
 }
 
 /* ---------------------------------------------------------------
-   OCR
-   --------------------------------------------------------------- */
-const OCR_SPLIT = /\s{2,}/;
-
-/**
- * OCR lines → a grid.
- *
- * The column rule is runs of two or more spaces, which is how tesseract.js
- * renders a gap between detected text blocks. A single space inside
- * "SUPERMERCADO DISCO" is not a boundary, and splitting on it turns one
- * merchant into two columns — which then reads as a description with a
- * mysterious numeric tail.
- *
- * @param {{cells: string[], conf?: number}[]} rows
- */
-function ocrToGrid(rows){
-  const grid = [];
-  let conf = 0, n = 0;
-  for(const r of rows || []){
-    const cells = Array.isArray(r.cells) ? r.cells : [];
-    if(!cells.length) continue;
-    const clean = cells.map(c => String(c).trim()).filter(Boolean);
-    if(!clean.length) continue;
-    grid.push(clean);
-    if(typeof r.conf === 'number'){ conf += r.conf; n++; }
-  }
-  if(grid.length){
-    const w = Math.max.apply(null, grid.map(r => r.length));
-    for(const r of grid) while(r.length < w) r.push('');
-  }
-  /* A percentage. Row confidences are probabilities, and this is compared
-     against 80 by the tool that decides whether to warn the user, and
-     printed as `La confianza del OCR es N%`. Rounding a probability to an
-     int gives 0 or 1, which is below 80 for every scan ever read — so this
-     warning used to be unconditional. */
-  return { grid, columns: grid.length ? grid[0].length : 0, meanConf: n ? Math.round(conf / n * 100) : 0 };
-}
-
-/* ---------------------------------------------------------------
    Choosing among sheets, and saying how sure we are
    --------------------------------------------------------------- */
 const DIGIT = /[\d.,]/;
@@ -290,4 +251,4 @@ function countMatches(grid, rx){
   return n;
 }
 
-export { DATELIKE, NUMLIKE, cellsOf, cluster, columnsOf, countMatches, median, ocrToGrid, pdfToGrid, pickSheet, rowsOf, tabularity };
+export { DATELIKE, NUMLIKE, cellsOf, cluster, columnsOf, countMatches, median, pdfToGrid, pickSheet, rowsOf, tabularity };

@@ -20,6 +20,10 @@ A self-contained Deno desktop app for Linux and Windows, with a responsive anima
 ## Existing tool inventory (before replacement)
 27 tools: analyze, query, explain_category; pick_statements, import_paths, list_extracts; parse_delimited, parse_workbook, parse_pdf, ocr_pdf, pdf_pages_as_images; profile_table, apply_mapping, save_bank_mapping; validate_extract, commit_extract; export_rows, clear_extract, forget; find_targets, describe_target, highlight, navigate, set_range, set_currency, set_setting; walkthrough.
 
+Image-reader decision: the local OCR/ONNX implementation was removed. Images
+and scanned or incomplete PDF pages use ChatGPT Vision through the authenticated
+Responses provider; digital PDF text, CSV and workbooks remain locally parsed.
+
 ## Proposed catalog
 1. `import_statement`: select/staged/pasted file → decode, profile, map, validate; explicit commit stage, append or replace.
 2. `inspect_ledger`: data overview, grouping, row search, category explanation and screen target discovery.

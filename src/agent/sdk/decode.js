@@ -1,18 +1,15 @@
 /* AGENT/SDK/DECODE */
 
-/* The OCR pipeline lives next door: three ONNX models and the decoding that
-   goes with them. It is imported as a namespace because it is loaded
-   lazily, and an import of a binding from a module that has side effects
-   would run it at boot. */
-import * as ro from './rapidocr.js';
-
 /* ================================================================
    DECODING, IN THE RUNTIME THAT IS RUNNING
    ------------------------------------------------------------
    A bank statement arrives as one of five shapes: a delimited text
-   file, a workbook, a digital PDF, a scanned PDF, or an image. All
-   five are decoded here, in the page, from `vendor/` — with no
+   file, a workbook, a digital PDF, a scanned PDF, or an image. Text,
+   tables and workbooks are decoded here, in the page, from `vendor/` — with no
    dependency on a host process, a window, or a network.
+
+   Photographs and scanned PDF pages go to ChatGPT Vision as image inputs.
+   Aurora does not bundle a second image-recognition model.
 
    That is the change that decides whether this is an agent or a
    report. Previously the decoders lived in the Deno host, which meant
@@ -59,8 +56,7 @@ async function present(rel){
 
 /** SheetJS is UMD: it attaches to `window` and cannot be `import()`ed. So it
  *  is loaded as a script, once, and read off the global — the same shape a
- *  CDN build would have had. onnxruntime is a real ES module, so it is
- *  imported; see `rapidocr.js` for the rest of the OCR pipeline. */
+ *  CDN build would have had. */
 function script(rel, globalName){
   if(!LOADING[rel]){
     LOADING[rel] = new Promise((resolve, reject) => {
@@ -99,15 +95,10 @@ function pdfjs(){
 }
 
 /** Report what is missing, in a sentence a person can act on. */
-async function inventory(){
+async function decoderInventory(){
   const rows = [
     ['hojas de cálculo (XLSX, XLS, ODS)', 'xlsx/xlsx.full.min.js'],
-    ['PDF con texto', 'pdfjs/pdf.min.mjs'],
-    ['PDF escaneado (OCR)', 'rapidocr/ort.bundle.min.mjs'],
-    ['OCR · detector', 'rapidocr/models/det.onnx'],
-    ['OCR · reconocedor', 'rapidocr/models/rec.onnx'],
-    ['OCR · diccionario', 'rapidocr/models/latin_dict.txt'],
-    ['OCR · runtime', 'rapidocr/ort-wasm-simd-threaded.wasm']
+    ['PDF con texto e imágenes', 'pdfjs/pdf.min.mjs']
   ];
   const out = [];
   for(const [what, file] of rows){
@@ -163,7 +154,7 @@ async function pdfItems(bytes){
 }
 
 /* ---------------------------------------------------------------
-   PDF · pages as images, for OCR and for a model with eyes
+   PDF · pages as images for ChatGPT Vision
    --------------------------------------------------------------- */
 
 /** PDF user space is 72 units to the inch; that ratio is the whole of the
@@ -190,9 +181,8 @@ async function pdfPng(bytes, pages, dpi){
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
       const ctx = canvas.getContext('2d', { alpha: false });
-      /* White, not transparent. A bank statement is black ink on white, and
-         tesseract's binarisation on a transparent canvas silently loses the
-         thin strokes — which is exactly the digits. */
+      /* White, not transparent. Scanned statements commonly have a white
+         paper background; preserve it in the image sent for vision. */
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport }).promise;
@@ -216,7 +206,7 @@ async function pdfPng(bytes, pages, dpi){
 }
 
 /* ---------------------------------------------------------------
-   OCR · the scanned statement
+   Image formats
    --------------------------------------------------------------- */
 
 /** Image magic numbers, so a photograph is recognised as one. "Any
@@ -231,63 +221,6 @@ function sniffImage(bytes){
   if(starts([0x49, 0x49, 0x2A, 0x00]) || starts([0x4D, 0x4D, 0x00, 0x2A])) return 'image/tiff';
   if(starts([0x52, 0x49, 0x46, 0x46]) && b[8] === 0x57) return 'image/webp';
   return null;
-}
-
-/* 300, not the usual 200. Measured on a real statement page, reading the
-   same 46 rows at four rasterisations:
-
-     150 DPI → 31 of 46 rows read correctly
-     200 DPI → 40 of 46
-     300 DPI → 45 of 46   ← 46 of 46 amounts, every one of them
-     400 DPI → 43 of 46
-
-   At 150 a 7.2 pt row of digits is about 15 px tall and the gaps inside a
-   figure close up; at 400 the page is 3300×4670 and the detector finds the
-   same 191 boxes with slightly worse crops, because a line that large no
-   longer fits the recogniser's 48 px height without being scaled back down
-   anyway. 300 is the peak, and it costs no more wall clock than 200 —
-   which surprised me and is why it is worth recording rather than
-   assuming. */
-const OCR_DPI = 300;
-
-/**
- * @param {Uint8Array} bytes a PDF, or a photograph of one
- * @param {number[]} [pages]
- * @param {number} [dpi]
- * @returns {Promise<any>}
- */
-async function ocr(bytes, pages, dpi){
-  const wanted = (pages && pages.length ? pages : [1]);
-  const image = sniffImage(bytes);
-  let paged = [];
-  if(image){
-    /* A photo is one page and the DPI argument is meaningless — there are
-       no page units to resolve. Resampling it here would only throw away
-       detail the detector is about to give back. */
-    const one = await ro.pixelsOf(bytes, image);
-    const r = await ro.read([one]);
-    if(!r.ok) return Object.assign({}, r, { missing: await inventory() });
-    return {
-      ok: true, source: 'imagen',
-      pages: [{ page: 1, rows: r.pages[0].rows, boxes: r.pages[0].boxes, lines: r.pages[0].lines, ms: r.pages[0].ms }],
-      boxes: r.boxes, lines: r.lines, rows: r.rows,
-      meanConf: r.meanConf, ms: r.ms, threads: ro.capability().threads, dpi: null
-    };
-  }
-  const useDpi = dpi || OCR_DPI;
-  const raster = await pdfPng(bytes, wanted, useDpi);
-  if(!raster.ok) return raster;
-  for(const img of raster.images) paged.push(await ro.pixelsOf(img.png));
-  const r = await ro.read(paged);
-  if(!r.ok) return Object.assign({}, r, { missing: await inventory() });
-  return {
-    ok: true, source: 'pdf',
-    pages: r.pages.map((p, i) => ({
-      page: raster.images[i].page, rows: p.rows, boxes: p.boxes, lines: p.lines, ms: p.ms
-    })),
-    boxes: r.boxes, lines: r.lines, rows: r.rows,
-    meanConf: r.meanConf, ms: r.ms, threads: ro.capability().threads, dpi: useDpi
-  };
 }
 
 /* ---------------------------------------------------------------
@@ -329,5 +262,4 @@ async function workbook(bytes){
   return { ok: true, sheets };
 }
 
-export { sniffImage, inventory, ocr, pdfItems, pdfPng, scaleOf, workbook, xlsx as sheetjs };
-export { capability as ocrCapability, warm as ocrWarm } from './rapidocr.js';
+export { decoderInventory, sniffImage, pdfItems, pdfPng, scaleOf, workbook, xlsx as sheetjs };
