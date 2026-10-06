@@ -1,0 +1,3 @@
+PLAN DE PRUEBAS
+Llamar al proveedor los lunes.
+No hay cuenta, fecha de movimiento ni moneda.

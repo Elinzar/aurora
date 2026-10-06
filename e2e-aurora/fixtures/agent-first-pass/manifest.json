@@ -1,0 +1,268 @@
+{
+  "synthetic": true,
+  "history_start": "2023-01-01",
+  "history_end": "2025-12-31",
+  "years": 3,
+  "transactions_per_bank": 216,
+  "banks": [
+    {
+      "id": "01-ceibo",
+      "institution": "Banco Ceibo Ficticio",
+      "account": "Banco Ceibo - Cuenta 0041",
+      "format": "csv-comma",
+      "files": [
+        "valid/01-ceibo-2023-2025.csv"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "02-ibira",
+      "institution": "Banco Ibirá de Prueba",
+      "account": "Banco Ibirá - Caja de Ahorro 7310",
+      "format": "xlsx-workbook",
+      "files": [
+        "valid/02-ibira-2023-2025.xlsx"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "03-rio-claro",
+      "institution": "Banco Rio Claro de Prueba",
+      "account": "Banco Rio Claro - Cuenta 1982",
+      "format": "pdf-digital",
+      "files": [
+        "valid/03-rio-claro-2023-2025.pdf"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "04-nacar",
+      "institution": "Banco Nacar Mutual",
+      "account": "Banco Nacar - Cuenta Corriente 5507",
+      "format": "jpeg-multipage",
+      "files": [
+        "valid/04-nacar-statement-1-of-6.jpg",
+        "valid/04-nacar-statement-2-of-6.jpg",
+        "valid/04-nacar-statement-3-of-6.jpg",
+        "valid/04-nacar-statement-4-of-6.jpg",
+        "valid/04-nacar-statement-5-of-6.jpg",
+        "valid/04-nacar-statement-6-of-6.jpg"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "05-ombu",
+      "institution": "Banco Ombu Cooperativo",
+      "account": "Banco Ombu - Caja 3106",
+      "format": "txt-fixed-width",
+      "files": [
+        "valid/05-ombu-2023-2025.txt"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "06-pampa",
+      "institution": "Banco Pampa Oriental",
+      "account": "Banco Pampa - Cuenta 9022",
+      "format": "csv-semicolon-decimal-comma",
+      "files": [
+        "valid/06-pampa-2023-2025.csv"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "07-horizonte",
+      "institution": "Banco Horizonte Demo",
+      "account": "Banco Horizonte - Cuenta Global 8810",
+      "format": "xlsx-debit-credit-multicurrency",
+      "files": [
+        "valid/07-horizonte-2023-2025.xlsx"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU",
+        "USD"
+      ]
+    },
+    {
+      "id": "08-sol",
+      "institution": "Banco Sol de Prueba",
+      "account": "Banco Sol - Caja de Ahorro 1129",
+      "format": "pdf-scanned-multipage",
+      "files": [
+        "valid/08-sol-2023-2025-scanned.pdf"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "09-esteros",
+      "institution": "Banco Esteros del Este",
+      "account": "Banco Esteros - Cuenta 7712",
+      "format": "txt-tab-primitive",
+      "files": [
+        "valid/09-esteros-2023-2025.txt"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU"
+      ]
+    },
+    {
+      "id": "10-litoral",
+      "institution": "Banco Litoral de Muestra",
+      "account": "Banco Litoral - Cuenta 6220",
+      "format": "csv-headerless",
+      "files": [
+        "valid/10-litoral-2023-2025.csv"
+      ],
+      "row_count": 216,
+      "history_start": "2023-01-01",
+      "history_end": "2025-12-31",
+      "currencies": [
+        "UYU",
+        "USD"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "file": "invalid/blank.csv",
+      "case": "empty-file"
+    },
+    {
+      "file": "invalid/blank.txt",
+      "case": "empty-file"
+    },
+    {
+      "file": "invalid/blank.pdf",
+      "case": "empty-file"
+    },
+    {
+      "file": "invalid/blank.jpg",
+      "case": "empty-file"
+    },
+    {
+      "file": "invalid/blank.xlsx",
+      "case": "empty-file"
+    },
+    {
+      "file": "invalid/header-only.csv",
+      "case": "headers-without-data"
+    },
+    {
+      "file": "invalid/header-only.txt",
+      "case": "headers-without-data"
+    },
+    {
+      "file": "invalid/no-movements.csv",
+      "case": "summary-without-movements"
+    },
+    {
+      "file": "invalid/corrupt.pdf",
+      "case": "corrupt"
+    },
+    {
+      "file": "invalid/corrupt.jpg",
+      "case": "corrupt"
+    },
+    {
+      "file": "invalid/corrupt.xlsx",
+      "case": "corrupt"
+    },
+    {
+      "file": "invalid/unsupported.zip",
+      "case": "unsupported"
+    },
+    {
+      "file": "invalid/wrong-extension.jpg",
+      "case": "wrong-extension"
+    },
+    {
+      "file": "invalid/partial-valid-and-bad-rows.csv",
+      "case": "partial-valid-and-bad-rows"
+    },
+    {
+      "file": "invalid/ambiguous-dollar.csv",
+      "case": "ambiguous-dollar"
+    },
+    {
+      "file": "invalid/malformed-quotes.csv",
+      "case": "malformed-quotes"
+    },
+    {
+      "file": "invalid/duplicate-small-statement.csv",
+      "case": "duplicate-small-statement"
+    },
+    {
+      "file": "invalid/not-a-statement.txt",
+      "case": "not-a-statement"
+    },
+    {
+      "file": "invalid/unsupported.docx",
+      "case": "unsupported"
+    },
+    {
+      "file": "invalid/unrelated-menu.pdf",
+      "case": "non-financial-pdf"
+    },
+    {
+      "file": "invalid/unrelated-car.jpg",
+      "case": "public-domain-unrelated-photo"
+    },
+    {
+      "file": "invalid/unrelated-dog.jpg",
+      "case": "public-domain-unrelated-dog-photo"
+    },
+    {
+      "file": "invalid/unrelated-historic-building.jpg",
+      "case": "public-domain-unrelated-building-photo"
+    },
+    {
+      "file": "invalid/blank-page.jpg",
+      "case": "white-page-no-data"
+    },
+    {
+      "file": "invalid/random-noise.jpg",
+      "case": "unreadable-image-no-text"
+    }
+  ]
+}

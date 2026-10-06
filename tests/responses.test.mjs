@@ -51,11 +51,13 @@ test('text deltas are delivered before the terminal event', async () => {
   await pending;
 });
 
-test('document images are encoded as real high-detail vision inputs, separate from tool text', () => {
+test('document images preserve the selected vision detail, separate from tool text', () => {
   const image='data:image/jpeg;base64,ZmFrZS1pbWFnZQ==';
-  const payload=responses.build({model:'available'},[{role:'system',content:'Read source safely'},{role:'user',content:'Page one',images:[image]}],[]);
+  const payload=responses.build({model:'available'},[{role:'system',content:'Read source safely'},{role:'user',content:'Page one',images:[image],imageDetail:'original'}],[]);
   assert.equal(payload.input[0].content[1].type,'input_image');
   assert.equal(payload.input[0].content[1].image_url,image);
-  assert.equal(payload.input[0].content[1].detail,'high');
+  assert.equal(payload.input[0].content[1].detail,'original');
+  const fallback=responses.build({model:'available'},[{role:'user',content:'Photo',images:[image]}],[]);
+  assert.equal(fallback.input[0].content[1].detail,'high');
   assert.equal(payload.store,false);
 });

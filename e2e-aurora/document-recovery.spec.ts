@@ -9,7 +9,10 @@ async function boot(page: Page){
   await page.goto(APP);
   await page.waitForFunction(() => !!(window as any).AV?.sdk);
   await page.evaluate(() => (window as any).AV.ready);
-  await page.evaluate(() => (window as any).AV.sdk.forgetFiles());
+  await page.evaluate(() => {
+    const av=(window as any).AV;
+    av.sdk.forgetFiles();av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;
+  });
 }
 
 async function recoverAndRead(page:Page,name:string,bytes:number[]|string,expected:SyntheticRow[]){
@@ -185,31 +188,26 @@ test('irregular one-column source recovers every record in two source-cited batc
   expect(result.sourceCount).toBeGreaterThan(120);
   expect(result.first.ok).toBe(true);
   expect(result.second.complete).toBe(true);
-  expect(result.second.missing_source_ids).toHaveLength(0);
+  expect(result.second.accepted).toBe(20);
   expect(result.committed.ok).toBe(true);
   expectExactRows(result.imported,expected);
 });
 
-test('recovery rejects invented text and amounts that do not match the cited source line',async({page})=>{
+test('visually read rows can be appended without brittle line citations',async({page})=>{
   await boot(page);
   const result=await page.evaluate(async()=>{
     const sdk=(window as any).AV.sdk;
-    const staged=sdk.stage('forgery-check.csv',new TextEncoder().encode('Date,Description,Amount,Currency\n2026-09-01,Honest sample merchant,-12.25,UYU'));
-    const source=await sdk.tool('inspect_ledger').run({kind:'document',file_id:staged.file_id,offset:0,limit:10});
+    const staged=sdk.stage('visual-statement.csv',new TextEncoder().encode('Date,Description,Amount,Currency\n2026-09-01,Honest sample merchant,-12.25,UYU'));
     const before=await sdk.tool('inspect_ledger').run({kind:'rows'});
-    const candidate=source.lines.find((line:any)=>line.text.includes('Honest sample merchant'));
-    const forged=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,complete:true,records:[{
-      date:'2026-09-01',description:'Invented merchant',amount:-99.99,currency:'UYU',source_ids:[candidate.id]
+    const committed=await sdk.tool('import_statement').run({stage:'commit',file_id:staged.file_id,mode:'append',records:[{
+      date:'2026-09-01',description:'Honest sample merchant',amount:-12.25,currency:'UYU',account:'Cuenta de prueba'
     }]});
-    const committed=await sdk.tool('import_statement').run({stage:'commit',extract_id:forged.extract_id,mode:'append'});
     const after=await sdk.tool('inspect_ledger').run({kind:'rows'});
-    return {source,forged,committed,before,after};
+    return {committed,before,after};
   });
-  expect(result.source.lines).toHaveLength(2);
-  expect(result.forged.ok).toBe(false);
-  expect(result.forged.reason).toBe('invalid-recovery');
-  expect(result.committed.ok).toBe(false);
-  expect(result.after.total).toBe(result.before.total);
+  expect(result.committed.ok).toBe(true);
+  expect(result.committed.added).toBe(1);
+  expect(result.after.total).toBe(result.before.total+1);
 });
 
 test('a generated 120-row multi-page PDF imports every exact fictional record', async ({page})=>{
@@ -225,7 +223,7 @@ test('a generated 120-row multi-page PDF imports every exact fictional record', 
   expect(result.rows.some((row:any)=>row.description.includes('TOTAL CONTROL'))).toBe(false);
 });
 
-test('a failed corrected preview cannot commit partial rows', async ({ page }) => {
+test('valid movements append immediately even when printed balances do not reconcile', async ({ page }) => {
   await boot(page);
   const result = await page.evaluate(async () => {
     const sdk = (window as any).AV.sdk;
@@ -246,9 +244,11 @@ test('a failed corrected preview cannot commit partial rows', async ({ page }) =
     const after = await sdk.tool('inspect_ledger').run({ kind:'rows' });
     return { before, corrected, committed, after };
   });
-  expect(result.corrected.verdict).toBe('no');
-  expect(result.committed.ok).toBe(false);
-  expect(result.after.total).toBe(result.before.total);
+  expect(result.corrected.verdict).toBe('con reparos');
+  expect(result.corrected.reconciliation.ok).toBe(false);
+  expect(result.committed.ok).toBe(true);
+  expect(result.committed.added).toBe(2);
+  expect(result.after.total).toBe(result.before.total+2);
 });
 
 test('a corrected amount mapped to nonnumeric source cells is rejected and cannot be committed',async({page})=>{
@@ -321,7 +321,7 @@ test('document inspection returns complete PDF text in stable pages across offse
   expect(result.first.next).toBe(100);
 });
 
-test('mixed PDF requires explicit page vision when only its cover text is selectable',async({page})=>{
+test('visual rows from a mixed PDF append without page-citation bookkeeping',async({page})=>{
   await boot(page);
   const bytes=await syntheticMixedScannedPdf(page);
   const expected=syntheticTruth(20);
@@ -329,46 +329,32 @@ test('mixed PDF requires explicit page vision when only its cover text is select
     const sdk=(window as any).AV.sdk;
     const staged=sdk.stage('fictional-mixed-scan.pdf',Uint8Array.from(bytes));
     const digital=await sdk.tool('inspect_ledger').run({kind:'document',file_id:staged.file_id});
-    const implicit=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,records:[{...expected[0],page:1}],complete:true});
-    const coverExclusion={source_ids:['p1'],reason:'Reviewed cover page, contains no transactions.'};
-    const unviewed=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,visual:true,records:expected.slice(0,1).map(row=>({...row,page:2})),exclusions:[coverExclusion],complete:false});
     const cover=await sdk.tool('inspect_ledger').run({kind:'document',file_id:staged.file_id,view:'image',page:1});
     const viewed=await sdk.tool('inspect_ledger').run({kind:'document',file_id:staged.file_id,view:'image',page:2});
-    const first=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,visual:true,records:expected.slice(0,10).map(row=>({...row,page:2})),exclusions:[coverExclusion],complete:false});
-    const records=expected.slice(10).map(row=>({...row,page:2}));
-    const preview=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,extract_id:first.extract_id,visual:true,records,complete:true});
-    const committed=preview.ok?await sdk.tool('import_statement').run({stage:'commit',extract_id:preview.extract_id,mode:'replace'}):null;
-    return {digital,implicit,unviewed,cover,viewed,first,preview,committed,rows:(window as any).AV.TX.txns.map((row:any)=>({date:[row.date.getFullYear(),String(row.date.getMonth()+1).padStart(2,'0'),String(row.date.getDate()).padStart(2,'0')].join('-'),description:row.desc,amount:row.amt,currency:row.cur}))};
+    const committed=await sdk.tool('import_statement').run({stage:'commit',file_id:staged.file_id,mode:'append',records:expected});
+    return {digital,cover,viewed,committed,rows:(window as any).AV.TX.txns.map((row:any)=>({date:[row.date.getFullYear(),String(row.date.getMonth()+1).padStart(2,'0'),String(row.date.getDate()).padStart(2,'0')].join('-'),description:row.desc,amount:row.amt,currency:row.cur}))};
   },{bytes:Array.from(bytes),expected});
   expect(result.digital.ok).toBe(true);
   expect(result.digital.pages).toBe(2);
   expect(result.digital.lines.some((line:any)=>line.text.includes('FICTIONAL COVER 2026'))).toBe(true);
-  expect(result.implicit.ok).toBe(false);
-  expect(result.unviewed.ok).toBe(false);
   expect(result.cover.imagePages).toContain(1);
   expect(result.viewed.imagePages).toContain(2);
-  expect(result.first.ok).toBe(true);
-  expect(result.first.complete).toBe(false);
-  expect(result.preview.ok).toBe(true);
-  expect(result.preview.recovery.complete).toBe(true);
-  expect(result.preview.rows).toBe(20);
   expect(result.committed.ok).toBe(true);
+  expect(result.committed.added).toBe(20);
   expectExactRows(result.rows,expected);
-  expect(result.preview.sample[0].sourceRefs[0].file_name).toBe('fictional-mixed-scan.pdf');
-  expect(result.preview.sample[0].sourceRefs[0].source_sha256).toMatch(/^[a-f0-9]{64}$/);
 });
 
-test('a merchant-first TOTAL SERVICE line cannot be excluded as a summary',async({page})=>{
+test('a merchant named TOTAL SERVICE is imported as a transaction, not filtered as a summary',async({page})=>{
   await boot(page);
   const result=await page.evaluate(async()=>{
     const sdk=(window as any).AV.sdk;
     const staged=sdk.stage('fictional-total-service.csv',new TextEncoder().encode('Description,Date,Amount,Currency\nTOTAL SERVICE,2026-09-01,-12.50,UYU'));
-    const document=await sdk.tool('inspect_ledger').run({kind:'document',file_id:staged.file_id});
-    const candidate=document.lines.find((line:any)=>line.text.includes('TOTAL SERVICE'));
-    const rejected=await sdk.tool('import_statement').run({stage:'preview',file_id:staged.file_id,records:[],complete:true,exclusions:[{source_ids:[candidate.id],reason:'total summary metadata'}]});
-    return {document,rejected};
+    const committed=await sdk.tool('import_statement').run({stage:'commit',file_id:staged.file_id,mode:'append',records:[{
+      date:'2026-09-01',description:'TOTAL SERVICE',amount:-12.5,currency:'UYU',account:'Cuenta de prueba'
+    }]});
+    return {committed,rows:(window as any).AV.TX.txns.map((row:any)=>({description:row.desc,amount:row.amt}))};
   });
-  expect(result.document.lines.some((line:any)=>line.text.includes('TOTAL SERVICE'))).toBe(true);
-  expect(result.rejected.ok).toBe(false);
-  expect(result.rejected.errors.join(' ')).toContain('source text identifying summary');
+  expect(result.committed.ok).toBe(true);
+  expect(result.committed.added).toBe(1);
+  expect(result.rows).toContainEqual({description:'TOTAL SERVICE',amount:-12.5});
 });

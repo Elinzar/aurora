@@ -28,11 +28,11 @@ async function seedRows(page: Page){
 
 const toolNames = (page: Page) => page.evaluate(() => (window as any).AV.sdk.TOOLS.map((tool: any) => tool.name).sort());
 
-test('the public model registry contains exactly the eight supported workflow tools', async ({ page }) => {
+test('the public model registry contains the supported finance and memory tools', async ({ page }) => {
   await boot(page);
   expect(await toolNames(page)).toEqual([
     'categorize_movements', 'configure_view', 'edit_movements', 'export_ledger',
-    'import_statement', 'inspect_ledger', 'present_insight', 'remove_data'
+    'import_statement', 'inspect_ledger', 'manage_memory', 'present_insight', 'remove_data'
   ]);
   expect(await page.evaluate(() => (window as any).AV.sdk.TOOLS.every((tool: any) =>
     typeof tool.run === 'function' && tool.params?.type === 'object' && tool.desc.length > 60

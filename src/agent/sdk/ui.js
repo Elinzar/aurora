@@ -63,22 +63,39 @@ function connectMarkup(){
     '<button class="link askc__swap" type="button" id="ask-open-settings-2">cambiar</button></span></div>';
 }
 async function askConfirm(t, args){
-  const previewArgs = t.name === 'import_statement' ? { ...args, stage:'preview' } : { ...args, preview:true };
-  const preview = await t.run(previewArgs);
+  let preview;
+  let memoryMatches=[];
+  if(t.name==='manage_memory'){
+    if(args.action==='clear') preview=await t.run({action:'list'});
+    else if(args.id){
+      preview=await t.run({action:'list'});
+      memoryMatches=(preview.items||[]).filter(item=>item.id===args.id);
+    } else {
+      preview=await t.run({action:'search',query:args.query||'',type:args.type||''});
+      memoryMatches=preview.items||[];
+    }
+  } else {
+    const previewArgs = t.name === 'import_statement' ? { ...args, stage:'preview' } : { ...args, preview:true };
+    preview = await t.run(previewArgs);
+  }
   if(stopped) return false;
   if(preview?.ok === false || preview?.verdict === 'no'){ push('msg--sys', 'Validación', esc(preview.reason_es || preview.verdict_es || 'No pude validar el cambio.')); return false; }
-  const summary = preview.verdict_es || (preview.matches !== undefined ? preview.matches + ' movimientos seleccionados.' : (preview.sample?.length || 0) + ' cambios para revisar.');
-  const sample = (preview.sample || []).slice(0,6).map(item => {
-    const row = item.before || item;
-    const next = item.after || item;
-    const category = item.proposedCategory || next.category || next.cat;
-    const current = row.category || row.cat || '';
-    const amount = next.amount ?? next.amt;
-    const date = typeof row.date === 'number' ? new Date(row.date).toLocaleDateString('es-UY') : row.date;
-    return esc([date, row.description || row.desc, amount !== undefined ? String(amount) + ' ' + (next.currency || next.cur || '') : '', category && category !== current ? current + ' → ' + category : category].filter(Boolean).join(' · '));
-  }).join('<br>');
+  const summary = t.name==='manage_memory'
+    ? (args.action==='clear' ? `${preview.count||0} recuerdos guardados.` : `${memoryMatches.length} recuerdos seleccionados.`)
+    : preview.verdict_es || (preview.matches !== undefined ? preview.matches + ' movimientos seleccionados.' : (preview.sample?.length || 0) + ' cambios para revisar.');
+  const sample = t.name==='manage_memory'
+    ? memoryMatches.slice(0,6).map(item=>esc(item.title + ' · ' + item.content)).join('<br>')
+    : (preview.sample || []).slice(0,6).map(item => {
+      const row = item.before || item;
+      const next = item.after || item;
+      const category = item.proposedCategory || next.category || next.cat;
+      const current = row.category || row.cat || '';
+      const amount = next.amount ?? next.amt;
+      const date = typeof row.date === 'number' ? new Date(row.date).toLocaleDateString('es-UY') : row.date;
+      return esc([date, row.description || row.desc, amount !== undefined ? String(amount) + ' ' + (next.currency || next.cur || '') : '', category && category !== current ? current + ' → ' + category : category].filter(Boolean).join(' · '));
+    }).join('<br>');
   return new Promise(resolve => {
-    const detail = t.name === 'import_statement' ? 'Cargar el extracto validado (' + esc(args.mode || 'append') + ').' : t.name === 'remove_data' ? 'Borrar los movimientos seleccionados.' : t.name === 'edit_movements' || t.name === 'categorize_movements' ? 'Actualizar los movimientos seleccionados.' : t.name === 'commit_extract'
+    const detail = t.name === 'manage_memory' ? (args.action === 'clear' ? 'Borrar todos los recuerdos persistentes.' : 'Olvidar los recuerdos seleccionados.') : t.name === 'import_statement' ? 'Cargar el extracto validado (' + esc(args.mode || 'append') + ').' : t.name === 'remove_data' ? 'Borrar los movimientos seleccionados.' : t.name === 'edit_movements' || t.name === 'categorize_movements' ? 'Actualizar los movimientos seleccionados.' : t.name === 'commit_extract'
       ? 'Reemplazar el extracto actual con <b>' + esc(String((args && args.extract_id) || '')) + '</b>.'
       : t.name === 'clear_extract'
       ? 'Borrar todos los movimientos cargados.'
@@ -228,7 +245,9 @@ async function runTurn(text, options = {}){
     },
     onStep: ({ call, tool: t, result }) => {
       const key = (t && t.name) || (call && call.name) || '';
-      const name = ({ import_statement:'Leyendo el extracto', inspect_ledger:'Revisando tus movimientos', categorize_movements:'Organizando categorías', edit_movements:'Corrigiendo movimientos', present_insight:'Mostrando la lectura', configure_view:'Preparando la vista', export_ledger:'Exportando el extracto', remove_data:'Borrando la selección' })[key] || 'Revisando';
+      const name = key==='manage_memory'
+        ? ((call.args?.action==='save') ? 'Aprendiendo tus preferencias' : (call.args?.action==='clear'||call.args?.action==='forget') ? 'Olvidando recuerdos' : 'Consultando tu memoria')
+        : ({ import_statement:'Leyendo el extracto', inspect_ledger:'Revisando tus movimientos', categorize_movements:'Organizando categorías', edit_movements:'Corrigiendo movimientos', present_insight:'Mostrando la lectura', configure_view:'Preparando la vista', export_ledger:'Exportando el extracto', remove_data:'Borrando la selección' })[key] || 'Revisando';
       pillBusy(result === undefined ? name : (result && result.ok === false ? name + ' · no se pudo' : name));
       if(result === undefined){
         if(!thinking){ thinking = push('msg--a msg--thinking', 'Aurora', '<span class="thinking-label">Leyendo tus datos</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>'); thinking.setAttribute('role','status'); }

@@ -514,10 +514,9 @@ const clear_extract = { run: async () => {
     return { ok:true, cleared: had, note:'El extracto se borró. La pantalla quedó en vacío.' };
   } };
 
-const VISION_PAGES_PER_TURN = 4;
+const VISION_PAGES_PER_TURN = 1;
 
-/** Return source pages as actual model vision inputs. Each included page is
- * marked viewed here, so source-backed recovery can validate its reference. */
+/** Return source pages as actual model vision inputs. */
 async function visionPreview(file_id, pages, reason){
   const source=await documentSource(file_id);
   if(!source.ok) return source;
@@ -535,10 +534,10 @@ async function visionPreview(file_id, pages, reason){
   return {
     ok:true,stage:'vision',visionRequired:true,file_id,name:source.name,kind:source.kind,
     pages:source.pages,imagePages:requested,nextPages:remaining,
-    reason_es:reason||'Leé las páginas adjuntas con visión y recuperá los movimientos visibles.',
+    reason_es:reason||'Leé las páginas adjuntas y cargá los movimientos visibles.',
     next:remaining.length
-      ? 'Leé visualmente estas páginas y después inspeccioná cada página pendiente con inspect_ledger kind document, view image y page. Recuperá registros con source_ids pN; complete:true sólo cuando todas las páginas estén revisadas.'
-      : 'Leé visualmente las páginas adjuntas y recuperá todos los movimientos con records, source_ids pN y complete:true. Excluí explícitamente páginas revisadas que no tengan movimientos.',
+      ? 'Leé una página por vez. Inspeccioná exactamente una página pendiente con inspect_ledger kind document, view image y page; extraé sus movimientos y acumulalos con import_statement stage preview antes de pasar a la página siguiente.'
+      : 'Leé las páginas adjuntas y cargá todos los movimientos legibles en append.',
     _images:images
   };
 }
@@ -548,9 +547,11 @@ async function ingestById(file_id){
   if(!src.ok) return src;
 
   if(sniffImage(src.bytes)) return await visionPreview(file_id,[1],
-    'Este archivo es una imagen. La adjunté directamente a ChatGPT Vision; transcribí todos los movimientos visibles, identificá la institución y recuperá las filas con referencia p1.');
+    'Este archivo es una imagen. La adjunté directamente a ChatGPT Vision; leé todos los movimientos visibles, identificá la institución y cargalos en el libro.');
 
   const kind = (src.name.split('.').pop() || '').toLowerCase();
+  if(['jpg','jpeg','png'].includes(kind)) return {ok:false,stage:'decode',reason:'unreadable-image',reason_es:'No pude abrir esta imagen. El archivo puede estar vacío o dañado.'};
+  if(!['pdf','xlsx','xls','ods','csv','txt','tsv'].includes(kind)) return {ok:false,stage:'decode',reason:'unsupported-format',reason_es:'Este formato no es compatible. Puedo leer PDF, imágenes, Excel, CSV y TXT.'};
   const decoder = (kind === 'pdf')
     ? parse_pdf
     : ((kind === 'xlsx' || kind === 'xls' || kind === 'ods') ? parse_workbook : parse_delimited);
@@ -558,18 +559,26 @@ async function ingestById(file_id){
   const read = await decoder.run({ file_id, name:src.name });
   if(read.reason === 'scanned') return await visionPreview(file_id,
     Array.from({ length:read.pages || 1 }, (_,index) => index + 1),
-    'Este PDF no tiene texto seleccionable. Sus páginas se adjuntaron directamente a ChatGPT Vision para recuperar los movimientos.');
+    'Este PDF no tiene texto seleccionable. Sus páginas se adjuntaron directamente a ChatGPT Vision para leer y cargar los movimientos.');
   if(read.ok === false) return Object.assign({ stage:'decode' }, read);
   const profile = await profile_table.run({ extract_id: read.extract_id });
   const verdict = await validate_extract.run({ extract_id: read.extract_id });
+  if(!verdict.ok){
+    return {
+      ok:false,stage:'preview',reason:verdict.reason||'invalid-statement',
+      reason_es:verdict.reason_es||'No pude validar la estructura del archivo.',
+      extract_id:read.extract_id,name:src.name,kind,rows:0,
+      next:'Revisá la fuente y, si permite inferir moneda y columnas, corregí con import_statement stage preview usando este extract_id.'
+    };
+  }
   if(kind==='pdf'){
     const source=await documentSource(file_id);
     if(source.ok){
       const candidates=source.lines.filter(candidateLine).length;
       const parsed=Number(verdict.rows||read.rows||0);
-      if(verdict.verdict!=='sí'||candidates>parsed){
+      if(candidates>parsed){
         return await visionPreview(file_id,Array.from({length:source.pages},(_,index)=>index+1),
-          `La lectura tabular del PDF no quedó completa (${parsed} movimientos interpretados frente a ${candidates} líneas candidatas). Revisá visualmente las páginas adjuntas con ChatGPT Vision y recuperá todos los movimientos; no aceptes esta vista tabular parcial.`);
+          `La lectura tabular del PDF quedó incompleta (${parsed} movimientos frente a ${candidates} líneas con fecha e importe). Revisá las páginas adjuntas con ChatGPT Vision y cargá todos los movimientos legibles; usá la vista tabular como ayuda, no como lista completa.`);
       }
     }
   }

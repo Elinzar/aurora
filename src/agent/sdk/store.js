@@ -173,10 +173,13 @@ function rowsOf(id, opts){
     const genericAccount=/^(?:extracto|cuenta(?: del extracto)?|tarjeta|sin cuenta)$/i.test(requestedAccount);
     const rows = applyMapping(prof.rows, prof, Object.assign({},opts||{},{acct:genericAccount?fallbackAccount:(requestedAccount||fallbackAccount)}));
     const datedRows = prof.rows.slice(prof.start).filter(row => parseDate(row[prof.map.date])).length;
-    if(rows.length !== datedRows) return {error:'El archivo tiene ' + datedRows + ' filas con fecha, pero sólo ' + rows.length + ' movimientos interpretados. Revisá las columnas: no importé una parte incompleta.'};
+    /* A damaged or unusual row must not hide every well-formed movement in
+       the same file. Keep the useful rows and report the difference after
+       they are visible in the ledger. */
+    x.rowCoverage={candidateRows:datedRows,parsedRows:rows.length,skippedRows:Math.max(0,datedRows-rows.length)};
     x.rows = rows;
     x.mapping = { map: prof.map, invert: !!(opts && opts.invert) };
-    return { rows, mapping: x.mapping, saved: !!saved };
+    return { rows, mapping: x.mapping, saved: !!saved, rowCoverage:x.rowCoverage };
   } catch (e){
     return { error: (e && e.message) || String(e) };
   }
@@ -232,10 +235,12 @@ function factsOf(id){
   const rows = x.rows || [];
   const p = x.profile;
   const issues = [];
-  if(x.sourceCoverage?.complete===false) issues.push({level:'bad',text:'La fuente original contiene más movimientos que la tabla interpretada. Revisá todas las páginas y hojas.'});
-  if(x.recovery && !x.recovery.complete) issues.push({level:'bad',text:'La recuperación del documento está incompleta. Revisá todas las páginas y cubrí cada movimiento antes de importar.'});
+  if(x.sourceCoverage?.complete===false) issues.push({level:'warn',text:'La lectura automática no confirmó todas las páginas o filas; los movimientos válidos igual se pueden cargar.'});
+  if(x.sourceCoverage?.skipped) issues.push({level:'warn',text:`${x.sourceCoverage.skipped} filas no tenían los campos mínimos para cargarse.`});
+  if(x.rowCoverage?.skippedRows) issues.push({level:'warn',text:`${x.rowCoverage.skippedRows} filas con fecha no se pudieron interpretar como movimiento.`});
+  if(x.importNotes?.length) issues.push({level:'warn',text:`${x.importNotes.length} filas individuales no tenían fecha, concepto, importe o moneda válidos.`});
   const reconciliation = reconcile(x);
-  if(reconciliation && !reconciliation.ok) issues.push({level:'bad',text:'Los movimientos no concuerdan con los saldos en las filas: ' + reconciliation.errors.join(', ') + '.'});
+  if(reconciliation && !reconciliation.ok) issues.push({level:'warn',text:'Los movimientos y los saldos impresos no coinciden en todas las filas; se cargan los movimientos y el saldo queda para revisión.'});
   if(x.profileError) issues.push({ level: 'bad', text: x.profileError });
   if(p){
     for(const role of p.roles){

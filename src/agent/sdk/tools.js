@@ -9,11 +9,12 @@ import { P } from '../../app/prefs.js';
 import { analyze, query, explain_category } from './analysis.js';
 import { pick } from './picker.js';
 import { inspectDocument, documentSource } from './document-source.js';
-import { recoverDocument, candidateLine } from './document-recovery.js';
+import { stageRecords, candidateLine } from './document-recovery.js';
 import { get, reconcile } from './store.js';
 import { describe_settings, find_targets, set_currency, set_range } from './screen.js';
 import { present, configureView } from './presentation.js';
 import { ingestById, commitById, pipelineStatus, previewText, correctMapping, validateStatement, removeRows, eraseLedger, exportLedger } from './statement-pipeline.js';
+import { PROFILE_MEMORY_TYPES, clearProfileMemory, forgetProfileMemory, listProfileMemory, saveProfileMemory, saveProfileMemories, searchProfileMemory } from './profile-memory.js';
 const string = { type:'string' };
 const strings = { type:'array', items:string, maxItems:500 };
 const object = properties => ({ type:'object', properties, additionalProperties:false });
@@ -28,35 +29,48 @@ function select(ids){
 }
 const import_statement = {
   name:'import_statement', group:'ledger',
-  desc:'Cargar movimientos de un extracto completo. stage preview decodifica CSV, Excel y PDF digital. Si adjuntaron una imagen o el PDF necesita recuperación visual, preview entrega páginas como imágenes reales de alta resolución a ChatGPT Vision y devuelve stage vision, imagePages y nextPages; leé las imágenes recibidas inmediatamente y pedí con inspect_ledger kind document, view image, page cada nextPage antes de recuperar. No uses OCR local. Recuperá todos los registros visibles con fecha ISO, description, amount con signo, currency, account (institución/producto identificado en logo o cabecera) y source_ids pN; cada página debe estar vista. Para PDF digital con datos incompletos, usá visual:true y páginas vistas para evitar perder filas. Los lotes de hasta 100 records se acumulan con extract_id y file_id; complete:true sólo cuando cubriste todas las páginas/líneas fuente. exclusions sólo para páginas revisadas sin movimientos o líneas reales de resumen/metadata. Para tablas corregí mapping/invert/acct/cur si hace falta (índices desde cero). No repitas records al confirmar; commit lleva sólo extract_id y mode. Tras validar, commit mode append para incorporar sin duplicados; nunca uses replace por inferencia. El archivo adjunto autoriza el append validado sin pedir otra confirmación. No inventes filas ni cifras; si una transcripción puntual falla validación, inspeccioná la fuente y corregila antes de darla por imposible.',
-  params:object({ stage:{ type:'string', enum:['preview','commit'] }, file_id:string, text:string, extract_id:string, mode:{ type:'string', enum:['append','replace'] }, visual:{type:'boolean'}, mapping:object(Object.fromEntries(['date','desc','amount','credit','debit','balance','direction','cur','acct','originalAmount','notes','counterparty'].map(role=>[role,{type:'integer',minimum:0}]))), records:{type:'array',maxItems:100,items:object({date:string,description:string,amount:{type:'number'},currency:string,account:string,balance:{type:'number'},source_ids:strings,page:{type:'integer',minimum:1}})}, exclusions:{type:'array',maxItems:100,items:object({source_ids:strings,reason:string})}, complete:{type:'boolean'}, start_row:{type:'integer',minimum:0}, header_row:{type:'integer',minimum:-1}, invert:{ type:'boolean' }, acct:string, cur:string }),
+  desc:'Leer y cargar extractos. stage preview + file_id lee CSV/TXT, Excel y PDF digitalmente; imágenes, PDF escaneados o tablas dudosas se entregan como páginas reales a ChatGPT Vision. Inspeccioná cada página visual con inspect_ledger kind document + view image + page antes de enviar filas: la herramienta rechaza registros de páginas no vistas y no acepta páginas vacías que no inspeccionaste. Para cada página vista, extraé filas con fecha, concepto, importe con signo, moneda, cuenta y page; sumalas al mismo extract_id mediante stage preview + file_id + records. Si una página que acabás de mirar realmente no tiene movimientos, incluila en pages_without_movements. Si pending_pages no está vacío, inspeccioná y cargá una sola de esas páginas por vez antes de confirmar. Cuando todas estén cubiertas, hacé stage commit + extract_id + mode append. No cites líneas ni uses IDs de fuente. Para una tabla digital perfilada, commit con el extract_id del preview. Las filas válidas se cargan aunque haya advertencias de saldo o cobertura. Adjuntar un extracto autoriza append sin otra confirmación. Nunca reemplaces el libro por inferencia.',
+  params:object({ stage:{ type:'string', enum:['preview','commit'] }, file_id:string, text:string, extract_id:string, mode:{ type:'string', enum:['append','replace'] }, mapping:object(Object.fromEntries(['date','desc','amount','credit','debit','balance','direction','cur','acct','originalAmount','notes','counterparty'].map(role=>[role,{type:'integer',minimum:0}]))), records:{type:'array',maxItems:500,items:object({date:string,description:string,amount:{type:'number'},currency:string,account:string,page:{type:'integer',minimum:1}})}, pages_without_movements:{type:'array',items:{type:'integer',minimum:1}}, start_row:{type:'integer',minimum:0}, header_row:{type:'integer',minimum:-1}, invert:{ type:'boolean' }, acct:string, cur:string }),
   write:args => args.stage === 'commit',
   opensDialog:args => !args.file_id && !args.text && args.stage !== 'commit' && !args.extract_id,
   run:async args => {
     if(args.stage === 'commit'){
-      const verdict = await validateStatement(args.extract_id);
-      if(!verdict.ok || verdict.verdict === 'no') return { ...verdict, ok:false, reason:'invalid-statement' };
-      const staged = get(args.extract_id);
-      const reconciliation = reconcile(staged);
-      if(reconciliation && !reconciliation.ok) return reason('Los movimientos no concuerdan con los saldos del archivo.');
-      if(!staged?.rows?.length) return reason('No hay movimientos validados para cargar.');
+      let extractId=args.extract_id;
+      let intake={};
+      if(Array.isArray(args.records)){
+        const prepared=await stageRecords(args);
+        if(!prepared.ok)return prepared;
+        extractId=prepared.extract_id;
+        intake={accepted:prepared.accepted,skipped_count:prepared.skipped_count,skipped:prepared.skipped,note_es:prepared.note_es,institution:prepared.institution};
+        if(prepared.requires_more_pages)return {...prepared,ok:false,reason:'pages-pending',reason_es:`La carga queda abierta hasta leer las páginas ${prepared.pending_pages.join(', ')}. Usá inspect_ledger para verlas y acumulá sus filas con stage preview antes de confirmar.`};
+      }
+      if(!extractId) return reason('Necesito el extract_id del archivo leído o sus records junto con file_id.');
+      const staged = get(extractId);
+      if(staged?.sourceCoverage?.requires_more_pages)return {ok:false,reason:'pages-pending',reason_es:`La carga queda abierta hasta leer las páginas ${(staged.sourceCoverage.pending_pages||[]).join(', ')}. Inspeccionalas y agregá sus filas antes de confirmar.`,extract_id:extractId,pending_pages:staged.sourceCoverage.pending_pages,page_count:staged.sourceCoverage.pages};
+      const verdict = await validateStatement(extractId);
+      if(!verdict.ok) return { ...verdict, ok:false, reason:'invalid-statement' };
+      if(!staged?.rows?.length) return {ok:false,reason:'empty-statement',reason_es:'No encontré movimientos válidos para cargar.'};
       const before = TX.demo ? [] : TX.txns.slice();
       // Release only this extract's source bytes. Omitting file_id makes the
       // underlying picker clear every staged attachment, so committing the
       // first of several files makes the remaining files unreadable.
-      const result = await commitById(args.extract_id,{file_id:staged.file_id});
-      if((args.mode || 'append') === 'append' && before.length){
+      const result = await commitById(extractId,{file_id:staged.file_id||args.file_id});
+      if((args.mode || 'append') === 'append'){
         const seen = new Set(before.map(rowId));
-        const imported = TX.txns.filter(row => !seen.has(rowId(row)));
+        const imported=[];
+        for(const row of TX.txns){const id=rowId(row);if(!seen.has(id)){seen.add(id);imported.push(row);}}
         TX.txns = [...before, ...imported]; refresh();
-        return { ...result, added:imported.length, duplicates:staged.rows.length - imported.length, rows:TX.txns.length };
+        return { ...result, ...intake, added:imported.length, duplicates:staged.rows.length-imported.length,
+          rows:TX.txns.length,row_ids:imported.map(rowId),
+          new_rows:imported.map(row=>({id:rowId(row),description:row.desc,category:row.cat,account:row.acct,amount:row.amt,currency:row.cur})) };
       }
-      refresh(); return result;
+      refresh(); return { ...result, ...intake, added:staged.rows.length,row_ids:staged.rows.map(rowId),
+        new_rows:staged.rows.map(row=>({id:rowId(row),description:row.desc,category:row.cat,account:row.acct,amount:row.amt,currency:row.cur})) };
     }
     let preview, sourceFileId=args.file_id;
     if(args.records !== undefined){
-      const recovery=await recoverDocument(args);if(!recovery.ok)return recovery;
-      preview={...recovery,...await validateStatement(recovery.extract_id),recovery};
+      const prepared=await stageRecords(args);if(!prepared.ok)return prepared;
+      preview={...await validateStatement(prepared.extract_id),...prepared};
     } else if(args.extract_id){
       if(args.mapping || args.invert !== undefined || args.acct || args.cur){ const result = await correctMapping(args); if(!result.ok) return result; }
       preview = await validateStatement(args.extract_id);
@@ -74,19 +88,15 @@ const import_statement = {
     }
     const staged = get(preview.extract_id || args.extract_id);
     if(staged && sourceFileId) staged.file_id=sourceFileId;
-    if(staged && staged.file_id && !staged.recovery){
+    if(staged && staged.file_id && !staged.sourceCoverage){
       const source=await documentSource(staged.file_id);
       if(source.ok && source.lines.length){
         const candidates=source.lines.filter(candidateLine);
         staged.sourceCoverage={candidates:candidates.length,parsed:staged.rows?.length||0};
-        if(candidates.length>(staged.rows?.length||0)){
-          preview.verdict='no';preview.verdict_es='Faltan movimientos del documento original; revisá todas las páginas/hojas y recuperá las filas faltantes.';
-          staged.sourceCoverage.complete=false;
-        } else staged.sourceCoverage.complete=true;
+        staged.sourceCoverage.complete=candidates.length<=(staged.rows?.length||0);
       }
     }
     const reconciliation = reconcile(staged);
-    if(reconciliation && !reconciliation.ok){ preview.verdict = 'no'; preview.verdict_es = 'Los importes no concuerdan con los saldos; revisá el mapeo antes de importar.'; }
     preview.reconciliation = reconciliation;
     preview.sourceCoverage=staged?.sourceCoverage || staged?.recovery || null;
     preview.evidence = staged ? { headers:staged.grid[staged.profile?.headerIndex] || [], map:staged.profile?.map, header_row:staged.profile?.headerIndex, start_row:staged.profile?.start, indexing:'zero-based decoded grid; document geometry is a separate source view', metadata:staged.metadata, rawSample:staged.grid.slice(staged.profile?.start || 0, (staged.profile?.start || 0) + 12) } : null;
@@ -96,7 +106,7 @@ const import_statement = {
       return { currency, movements:rows.length, income:cents(rows.filter(row => row.amt > 0)), spending:cents(rows.filter(row => row.amt < 0)), net:cents(rows) };
     });
     delete preview.incomeTotal; delete preview.spendTotal; delete preview.total;
-    return { ...preview, currencyTotals, sample:staged?.rows?.slice(0,12).map(snapshot), next:preview.stage==='vision'?preview.next:(preview.verdict==='no'||!preview.ok?'Revisá la fuente; para corregir mapping usá los índices de inspect_ledger kind statement, o recuperá records desde kind document.':'Si el archivo fue adjuntado y la validación está completa, llamá import_statement stage commit con este extract_id y mode append; categorizá después sólo los IDs que se acaban de agregar.') };
+    return { ...preview, currencyTotals, sample:staged?.rows?.slice(0,12).map(snapshot), next:preview.stage==='vision'?preview.next:staged?.sourceCoverage?.requires_more_pages?`Inspeccioná las páginas ${staged.sourceCoverage.pending_pages.join(', ')} y acumulá sus filas con import_statement stage preview, file_id y extract_id ${staged.id}. No confirmes todavía.`:(staged?.rows?.length?'Llamá ahora import_statement stage commit con este extract_id y mode append. Las advertencias no impiden cargar las filas válidas. Después categorizá todas las filas nuevas.':'Si no se detectaron filas, revisá el archivo y explicá brevemente qué información falta.') };
   }
 };
 const inspect_ledger = {
@@ -124,23 +134,26 @@ const inspect_ledger = {
 };
 const categorize_movements = {
   name:'categorize_movements', group:'ledger',
-  desc:'Asignar categorías de texto libre a IDs exactos o a comercios que coinciden con contains. Las categorías “Otros” y “Otros ingresos” que vienen del clasificador de importación son provisionales: revisá cada fila nueva y reemplazalas cuando haya pistas. Para clasificar movimientos recién importados, leé inspect_ledger kind rows con paginación y enviá assignments por lotes de hasta 500 filas usando row_ids reales (no contains). Elegí etiquetas útiles según descripción, comercio y contexto; un crédito positivo con comercio puede llevar una etiqueta de crédito ligada a ese rubro, sin inventar si fue devolución. Reutilizá categorías existentes cuando encajen y creá una nueva si ayuda. No cambies importe, moneda ni fecha. La autorización del adjunto cubre sólo filas agregadas desde ese adjunto; otros cambios mantienen su confirmación visible.',
+  desc:'Asignar a cada movimiento una categoría de texto libre elegida por vos, usando su concepto, comercio, signo y preferencias guardadas. Tras un append, usá los row_ids/new_rows devueltos por import_statement y agrupá todos los IDs por categoría en una llamada (hasta 500). Reemplazá categorías provisionales como Otros cuando haya una clase defendible. Una fila inválida no cancela las demás: la respuesta incluye updated_row_ids y skipped_count. No cambies fecha, importe ni moneda.',
   params:object({ assignments:{ type:'array', maxItems:500, items:object({ row_ids:strings, contains:string, category:string }) }, preview:{ type:'boolean' } }),
   write:args => args.preview !== true,
   run:async args => {
     if(!Array.isArray(args.assignments) || !args.assignments.length || args.assignments.length > 500) return reason('Necesito asignaciones de categorías.');
-    const updates = new Map();
+    const updates = new Map(), skipped=[];
     for(const assignment of args.assignments){
       const category = String(assignment.category || '').trim();
-      if(!category || category.length > 80) return reason('La categoría debe tener entre 1 y 80 caracteres.');
-      const rows = assignment.row_ids ? select(assignment.row_ids) : assignment.contains?.trim() ? TX.txns.filter(row => row.desc.toLowerCase().includes(assignment.contains.toLowerCase())) : null;
-      if(!rows?.length) return reason('La selección no coincide con movimientos.');
+      if(!category || category.length > 80){skipped.push({reason:'categoría vacía o demasiado larga'});continue;}
+      const requested=Array.isArray(assignment.row_ids)?assignment.row_ids.map(String):[];
+      const rows=requested.length?TX.txns.filter(row=>requested.includes(rowId(row))):assignment.contains?.trim()?TX.txns.filter(row=>row.desc.toLowerCase().includes(assignment.contains.toLowerCase())):[];
+      if(!rows.length){skipped.push({reason:'ningún ID coincide'});continue;}
+      if(requested.length>rows.length) skipped.push({reason:`${requested.length-rows.length} IDs no coinciden`});
       for(const row of rows) updates.set(row, category);
     }
+    if(!updates.size) return {ok:false,reason:'no-matching-rows',reason_es:'No encontré movimientos válidos para categorizar.',skipped_count:skipped.length};
     const sample = [...updates].slice(0,12).map(([row,category]) => ({ ...snapshot(row), proposedCategory:category }));
     if(args.preview) return { ok:true, preview:true, matches:updates.size, sample };
     for(const [row,category] of updates) row.cat = category;
-    refresh(); return { ok:true, updated:updates.size, sample };
+    refresh(); return { ok:true, updated:updates.size,updated_row_ids:[...updates.keys()].map(rowId),skipped_count:skipped.length,sample };
   }
 };
 const edit_movements = {
@@ -194,9 +207,33 @@ const remove_data = {
     return removeRows({ row_ids:args.row_ids, dryRun:args.preview === true, confirmed:true });
   }
 };
-export const TOOLS = [import_statement, inspect_ledger, categorize_movements, edit_movements, present_insight, configure_view, export_ledger, remove_data];
+const manage_memory = {
+  name:'manage_memory', group:'memory',
+  desc:'Consultar y mantener la memoria local cifrada de preferencias, reglas de categorización, patrones agregados y formatos de extracto. action search busca recuerdos relevantes; list permite revisarlos; save acepta items para guardar/actualizar de 1 a 32 aprendizajes en una sola escritura (o los campos individuales para uno); forget elimina por id o texto; clear borra toda la memoria y requiere confirmación. Agrupá en un save los aprendizajes de una tanda de archivos. Indicá basis (client_stated, correction, verified_document o repeated_observation), evidence_count y periods_observed. Guardá aprendizajes reutilizables y respaldados, nunca filas, archivos, números de cuenta/tarjeta, transacciones ni importes exactos.',
+  params:object({ action:{type:'string',enum:['search','list','save','forget','clear']}, query:string, id:string,
+    type:{type:'string',enum:PROFILE_MEMORY_TYPES}, title:string, content:string,
+    confidence:{type:'string',enum:['low','medium','high']}, basis:{type:'string',enum:['client_stated','correction','verified_document','repeated_observation']}, evidence_count:{type:'integer',minimum:1,maximum:10000}, periods_observed:{type:'integer',minimum:1,maximum:1000},
+    items:{type:'array',minItems:1,maxItems:32,items:object({type:{type:'string',enum:PROFILE_MEMORY_TYPES},title:string,content:string,confidence:{type:'string',enum:['low','medium','high']},basis:{type:'string',enum:['client_stated','correction','verified_document','repeated_observation']},evidence_count:{type:'integer',minimum:1,maximum:10000},periods_observed:{type:'integer',minimum:1,maximum:1000}})} }),
+  write:args => args.action==='forget'||args.action==='clear',
+  run:async args => {
+    if(args.action==='list') return await listProfileMemory();
+    if(args.action==='search') return await searchProfileMemory(args.query||'',args.type||'');
+    if(args.action==='save'){
+      const normalize=item=>({type:item.type,title:item.title,content:item.content,confidence:item.confidence,basis:item.basis,evidenceCount:item.evidence_count,periodsObserved:item.periods_observed});
+      if(Array.isArray(args.items)) return await saveProfileMemories(args.items.map(normalize));
+      return await saveProfileMemory(normalize(args));
+    }
+    if(args.action==='forget'){
+      if(!args.id&&!String(args.query||'').trim()) return reason('Indicá qué recuerdo querés olvidar.');
+      return await forgetProfileMemory({id:args.id||'',query:args.query||''});
+    }
+    if(args.action==='clear') return await clearProfileMemory();
+    return reason('Elegí una acción válida para administrar la memoria.');
+  }
+};
+export const TOOLS = [import_statement, inspect_ledger, categorize_movements, edit_movements, present_insight, configure_view, export_ledger, remove_data, manage_memory];
 export const BY_NAME = Object.fromEntries(TOOLS.map(tool => [tool.name,tool]));
-export const GROUPS = [['ledger','Tu extracto'],['presentation','Cómo te lo muestro']];
+export const GROUPS = [['ledger','Tu extracto'],['presentation','Cómo te lo muestro'],['memory','Memoria privada']];
 export const REASON_ES = {};
 export const tool = name => BY_NAME[name] || null;
 export const inventoryOf = () => GROUPS.map(([group,label]) => ({ group,label, tools:TOOLS.filter(tool => tool.group === group).map(tool => ({ name:tool.name,write:!!tool.write,desc:tool.desc })) }));

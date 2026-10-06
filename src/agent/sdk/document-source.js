@@ -7,12 +7,42 @@ import { imageDataUri } from '../../../shared/bytes.js';
 const VIEWED = new Map();
 export const viewedPages = file_id => new Set(VIEWED.get(file_id) || []);
 
+async function decodableImage(bytes, mime){
+  const blob=new Blob([bytes],{type:mime});
+  if(typeof createImageBitmap==='function'){
+    let bitmap;
+    try{
+      bitmap=await createImageBitmap(blob);
+      return bitmap.width>0&&bitmap.height>0;
+    }catch{return false;}
+    finally{bitmap?.close();}
+  }
+  return await new Promise(resolve=>{
+    let url='';
+    try{
+      const imageElement=new Image();url=URL.createObjectURL(blob);
+      imageElement.onload=()=>{URL.revokeObjectURL(url);resolve(imageElement.naturalWidth>0&&imageElement.naturalHeight>0);};
+      imageElement.onerror=()=>{URL.revokeObjectURL(url);resolve(false);};
+      imageElement.src=url;
+    }catch{
+      if(url)URL.revokeObjectURL(url);
+      resolve(false);
+    }
+  });
+}
+
 // Source inspection works even when table inference fails. Every line has a
 // stable ID; pagination is explicit, and source contents are untrusted data.
 export async function documentSource(file_id){
   const file=take(file_id);if(!file.ok)return file;
   const image=sniffImage(file.bytes);
-  if(image) return {ok:true,name:file.name,kind:'image',pages:1,lines:[],image,bytes:file.bytes};
+  if(image){
+    if(!await decodableImage(file.bytes,image)) return {
+      ok:false,name:file.name,kind:'image',reason:'unreadable-image',
+      reason_es:'No pude abrir esta imagen. El archivo puede estar vacío o dañado.'
+    };
+    return {ok:true,name:file.name,kind:'image',pages:1,lines:[],image,bytes:file.bytes};
+  }
   if(file.ext==='pdf'){
     const decoded=await pdfItems(file.bytes);if(!decoded.ok)return decoded;
     const lines=[];
@@ -41,7 +71,7 @@ export async function inspectDocument(args){
   if(args.view==='image' || source.kind==='image' || !source.lines.length){
     const page=Math.max(1,Number(args.page)||1);if(page>source.pages)return {ok:false,reason:'bad-page'};
     if(source.image) result._images=[imageDataUri(source.bytes,source.image)];
-    else {const raster=await pdfPng(source.bytes,[page],180);if(!raster.ok)return raster;result._images=raster.images.map(image=>imageDataUri(image.png));}
+    else {const raster=await pdfPng(source.bytes,[page],240);if(!raster.ok)return raster;result._images=raster.images.map(image=>imageDataUri(image.png));}
     result.imagePages=[page];
     const seen=VIEWED.get(args.file_id)||new Set();seen.add(page);VIEWED.set(args.file_id,seen);
   }

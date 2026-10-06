@@ -1,0 +1,217 @@
+DATE        DESCRIPTION                           ACCOUNT                     CURRENCY  AMOUNT  
+2023-01-03  SUPERMERCADO CEIBO ALIMENTOS 001      Banco Ombu - Caja 3106      UYU       -388.84
+2023-01-07  UTE ENERGIA FACTURA 001               Banco Ombu - Caja 3106      UYU       -1266.91
+2023-01-12  FARMACIA DEL PARQUE 001               Banco Ombu - Caja 3106      UYU       -253.18
+2023-01-20  SALARIO FICTICIO EMPRESA 001          Banco Ombu - Caja 3106      UYU       42807.85
+2023-01-24  TRANSPORTE URBANO 001                 Banco Ombu - Caja 3106      UYU       -206.82
+2023-01-27  REINTEGRO SUPERMERCADO CEIBO 001      Banco Ombu - Caja 3106      UYU       53.79
+2023-02-03  SUPERMERCADO CEIBO ALIMENTOS 002      Banco Ombu - Caja 3106      UYU       -389.57
+2023-02-07  UTE ENERGIA FACTURA 002               Banco Ombu - Caja 3106      UYU       -1267.64
+2023-02-12  FARMACIA DEL PARQUE 002               Banco Ombu - Caja 3106      UYU       -253.91
+2023-02-20  SALARIO FICTICIO EMPRESA 002          Banco Ombu - Caja 3106      UYU       42808.58
+2023-02-24  TRANSPORTE URBANO 002                 Banco Ombu - Caja 3106      UYU       -207.55
+2023-02-27  REINTEGRO SUPERMERCADO CEIBO 002      Banco Ombu - Caja 3106      UYU       54.52
+2023-03-03  SUPERMERCADO CEIBO ALIMENTOS 003      Banco Ombu - Caja 3106      UYU       -390.30
+2023-03-07  UTE ENERGIA FACTURA 003               Banco Ombu - Caja 3106      UYU       -1268.37
+2023-03-12  FARMACIA DEL PARQUE 003               Banco Ombu - Caja 3106      UYU       -254.64
+2023-03-20  SALARIO FICTICIO EMPRESA 003          Banco Ombu - Caja 3106      UYU       42809.31
+2023-03-24  TRANSPORTE URBANO 003                 Banco Ombu - Caja 3106      UYU       -208.28
+2023-03-27  REINTEGRO SUPERMERCADO CEIBO 003      Banco Ombu - Caja 3106      UYU       45.28
+2023-04-03  SUPERMERCADO CEIBO ALIMENTOS 004      Banco Ombu - Caja 3106      UYU       -391.03
+2023-04-07  UTE ENERGIA FACTURA 004               Banco Ombu - Caja 3106      UYU       -1269.10
+2023-04-12  FARMACIA DEL PARQUE 004               Banco Ombu - Caja 3106      UYU       -255.37
+2023-04-20  SALARIO FICTICIO EMPRESA 004          Banco Ombu - Caja 3106      UYU       42800.07
+2023-04-24  TRANSPORTE URBANO 004                 Banco Ombu - Caja 3106      UYU       -199.04
+2023-04-27  REINTEGRO SUPERMERCADO CEIBO 004      Banco Ombu - Caja 3106      UYU       46.01
+2023-05-03  SUPERMERCADO CEIBO ALIMENTOS 005      Banco Ombu - Caja 3106      UYU       -391.76
+2023-05-07  UTE ENERGIA FACTURA 005               Banco Ombu - Caja 3106      UYU       -1269.83
+2023-05-12  FARMACIA DEL PARQUE 005               Banco Ombu - Caja 3106      UYU       -246.13
+2023-05-20  SALARIO FICTICIO EMPRESA 005          Banco Ombu - Caja 3106      UYU       42800.80
+2023-05-24  TRANSPORTE URBANO 005                 Banco Ombu - Caja 3106      UYU       -199.77
+2023-05-27  REINTEGRO SUPERMERCADO CEIBO 005      Banco Ombu - Caja 3106      UYU       46.74
+2023-06-03  SUPERMERCADO CEIBO ALIMENTOS 006      Banco Ombu - Caja 3106      UYU       -382.52
+2023-06-07  UTE ENERGIA FACTURA 006               Banco Ombu - Caja 3106      UYU       -1260.59
+2023-06-12  FARMACIA DEL PARQUE 006               Banco Ombu - Caja 3106      UYU       -246.86
+2023-06-20  SALARIO FICTICIO EMPRESA 006          Banco Ombu - Caja 3106      UYU       42801.53
+2023-06-24  TRANSPORTE URBANO 006                 Banco Ombu - Caja 3106      UYU       -200.50
+2023-06-27  REINTEGRO SUPERMERCADO CEIBO 006      Banco Ombu - Caja 3106      UYU       47.47
+2023-07-03  SUPERMERCADO CEIBO ALIMENTOS 007      Banco Ombu - Caja 3106      UYU       -383.25
+2023-07-07  UTE ENERGIA FACTURA 007               Banco Ombu - Caja 3106      UYU       -1261.32
+2023-07-12  FARMACIA DEL PARQUE 007               Banco Ombu - Caja 3106      UYU       -247.59
+2023-07-20  SALARIO FICTICIO EMPRESA 007          Banco Ombu - Caja 3106      UYU       42802.26
+2023-07-24  TRANSPORTE URBANO 007                 Banco Ombu - Caja 3106      UYU       -201.23
+2023-07-27  REINTEGRO SUPERMERCADO CEIBO 007      Banco Ombu - Caja 3106      UYU       48.20
+2023-08-03  SUPERMERCADO CEIBO ALIMENTOS 008      Banco Ombu - Caja 3106      UYU       -383.98
+2023-08-07  UTE ENERGIA FACTURA 008               Banco Ombu - Caja 3106      UYU       -1262.05
+2023-08-12  FARMACIA DEL PARQUE 008               Banco Ombu - Caja 3106      UYU       -248.32
+2023-08-20  SALARIO FICTICIO EMPRESA 008          Banco Ombu - Caja 3106      UYU       42802.99
+2023-08-24  TRANSPORTE URBANO 008                 Banco Ombu - Caja 3106      UYU       -201.96
+2023-08-27  REINTEGRO SUPERMERCADO CEIBO 008      Banco Ombu - Caja 3106      UYU       48.93
+2023-09-03  SUPERMERCADO CEIBO ALIMENTOS 009      Banco Ombu - Caja 3106      UYU       -384.71
+2023-09-07  UTE ENERGIA FACTURA 009               Banco Ombu - Caja 3106      UYU       -1262.78
+2023-09-12  FARMACIA DEL PARQUE 009               Banco Ombu - Caja 3106      UYU       -249.05
+2023-09-20  SALARIO FICTICIO EMPRESA 009          Banco Ombu - Caja 3106      UYU       42803.72
+2023-09-24  TRANSPORTE URBANO 009                 Banco Ombu - Caja 3106      UYU       -202.69
+2023-09-27  REINTEGRO SUPERMERCADO CEIBO 009      Banco Ombu - Caja 3106      UYU       49.66
+2023-10-03  SUPERMERCADO CEIBO ALIMENTOS 010      Banco Ombu - Caja 3106      UYU       -385.44
+2023-10-07  UTE ENERGIA FACTURA 010               Banco Ombu - Caja 3106      UYU       -1263.51
+2023-10-12  FARMACIA DEL PARQUE 010               Banco Ombu - Caja 3106      UYU       -249.78
+2023-10-20  SALARIO FICTICIO EMPRESA 010          Banco Ombu - Caja 3106      UYU       42804.45
+2023-10-24  TRANSPORTE URBANO 010                 Banco Ombu - Caja 3106      UYU       -203.42
+2023-10-27  REINTEGRO SUPERMERCADO CEIBO 010      Banco Ombu - Caja 3106      UYU       50.39
+2023-11-03  SUPERMERCADO CEIBO ALIMENTOS 011      Banco Ombu - Caja 3106      UYU       -386.17
+2023-11-07  UTE ENERGIA FACTURA 011               Banco Ombu - Caja 3106      UYU       -1264.24
+2023-11-12  FARMACIA DEL PARQUE 011               Banco Ombu - Caja 3106      UYU       -250.51
+2023-11-20  SALARIO FICTICIO EMPRESA 011          Banco Ombu - Caja 3106      UYU       42805.18
+2023-11-24  TRANSPORTE URBANO 011                 Banco Ombu - Caja 3106      UYU       -204.15
+2023-11-27  REINTEGRO SUPERMERCADO CEIBO 011      Banco Ombu - Caja 3106      UYU       51.12
+2023-12-03  SUPERMERCADO CEIBO ALIMENTOS 012      Banco Ombu - Caja 3106      UYU       -386.90
+2023-12-07  UTE ENERGIA FACTURA 012               Banco Ombu - Caja 3106      UYU       -1264.97
+2023-12-12  FARMACIA DEL PARQUE 012               Banco Ombu - Caja 3106      UYU       -251.24
+2023-12-20  SALARIO FICTICIO EMPRESA 012          Banco Ombu - Caja 3106      UYU       42805.91
+2023-12-24  TRANSPORTE URBANO 012                 Banco Ombu - Caja 3106      UYU       -204.88
+2023-12-27  REINTEGRO SUPERMERCADO CEIBO 012      Banco Ombu - Caja 3106      UYU       51.85
+2024-01-03  SUPERMERCADO CEIBO ALIMENTOS 013      Banco Ombu - Caja 3106      UYU       -387.63
+2024-01-07  UTE ENERGIA FACTURA 013               Banco Ombu - Caja 3106      UYU       -1265.70
+2024-01-12  FARMACIA DEL PARQUE 013               Banco Ombu - Caja 3106      UYU       -251.97
+2024-01-20  SALARIO FICTICIO EMPRESA 013          Banco Ombu - Caja 3106      UYU       42806.64
+2024-01-24  TRANSPORTE URBANO 013                 Banco Ombu - Caja 3106      UYU       -205.61
+2024-01-27  REINTEGRO SUPERMERCADO CEIBO 013      Banco Ombu - Caja 3106      UYU       52.58
+2024-02-03  SUPERMERCADO CEIBO ALIMENTOS 014      Banco Ombu - Caja 3106      UYU       -388.36
+2024-02-07  UTE ENERGIA FACTURA 014               Banco Ombu - Caja 3106      UYU       -1266.43
+2024-02-12  FARMACIA DEL PARQUE 014               Banco Ombu - Caja 3106      UYU       -252.70
+2024-02-20  SALARIO FICTICIO EMPRESA 014          Banco Ombu - Caja 3106      UYU       42807.37
+2024-02-24  TRANSPORTE URBANO 014                 Banco Ombu - Caja 3106      UYU       -206.34
+2024-02-27  REINTEGRO SUPERMERCADO CEIBO 014      Banco Ombu - Caja 3106      UYU       53.31
+2024-03-03  SUPERMERCADO CEIBO ALIMENTOS 015      Banco Ombu - Caja 3106      UYU       -389.09
+2024-03-07  UTE ENERGIA FACTURA 015               Banco Ombu - Caja 3106      UYU       -1267.16
+2024-03-12  FARMACIA DEL PARQUE 015               Banco Ombu - Caja 3106      UYU       -253.43
+2024-03-20  SALARIO FICTICIO EMPRESA 015          Banco Ombu - Caja 3106      UYU       42808.10
+2024-03-24  TRANSPORTE URBANO 015                 Banco Ombu - Caja 3106      UYU       -207.07
+2024-03-27  REINTEGRO SUPERMERCADO CEIBO 015      Banco Ombu - Caja 3106      UYU       54.04
+2024-04-03  SUPERMERCADO CEIBO ALIMENTOS 016      Banco Ombu - Caja 3106      UYU       -389.82
+2024-04-07  UTE ENERGIA FACTURA 016               Banco Ombu - Caja 3106      UYU       -1267.89
+2024-04-12  FARMACIA DEL PARQUE 016               Banco Ombu - Caja 3106      UYU       -254.16
+2024-04-20  SALARIO FICTICIO EMPRESA 016          Banco Ombu - Caja 3106      UYU       42808.83
+2024-04-24  TRANSPORTE URBANO 016                 Banco Ombu - Caja 3106      UYU       -207.80
+2024-04-27  REINTEGRO SUPERMERCADO CEIBO 016      Banco Ombu - Caja 3106      UYU       54.77
+2024-05-03  SUPERMERCADO CEIBO ALIMENTOS 017      Banco Ombu - Caja 3106      UYU       -390.55
+2024-05-07  UTE ENERGIA FACTURA 017               Banco Ombu - Caja 3106      UYU       -1268.62
+2024-05-12  FARMACIA DEL PARQUE 017               Banco Ombu - Caja 3106      UYU       -254.89
+2024-05-20  SALARIO FICTICIO EMPRESA 017          Banco Ombu - Caja 3106      UYU       42809.56
+2024-05-24  TRANSPORTE URBANO 017                 Banco Ombu - Caja 3106      UYU       -198.56
+2024-05-27  REINTEGRO SUPERMERCADO CEIBO 017      Banco Ombu - Caja 3106      UYU       45.53
+2024-06-03  SUPERMERCADO CEIBO ALIMENTOS 018      Banco Ombu - Caja 3106      UYU       -391.28
+2024-06-07  UTE ENERGIA FACTURA 018               Banco Ombu - Caja 3106      UYU       -1269.35
+2024-06-12  FARMACIA DEL PARQUE 018               Banco Ombu - Caja 3106      UYU       -255.62
+2024-06-20  SALARIO FICTICIO EMPRESA 018          Banco Ombu - Caja 3106      UYU       42800.32
+2024-06-24  TRANSPORTE URBANO 018                 Banco Ombu - Caja 3106      UYU       -199.29
+2024-06-27  REINTEGRO SUPERMERCADO CEIBO 018      Banco Ombu - Caja 3106      UYU       46.26
+2024-07-03  SUPERMERCADO CEIBO ALIMENTOS 019      Banco Ombu - Caja 3106      UYU       -392.01
+2024-07-07  UTE ENERGIA FACTURA 019               Banco Ombu - Caja 3106      UYU       -1260.11
+2024-07-12  FARMACIA DEL PARQUE 019               Banco Ombu - Caja 3106      UYU       -246.38
+2024-07-20  SALARIO FICTICIO EMPRESA 019          Banco Ombu - Caja 3106      UYU       42801.05
+2024-07-24  TRANSPORTE URBANO 019                 Banco Ombu - Caja 3106      UYU       -200.02
+2024-07-27  REINTEGRO SUPERMERCADO CEIBO 019      Banco Ombu - Caja 3106      UYU       46.99
+2024-08-03  SUPERMERCADO CEIBO ALIMENTOS 020      Banco Ombu - Caja 3106      UYU       -382.77
+2024-08-07  UTE ENERGIA FACTURA 020               Banco Ombu - Caja 3106      UYU       -1260.84
+2024-08-12  FARMACIA DEL PARQUE 020               Banco Ombu - Caja 3106      UYU       -247.11
+2024-08-20  SALARIO FICTICIO EMPRESA 020          Banco Ombu - Caja 3106      UYU       42801.78
+2024-08-24  TRANSPORTE URBANO 020                 Banco Ombu - Caja 3106      UYU       -200.75
+2024-08-27  REINTEGRO SUPERMERCADO CEIBO 020      Banco Ombu - Caja 3106      UYU       47.72
+2024-09-03  SUPERMERCADO CEIBO ALIMENTOS 021      Banco Ombu - Caja 3106      UYU       -383.50
+2024-09-07  UTE ENERGIA FACTURA 021               Banco Ombu - Caja 3106      UYU       -1261.57
+2024-09-12  FARMACIA DEL PARQUE 021               Banco Ombu - Caja 3106      UYU       -247.84
+2024-09-20  SALARIO FICTICIO EMPRESA 021          Banco Ombu - Caja 3106      UYU       42802.51
+2024-09-24  TRANSPORTE URBANO 021                 Banco Ombu - Caja 3106      UYU       -201.48
+2024-09-27  REINTEGRO SUPERMERCADO CEIBO 021      Banco Ombu - Caja 3106      UYU       48.45
+2024-10-03  SUPERMERCADO CEIBO ALIMENTOS 022      Banco Ombu - Caja 3106      UYU       -384.23
+2024-10-07  UTE ENERGIA FACTURA 022               Banco Ombu - Caja 3106      UYU       -1262.30
+2024-10-12  FARMACIA DEL PARQUE 022               Banco Ombu - Caja 3106      UYU       -248.57
+2024-10-20  SALARIO FICTICIO EMPRESA 022          Banco Ombu - Caja 3106      UYU       42803.24
+2024-10-24  TRANSPORTE URBANO 022                 Banco Ombu - Caja 3106      UYU       -202.21
+2024-10-27  REINTEGRO SUPERMERCADO CEIBO 022      Banco Ombu - Caja 3106      UYU       49.18
+2024-11-03  SUPERMERCADO CEIBO ALIMENTOS 023      Banco Ombu - Caja 3106      UYU       -384.96
+2024-11-07  UTE ENERGIA FACTURA 023               Banco Ombu - Caja 3106      UYU       -1263.03
+2024-11-12  FARMACIA DEL PARQUE 023               Banco Ombu - Caja 3106      UYU       -249.30
+2024-11-20  SALARIO FICTICIO EMPRESA 023          Banco Ombu - Caja 3106      UYU       42803.97
+2024-11-24  TRANSPORTE URBANO 023                 Banco Ombu - Caja 3106      UYU       -202.94
+2024-11-27  REINTEGRO SUPERMERCADO CEIBO 023      Banco Ombu - Caja 3106      UYU       49.91
+2024-12-03  SUPERMERCADO CEIBO ALIMENTOS 024      Banco Ombu - Caja 3106      UYU       -385.69
+2024-12-07  UTE ENERGIA FACTURA 024               Banco Ombu - Caja 3106      UYU       -1263.76
+2024-12-12  FARMACIA DEL PARQUE 024               Banco Ombu - Caja 3106      UYU       -250.03
+2024-12-20  SALARIO FICTICIO EMPRESA 024          Banco Ombu - Caja 3106      UYU       42804.70
+2024-12-24  TRANSPORTE URBANO 024                 Banco Ombu - Caja 3106      UYU       -203.67
+2024-12-27  REINTEGRO SUPERMERCADO CEIBO 024      Banco Ombu - Caja 3106      UYU       50.64
+2025-01-03  SUPERMERCADO CEIBO ALIMENTOS 025      Banco Ombu - Caja 3106      UYU       -386.42
+2025-01-07  UTE ENERGIA FACTURA 025               Banco Ombu - Caja 3106      UYU       -1264.49
+2025-01-12  FARMACIA DEL PARQUE 025               Banco Ombu - Caja 3106      UYU       -250.76
+2025-01-20  SALARIO FICTICIO EMPRESA 025          Banco Ombu - Caja 3106      UYU       42805.43
+2025-01-24  TRANSPORTE URBANO 025                 Banco Ombu - Caja 3106      UYU       -204.40
+2025-01-27  REINTEGRO SUPERMERCADO CEIBO 025      Banco Ombu - Caja 3106      UYU       51.37
+2025-02-03  SUPERMERCADO CEIBO ALIMENTOS 026      Banco Ombu - Caja 3106      UYU       -387.15
+2025-02-07  UTE ENERGIA FACTURA 026               Banco Ombu - Caja 3106      UYU       -1265.22
+2025-02-12  FARMACIA DEL PARQUE 026               Banco Ombu - Caja 3106      UYU       -251.49
+2025-02-20  SALARIO FICTICIO EMPRESA 026          Banco Ombu - Caja 3106      UYU       42806.16
+2025-02-24  TRANSPORTE URBANO 026                 Banco Ombu - Caja 3106      UYU       -205.13
+2025-02-27  REINTEGRO SUPERMERCADO CEIBO 026      Banco Ombu - Caja 3106      UYU       52.10
+2025-03-03  SUPERMERCADO CEIBO ALIMENTOS 027      Banco Ombu - Caja 3106      UYU       -387.88
+2025-03-07  UTE ENERGIA FACTURA 027               Banco Ombu - Caja 3106      UYU       -1265.95
+2025-03-12  FARMACIA DEL PARQUE 027               Banco Ombu - Caja 3106      UYU       -252.22
+2025-03-20  SALARIO FICTICIO EMPRESA 027          Banco Ombu - Caja 3106      UYU       42806.89
+2025-03-24  TRANSPORTE URBANO 027                 Banco Ombu - Caja 3106      UYU       -205.86
+2025-03-27  REINTEGRO SUPERMERCADO CEIBO 027      Banco Ombu - Caja 3106      UYU       52.83
+2025-04-03  SUPERMERCADO CEIBO ALIMENTOS 028      Banco Ombu - Caja 3106      UYU       -388.61
+2025-04-07  UTE ENERGIA FACTURA 028               Banco Ombu - Caja 3106      UYU       -1266.68
+2025-04-12  FARMACIA DEL PARQUE 028               Banco Ombu - Caja 3106      UYU       -252.95
+2025-04-20  SALARIO FICTICIO EMPRESA 028          Banco Ombu - Caja 3106      UYU       42807.62
+2025-04-24  TRANSPORTE URBANO 028                 Banco Ombu - Caja 3106      UYU       -206.59
+2025-04-27  REINTEGRO SUPERMERCADO CEIBO 028      Banco Ombu - Caja 3106      UYU       53.56
+2025-05-03  SUPERMERCADO CEIBO ALIMENTOS 029      Banco Ombu - Caja 3106      UYU       -389.34
+2025-05-07  UTE ENERGIA FACTURA 029               Banco Ombu - Caja 3106      UYU       -1267.41
+2025-05-12  FARMACIA DEL PARQUE 029               Banco Ombu - Caja 3106      UYU       -253.68
+2025-05-20  SALARIO FICTICIO EMPRESA 029          Banco Ombu - Caja 3106      UYU       42808.35
+2025-05-24  TRANSPORTE URBANO 029                 Banco Ombu - Caja 3106      UYU       -207.32
+2025-05-27  REINTEGRO SUPERMERCADO CEIBO 029      Banco Ombu - Caja 3106      UYU       54.29
+2025-06-03  SUPERMERCADO CEIBO ALIMENTOS 030      Banco Ombu - Caja 3106      UYU       -390.07
+2025-06-07  UTE ENERGIA FACTURA 030               Banco Ombu - Caja 3106      UYU       -1268.14
+2025-06-12  FARMACIA DEL PARQUE 030               Banco Ombu - Caja 3106      UYU       -254.41
+2025-06-20  SALARIO FICTICIO EMPRESA 030          Banco Ombu - Caja 3106      UYU       42809.08
+2025-06-24  TRANSPORTE URBANO 030                 Banco Ombu - Caja 3106      UYU       -208.05
+2025-06-27  REINTEGRO SUPERMERCADO CEIBO 030      Banco Ombu - Caja 3106      UYU       45.05
+2025-07-03  SUPERMERCADO CEIBO ALIMENTOS 031      Banco Ombu - Caja 3106      UYU       -390.80
+2025-07-07  UTE ENERGIA FACTURA 031               Banco Ombu - Caja 3106      UYU       -1268.87
+2025-07-12  FARMACIA DEL PARQUE 031               Banco Ombu - Caja 3106      UYU       -255.14
+2025-07-20  SALARIO FICTICIO EMPRESA 031          Banco Ombu - Caja 3106      UYU       42809.81
+2025-07-24  TRANSPORTE URBANO 031                 Banco Ombu - Caja 3106      UYU       -198.81
+2025-07-27  REINTEGRO SUPERMERCADO CEIBO 031      Banco Ombu - Caja 3106      UYU       45.78
+2025-08-03  SUPERMERCADO CEIBO ALIMENTOS 032      Banco Ombu - Caja 3106      UYU       -391.53
+2025-08-07  UTE ENERGIA FACTURA 032               Banco Ombu - Caja 3106      UYU       -1269.60
+2025-08-12  FARMACIA DEL PARQUE 032               Banco Ombu - Caja 3106      UYU       -245.90
+2025-08-20  SALARIO FICTICIO EMPRESA 032          Banco Ombu - Caja 3106      UYU       42800.57
+2025-08-24  TRANSPORTE URBANO 032                 Banco Ombu - Caja 3106      UYU       -199.54
+2025-08-27  REINTEGRO SUPERMERCADO CEIBO 032      Banco Ombu - Caja 3106      UYU       46.51
+2025-09-03  SUPERMERCADO CEIBO ALIMENTOS 033      Banco Ombu - Caja 3106      UYU       -392.26
+2025-09-07  UTE ENERGIA FACTURA 033               Banco Ombu - Caja 3106      UYU       -1260.36
+2025-09-12  FARMACIA DEL PARQUE 033               Banco Ombu - Caja 3106      UYU       -246.63
+2025-09-20  SALARIO FICTICIO EMPRESA 033          Banco Ombu - Caja 3106      UYU       42801.30
+2025-09-24  TRANSPORTE URBANO 033                 Banco Ombu - Caja 3106      UYU       -200.27
+2025-09-27  REINTEGRO SUPERMERCADO CEIBO 033      Banco Ombu - Caja 3106      UYU       47.24
+2025-10-03  SUPERMERCADO CEIBO ALIMENTOS 034      Banco Ombu - Caja 3106      UYU       -383.02
+2025-10-07  UTE ENERGIA FACTURA 034               Banco Ombu - Caja 3106      UYU       -1261.09
+2025-10-12  FARMACIA DEL PARQUE 034               Banco Ombu - Caja 3106      UYU       -247.36
+2025-10-20  SALARIO FICTICIO EMPRESA 034          Banco Ombu - Caja 3106      UYU       42802.03
+2025-10-24  TRANSPORTE URBANO 034                 Banco Ombu - Caja 3106      UYU       -201.00
+2025-10-27  REINTEGRO SUPERMERCADO CEIBO 034      Banco Ombu - Caja 3106      UYU       47.97
+2025-11-03  SUPERMERCADO CEIBO ALIMENTOS 035      Banco Ombu - Caja 3106      UYU       -383.75
+2025-11-07  UTE ENERGIA FACTURA 035               Banco Ombu - Caja 3106      UYU       -1261.82
+2025-11-12  FARMACIA DEL PARQUE 035               Banco Ombu - Caja 3106      UYU       -248.09
+2025-11-20  SALARIO FICTICIO EMPRESA 035          Banco Ombu - Caja 3106      UYU       42802.76
+2025-11-24  TRANSPORTE URBANO 035                 Banco Ombu - Caja 3106      UYU       -201.73
+2025-11-27  REINTEGRO SUPERMERCADO CEIBO 035      Banco Ombu - Caja 3106      UYU       48.70
+2025-12-03  SUPERMERCADO CEIBO ALIMENTOS 036      Banco Ombu - Caja 3106      UYU       -384.48
+2025-12-07  UTE ENERGIA FACTURA 036               Banco Ombu - Caja 3106      UYU       -1262.55
+2025-12-12  FARMACIA DEL PARQUE 036               Banco Ombu - Caja 3106      UYU       -248.82
+2025-12-20  SALARIO FICTICIO EMPRESA 036          Banco Ombu - Caja 3106      UYU       42803.49
+2025-12-24  TRANSPORTE URBANO 036                 Banco Ombu - Caja 3106      UYU       -202.46
+2025-12-27  REINTEGRO SUPERMERCADO CEIBO 036      Banco Ombu - Caja 3106      UYU       49.43

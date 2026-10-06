@@ -198,11 +198,11 @@ test.describe('El agente · no sabe dónde corre', () => {
       'no funcionan', 'necesitás']) {
       expect(ctx.toLowerCase().includes(phrase.toLowerCase())).toBe(false);
     }
-    /* And what replaces it: memory, continuity, and the instruction to act
-       instead of explaining why it cannot. */
-    expect(ctx).toMatch(/MEMORIA Y CONTINUIDAD/);
-    expect(ctx).toMatch(/HACÉ, NO EXPLIQUES POR QUÉ NO PODÉS/);
-    expect(ctx).toMatch(/pick_statements/);
+    /* Current instructions make the agent complete the finance workflow and
+       use the encrypted durable memory instead of inventing product limits. */
+    expect(ctx).toMatch(/HACÉ EL TRABAJO COMPLETO/);
+    expect(ctx).toMatch(/MEMORIA DURADERA DEL CLIENTE/);
+    expect(ctx).toMatch(/manage_memory action search/);
   });
 
   test('7.6 el catálogo usa lectura visual de ChatGPT, sin OCR local', async ({ page }) => {
@@ -222,9 +222,10 @@ test.describe('El agente · no sabe dónde corre', () => {
     });
     expect(r.flagged).toEqual([]);
     expect(r.offered).toBe(r.total);
-    expect(r.total).toBe(8);
+    expect(r.total).toBe(9);
     expect(r.names).toContain('import_statement');
     expect(r.names).toContain('inspect_ledger');
+    expect(r.names).toContain('manage_memory');
     expect(r.names).not.toContain('ocr_pdf');
     expect(r.importDescription).toMatch(/ChatGPT Vision/);
     expect(r.importDescription).toMatch(/no uses OCR local/i);

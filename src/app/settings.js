@@ -143,15 +143,15 @@ function exportCsv(){
 const DF_S_ISO = new Intl.DateTimeFormat('en-CA', { year:'numeric', month:'2-digit', day:'2-digit' });
 
 async function clearData(reload){
-  /* Erase every record the vault owns, not one key: the extract, the thread,
-     the bank mappings and the history are four separate sealed files, and
-     removing only the extract would leave the conversation — where the agent
-     repeated your merchants back to you — sitting on disk. */
+  /* Erase the app's private records together on a full reset. A ledger-only
+     clear from the agent keeps reusable preferences and statement profiles;
+     the settings reset also removes those learned memories. */
   await erase('extract');
   await erase('thread');
   await erase('chats');
   await erase('maps');
   await erase('extracts');
+  if(reload !== false) await erase('agent-memory');
   window.dispatchEvent(new Event('av:data-cleared'));
   TX.txns = []; TX.loaded = false; TX.source = ''; TX.demo = false;
   if(reload === false){

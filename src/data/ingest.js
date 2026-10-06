@@ -238,18 +238,28 @@ function inferColumns(rows, ncol){
   const map = {};
   const numAt = [], txtAt = [];
   for(let c = 0; c < ncol; c++){
-    let num = 0, txt = 0, dat = 0;
+    let num = 0, txt = 0, dat = 0, currencyLike = 0, accountLike = 0, accountLabelLike = 0;
+    const categories=new Set(), accountValues=new Set();
     for(const r of rows){
       const v = r[c]; if(v == null || !String(v).trim()) continue;
+      const value=String(v).trim();
       if(parseDate(v) && /\d/.test(v)) dat++;
+      else if(/^[A-Z]{3}$/.test(value)){currencyLike++;categories.add(value);txt++;}
+      else if(/\b(?:cuenta|account|tarjeta|card|iban)\b|\d{4,}/i.test(value)){
+        accountLike++;txt++;accountValues.add(value.toLowerCase());
+        if(/\b(?:cuenta|account|tarjeta|card|iban)\b/i.test(value)) accountLabelLike++;
+      }
       else if(!isNaN(parseNum(v))) num++;
-      else if(String(v).trim().length > 2) txt++;
+      else if(value.length > 2) txt++;
     }
     if(dat > rows.length * 0.6) map.date = c;
     else if(num > rows.length * 0.6) numAt.push(c);
     else if(txt > rows.length * 0.6) txtAt.push(c);
+    if(currencyLike > rows.length * 0.6 && categories.size <= 10) map.cur=c;
+    if(accountLabelLike > rows.length * 0.6 || accountLike > rows.length * 0.6 && accountValues.size <= Math.max(10,rows.length * 0.05)) map.acct=c;
   }
-  if(txtAt.length) map.desc = txtAt[0];
+  const descriptionColumn=txtAt.find(col=>col!==map.cur&&col!==map.acct);
+  if(descriptionColumn!==undefined) map.desc = descriptionColumn;
   if(numAt.length === 1) map.amount = numAt[0];
   else if(numAt.length >= 2){ map.credit = numAt[0]; map.debit = numAt[1]; }
   return map;
@@ -380,7 +390,10 @@ function applyMapping(rows, prof, opts){
   opts = opts || {};
   const map = prof.map;
   const acctName = opts.acct || prof.institution || prof.account || 'Extracto';
-  const cur = opts.cur || prof.declaredCurrency || TX.cur;
+  /* The currency currently selected in the dashboard is a view preference,
+     not evidence about the file being imported. Falling back to TX.cur made
+     a bare "$125" silently become UYU on this machine and USD on another. */
+  const cur = opts.cur || prof.declaredCurrency || '';
   const invert = !!opts.invert;
   const start = prof.start;
   const out = [];
@@ -413,6 +426,7 @@ function applyMapping(rows, prof, opts){
       else if(/gbp|libra/.test(cv)) rowCur = 'GBP';
       else if(cv) throw new Error('Moneda no reconocida en la fila ' + (i + 1) + ': ' + r[map.cur]);
     }
+    if(!rowCur) throw new Error('El archivo no identifica la moneda de forma inequívoca. Leé el código o la cabecera de la fuente y aplicá una moneda sólo si esa evidencia la respalda.');
     const rowAcct = (map.acct !== undefined ? String(r[map.acct] || '').trim() : '') || acctName;
     /* NO rounding here. `Math.round(amt)` used to sit in this line, and it is
        invisible in every fixture — the generated statements write whole pesos
@@ -440,6 +454,6 @@ function applyMapping(rows, prof, opts){
 function ingestText(text, acctName){
   const grid = parseDelimited(text);
   const prof = profileTable(grid);
-  return applyMapping(prof.rows, prof, { acct: acctName, cur: TX.cur });
+  return applyMapping(prof.rows, prof, { acct: acctName });
 }
 export { HDR, ROLE_LABEL, applyMapping, inferInstitution, ingestText, inferColumns, parseDate, parseDelimited, parseNum, profileTable, signOf, sniffDelim, sniffHeader, splitRows };

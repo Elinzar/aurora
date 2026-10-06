@@ -141,9 +141,60 @@ function bankPdfGrid(items, opts = {}){
   return found ? { grid, pages, columns:grid[1].length } : null;
 }
 
+/* Statements with named PDF columns need header x positions as left-edge
+   anchors. Clustering text centres shifts long descriptions into extra blank
+   columns while leaving their header behind; movement descriptions are the
+   variable-width field in almost every statement. */
+function anchoredPdfGrid(items){
+  const pages=[...new Set(items.map(item=>item.page||1))].sort((a,b)=>a-b);
+  const grid=[];let anchors=null,roles=null,headerAdded=false;
+  const firstPage=pages[0];
+  const metadata=items.filter(item=>(item.page||1)===firstPage).slice(0,32).map(item=>item.str).join(' ');
+  const roleOf=value=>{
+    const text=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    if(/^(?:date|fecha|fec|valuedate|operationdate|transactiondate)$/.test(text))return 'date';
+    if(/^(?:description|desc|detalle|concept|concepto|glosa|movement|movimiento|particulars?)$/.test(text))return 'desc';
+    if(/^(?:amount|importe|monto|valor|debit|debitos?|cargo|credit|creditos?|abono|balance|saldo|solde|currency|currencycode|moneda|divisa|account|cuenta|tarjeta)$/.test(text))return text.includes('debit')||text.includes('credito')||text==='cargo'||text==='abono'?'amount':text;
+    return '';
+  };
+  const dateLike=value=>/^(?:\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4})$/.test(String(value||'').trim());
+  for(const page of pages){
+    const lines=rowsOf(items.filter(item=>(item.page||1)===page));
+    for(const line of lines){
+      const runs=line.items.slice().sort((a,b)=>a.x-b.x);
+      const parsed=runs.map(item=>({item,role:roleOf(item.str)})).filter(entry=>entry.role);
+      const hasDate=parsed.some(entry=>entry.role==='date'),hasDesc=parsed.some(entry=>entry.role==='desc');
+      const hasAmount=parsed.some(entry=>['amount','debit','credit'].includes(entry.role));
+      if(hasDate&&hasDesc&&hasAmount){
+        anchors=parsed.map(entry=>({x:entry.item.x,text:entry.item.str.trim(),role:entry.role}));
+        if(!headerAdded){
+          grid.push([metadata]);grid.push(anchors.map(anchor=>anchor.text));
+          roles=anchors.map(anchor=>anchor.role);headerAdded=true;
+        }
+        continue;
+      }
+      if(!anchors||!headerAdded)continue;
+      const row=new Array(anchors.length).fill('');
+      for(const item of runs){
+        let col=0;for(let i=1;i<anchors.length;i++)if(item.x>=anchors[i].x-3)col=i;
+        row[col]+=(row[col]?' ':'')+item.str;
+      }
+      const dateColumn=roles.indexOf('date'),descColumn=roles.indexOf('desc');
+      if(dateLike(row[dateColumn]))grid.push(row.map(value=>value.trim()));
+      else if(descColumn>=0&&row[descColumn].trim()&&grid.length>2&&
+        row.every((value,index)=>index===descColumn||!value.trim())&&
+        !/^(?:total|subtotal|page|p[aá]gina|summary|resumen|saldo final)\b/i.test(row[descColumn].trim())){
+        grid[grid.length-1][descColumn]=`${grid[grid.length-1][descColumn]} ${row[descColumn].trim()}`.trim();
+      }
+    }
+  }
+  return headerAdded?{grid,pages,columns:anchors.length}:null;
+}
+
 function pdfToGrid(items, opts){
   opts = opts || {};
   const bank = bankPdfGrid(items || []); if(bank) return bank;
+  const anchored=anchoredPdfGrid(items||[]);if(anchored)return anchored;
   const minRows = opts.minColumnRows || 3;
   const pages = [];
   const byPage = new Map();
