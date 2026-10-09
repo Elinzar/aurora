@@ -1,0 +1,5 @@
+{
+  "tool": "gpt-6-luna-native-vision",
+  "status": "blocked",
+  "reason": "OPENAI_API_KEY is not set; no credential was read or printed"
+}

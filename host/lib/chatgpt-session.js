@@ -12,9 +12,15 @@ export function createLockedSession(bridge, fetchImpl, configDir=nativeConfigDir
     return new Response(result.text, { status:result.status, headers:{ 'content-type':result.contentType || 'application/json' } });
   }), onEvent:event => console.error('[oauth session] ' + event.stage + ' ' + (event.ok ? 'ok' : 'failed: ' + event.code)) });
   const locked=fn=>withSessionLock(configDir,async()=>{await inner.reload();return fn();});
+  let liveFlight=null;
+  const live=()=>{
+    if(liveFlight) return liveFlight;
+    liveFlight=locked(()=>inner.live()).finally(()=>{ liveFlight=null; });
+    return liveFlight;
+  };
   return {
     ...inner,
-    live:()=>locked(()=>inner.live()),
+    live,
     logout:()=>locked(()=>inner.logout()),
     plan:on=>on?inner.plan(true):locked(()=>inner.plan(false))
   };

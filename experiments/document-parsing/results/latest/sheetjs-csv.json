@@ -1,0 +1,57 @@
+{
+  "tool": "sheetjs-ce",
+  "status": "ok",
+  "version": "0.20.3",
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "rows": [
+        [
+          "Fecha",
+          "Detalle",
+          "Importe",
+          "Moneda"
+        ],
+        [
+          "01/09/2026",
+          "COMPRA SUPERMERCADO",
+          "-1.234,56",
+          "UYU"
+        ],
+        [
+          "02/09/2026",
+          "DEPOSITO SALARIO",
+          "50.000,00",
+          "UYU"
+        ],
+        [
+          "03/09/2026",
+          "PAGO SERVICIO ELECTRICO",
+          "-3.208,15",
+          "UYU"
+        ],
+        [
+          "04/09/2026",
+          "TRANSFERENCIA INTERNACIONAL",
+          "-125,70",
+          "USD"
+        ],
+        [
+          "05/09/2026",
+          "DEVOLUCION COMPRA ONLINE",
+          "12,50",
+          "USD"
+        ],
+        [
+          "06/09/2026",
+          "COMISION MENSUAL",
+          "-15,00",
+          "UYU"
+        ]
+      ],
+      "hidden_rows": [],
+      "merges": [],
+      "formulas": []
+    }
+  ]
+}

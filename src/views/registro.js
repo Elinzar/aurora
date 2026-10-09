@@ -1,6 +1,6 @@
 import { go } from '../app/nav.js';
 import { drawDens } from '../charts/density.js';
-import { filterRows } from '../data/analytics.js';
+import { filterRows, windowRange } from '../data/analytics.js';
 import { category as categoryFacts } from '../data/facts.js';
 import { TX } from '../data/state.js';
 import { esc, html, set } from '../dom/writer.js';
@@ -22,19 +22,24 @@ import { $ } from '../util/dom.js';
 /* ================================================================
    15 · REGISTRO
    ================================================================ */
-const FILT = { q:'', cat:'', acct:'', from:null, to:null };
+const FILT = { q:'', cat:'', acct:'', cur:'', from:null, to:null, fromDate:null, toDate:null, startDate:null, endDate:null, anchor:null };
 /** The table's rows. The predicate is `filterRows`, shared with the agent —
  *  so what the table shows and what the agent counts cannot disagree. */
 function passFilters(){
-  return filterRows({
-    q: FILT.q, cat: FILT.cat, acct: FILT.acct,
-    from: FILT.from, to: FILT.to,
-    anchor: plusDays(TX.today, -89)
-  });
+  FILT.cur = TX.cur;
+  FILT.anchor = TX.today;
+  const period = windowRange(TX.days, TX.today, TX.range);
+  FILT.startDate = FILT.fromDate || period.from;
+  FILT.endDate = FILT.toDate || period.to;
+  return filterRows(FILT);
 }
 function fillSelects(){
   const cs = new Set(), as = new Set();
-  TX.txns.forEach(t => { cs.add(t.cat); as.add(t.acct); });
+  const period=windowRange(TX.days,TX.today,TX.range);
+  TX.txns.forEach(t => {
+    if(t.cur!==TX.cur||t.date<period.from||t.date>period.to) return;
+    cs.add(t.cat); as.add(t.acct);
+  });
   const c = $('#f-cat'), a = $('#f-acct');
   const cv = FILT.cat, av = FILT.acct;
   c.replaceChildren(html('<option value="">todas</option>' + Array.from(cs).sort().map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('')));
@@ -53,9 +58,9 @@ function renderRegistro(){
       '<span class="tx__n">' + esc(t.desc) + '</span>' +
       '<span class="tx__c">' + esc(t.cat) + '</span>' +
       '<span class="tx__a tx__cell" style="color:var(--muted)">' + esc(t.acct) + '</span>' +
-      '<span class="tx__v" data-tone="' + (t.amt > 0 ? 'pos' : 'neg') + '">' + NF[t.cur].format(t.amt) + '</span></button>'
+      '<span class="tx__v" data-tone="' + (t.amt > 0 ? 'pos' : 'neg') + '">' + esc(t.cur) + ' ' + NF[t.cur].format(t.amt) + '</span></button>'
   ).join('') : '<div class="empty">Ningún movimiento con esos filtros.</div>');
-  set($('#reg-note'), 'Filtrás sobre los ' + n0(TX.txns.length) + ' movimientos cargados' +
+  set($('#reg-note'), 'Mostrando ' + TX.cur + ' · filtrás sobre los ' + n0(TX.txns.length) + ' movimientos cargados' +
     (TX.currencies.length > 1 ? ', de ' + TX.currencies.length + ' monedas. Cada fila conserva su moneda original: el importe no se convierte.' : '.') +
     ' Tocá una fila para abrir el detalle de su categoría.');
   drawDens();

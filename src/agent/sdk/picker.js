@@ -111,26 +111,42 @@ function describe(f){
   return { file_id: f.id, name: f.name, size: f.size, kind: f.ext };
 }
 
+/** Resolve the opaque id the UI gives the model, with an exact unique-name
+ * fallback for calls that accidentally use the visible attachment name. */
+function resolve(id){
+  const key=String(id||'');
+  const byId=STAGED.get(key);
+  if(byId) return {ok:true,file:byId,matched_by:'id'};
+  const byName=Array.from(STAGED.values()).filter(file=>file.name===key);
+  if(byName.length===1) return {ok:true,file:byName[0],matched_by:'name'};
+  if(byName.length>1) return {ok:false,reason:'ambiguous-file',reason_es:'Hay varios adjuntos con ese nombre. Usá el file_id que aparece junto al nombre.',files:byName.map(describe)};
+  return {ok:false,reason:'no-such-file',reason_es:'No encuentro ese adjunto. Usá el file_id que aparece junto al nombre del archivo.',requested_file_id:key};
+}
+
+/** Return the canonical opaque id, even when the caller used a unique name. */
+function resolveFileId(id){
+  const result=resolve(id);
+  return result.ok?{ok:true,file_id:result.file.id,matched_by:result.matched_by}:result;
+}
+
 /**
- * The bytes of a staged file, by id.
+ * The bytes of a staged file, by id (or exact unique visible filename).
  * @param {string} id
  * @returns {any}
  */
 function take(id){
-  const f = STAGED.get(id);
-  if(!f) return {
-    ok: false, reason: 'no-such-file',
-    reason_es: 'No tengo ese archivo. Volvé a elegirlo con pick_statements.'
-  };
+  const resolved=resolve(id);
+  if(!resolved.ok) return resolved;
+  const f=resolved.file;
   if(isText(f.ext)){
     try {
-      return Object.assign({ ok: true }, f, { text: decodeText(f.bytes) });
+      return Object.assign({ ok: true, matched_by:resolved.matched_by }, f, { text: decodeText(f.bytes) });
     } catch (err) {
       return Object.assign({ ok: false }, f, { reason: 'undecodable',
         reason_es: 'No pude decodificar el archivo. Volvelo a guardar como UTF-8 o como Windows-1252.' });
     }
   }
-  return Object.assign({ ok: true }, f);
+  return Object.assign({ ok: true, matched_by:resolved.matched_by }, f);
 }
 
 const staged = () => Array.from(STAGED.values()).map(describe);
@@ -281,4 +297,4 @@ function stageAll(files){
   return out;
 }
 
-export { ACCEPT, EXTS, decodeText, describe, forgetFiles, pick, stage, stageAll, staged, take };
+export { ACCEPT, EXTS, decodeText, describe, forgetFiles, pick, resolveFileId, stage, stageAll, staged, take };

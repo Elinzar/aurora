@@ -52,6 +52,7 @@ async function script(page: Page, turns: Turn[]) {
     route.fulfill({ status: 200, contentType: 'text/event-stream',
       body: streamResponse(t.calls ? calls(t.calls[0], t.calls[1]) : say(t.say!)) });
   });
+  return () => n;
 }
 
 const logOf = (page: Page) => page.evaluate(() =>
@@ -81,25 +82,28 @@ test.describe('El chat', () => {
     expect(declared).toBe(true);
   });
 
-  test('6.2 el agente puede señalar, navegar y cambiar la ventana', async ({ page }) => {
+test('6.2 el agente puede configurar la lectura y presentar una señal', async ({ page }) => {
     await boot(page);
     /* The three that make this an app rather than a report, run through the
        same `run(args)` the loop calls — not through the UI. */
+    const config = await page.evaluate(async () => {
+      const S = (window as any).AV.sdk;
+      return await S.tool('configure_view').run({ view:'orbita', currency:'UYU', days:'90' });
+    });
+    expect(config.ok).toBe(true);
+    if(config.queued) await page.locator('.msg__act button').first().click();
+    await expect.poll(() => page.evaluate(() => (window as any).AV.TX.view)).toBe('orbita');
     const r = await page.evaluate(async () => {
       const S = (window as any).AV.sdk;
-      const nav = await S.tool('navigate').run({ view: 'orbita' });
-      const cur = await S.tool('set_currency').run({ currency: 'UYU' });
-      const rng = await S.tool('set_range').run({ days: '90' });
-      const found = await S.tool('find_targets').run({ query: 'anillos' });
-      const hi = await S.tool('highlight').run({ ids: ['pulso-rings'], note: 'acá' });
-      return { nav, cur, rng, n: found.regions.length, ids: (found.regions || []).map((x: any) => x.id), hi };
+      const found = await S.tool('inspect_ledger').run({ kind:'screen', query:'anillos', view:'pulso' });
+      const hi = await S.tool('present_insight').run({ steps:[{ids:['pulso-rings'],view:'pulso',message:'Acá están los anillos.'}] });
+      return { n:found.regions.length, ids:(found.regions||[]).map((x:any)=>x.id), hi };
     });
-    expect(r.nav.ok).toBe(true);
-    expect(r.cur.ok).toBe(true);
-    expect(r.rng.ok).toBe(true);
     expect(r.n).toBeGreaterThan(0);
     expect(r.ids).toContain('pulso-rings');
-    expect(r.hi.live).toBe(true);
+    expect(r.hi.ok).toBe(true);
+    if(r.hi.queued) await page.locator('.msg__act button').last().click();
+    await expect.poll(() => page.evaluate(() => (window as any).AV.Spot.live)).toBe(true);
   });
 
   test('6.2b la búsqueda encuentra lo que la persona llama a las cosas', async ({ page }) => {
@@ -110,11 +114,11 @@ test.describe('El chat', () => {
        inflection against a cut of `> 6`, so "rings" — literally inside
        `pulso-rings` — was discarded while "anillos" survived on a word that
        only exists in the rendered readout. */
-    const hits = await page.evaluate(() => {
+    const hits = await page.evaluate(async () => {
       const S = (window as any).AV.sdk;
       const out: Record<string, string> = {};
       for (const q of ['rings', 'ring', 'anillos', 'palanca', 'la palanca', 'curva', 'densidad']) {
-        const f = S.tool('find_targets').run({ query: q });
+        const f = await S.tool('inspect_ledger').run({ kind:'screen', query:q });
         out[q] = (f.regions || [])[0]?.id || '';
       }
       return out;
@@ -132,10 +136,12 @@ test.describe('El chat', () => {
     const errors = await boot(page);
     /* A model that only ever calls a tool that does not exist: twelve
        steps, no prose. This is what produced the empty bubble. */
-    await script(page, [{ calls: ['no_such_tool', {}] }]);
-    await page.fill('#ask-in', '¿en qué gasté más?');
-    await page.click('#ask button[type=submit]');
-    await page.waitForTimeout(6000);
+  const requestCount = await script(page, [{ calls: ['no_such_tool', {}] }]);
+  await page.fill('#ask-in', '¿en qué gasté más?');
+  await page.click('#ask button[type=submit]');
+  await expect(page.locator('#log .msg--a .msg__b').last())
+    .toContainText('No pude completar todos los pasos', { timeout: 20_000 });
+  expect(requestCount()).toBeLessThanOrEqual(2);
 
     const log = await logOf(page);
     const last = log[log.length - 1];
@@ -143,7 +149,8 @@ test.describe('El chat', () => {
        must name the failure rather than apologise for it. */
     expect(last.who).toBe('Aurora');
     expect(last.text.length).toBeGreaterThan(40);
-    expect(last.text).toContain('no_such_tool');
+    expect(last.text).toContain('No pude completar todos los pasos');
+    expect(last.text).not.toContain('no_such_tool');
     expect(last.text).not.toContain('podés preguntarme');
     expect(errors).toEqual([]);
   });
@@ -207,7 +214,7 @@ test.describe('El chat', () => {
     await page.locator('#ask-in').press('Enter');
     await page.waitForTimeout(2500);
     const log = await logOf(page);
-    expect(log.some(m => m.who === 'Vos' && m.text.includes('otra línea'))).toBe(true);
+    expect(log.some(m => m.who === 'Tu' && m.text.includes('otra línea'))).toBe(true);
 
     /* And it shrinks back down rather than staying huge forever. */
     const after = await page.locator('#ask-in').evaluate((e: any) => Math.round(e.getBoundingClientRect().height));
@@ -258,11 +265,14 @@ test.describe('El chat', () => {
     /* The whole chain, through the model: a tool call, the tool runs, the
        answer arrives, and the halo is on screen with its note outside it. */
     await script(page, [
-      { calls: ['highlight', { ids: ['pulso-rings'], note: 'Acá está el 80%.' }] },
+    { calls: ['present_insight', { steps:[{ids:['pulso-rings'],view:'pulso',message:'Acá está el 80%.'}] }] },
       { say: 'El 80% está en **Supermercado**.' }
     ]);
     await page.fill('#ask-in', '¿en qué gasté más?');
-    await page.click('#ask button[type=submit]');
+  await page.click('#ask button[type=submit]');
+  const action = page.locator('#log .msg__act button').last();
+  await expect(action).toBeVisible();
+  await action.click();
     /* Waiting on the halo proves only the first tool call landed. The turn
        is two requests, so the reply is what actually ends the exchange. */
     await page.waitForFunction(() => (window as any).AV.Spot.live === true, null, { timeout: 15000 });
@@ -391,7 +401,7 @@ test.describe('El chat', () => {
      Rule 1 told the model to call a tool for every number, and nothing
      told it the converse: that a message with no number in it must be
      answered in words. "test" therefore spent a step on a tool. */
-  test('6.22 un saludo no gasta un paso en herramientas', async ({ page }) => {
+  test('6.22 una herramienta retirada se rechaza sin abrir un diálogo ni filtrar errores', async ({ page }) => {
     const errors = await boot(page);
     let requests = 0;
     let sawTools: any[] = [];
@@ -399,10 +409,8 @@ test.describe('El chat', () => {
       requests++;
       const body = JSON.parse(route.request().postData() || '{}');
       sawTools = (body.tools || []).flatMap((t: any) => t.tools || [t]);
-      /* A model that ignores the catalogue anyway and reaches for the
-         dialog — the exact failure that produced the screenshot: one word
-         typed, a file dialog the browser cannot open, two paragraphs
-         apologising for it. */
+    /* A stale model call reaches for a removed picker; the current registry
+       must reject it and keep the raw tool name out of the conversation. */
       if (requests === 1){
         await route.fulfill({ status: 200, contentType: 'text/event-stream',
           body: streamResponse(calls('pick_statements', {})) });
@@ -425,20 +433,14 @@ test.describe('El chat', () => {
        hiding a capability. What is refused is opening a dialog with no
        reason on screen, which is a different thing entirely. */
     const names = sawTools.map((t: any) => t.function?.name || t.name);
-    expect(names).toContain('pick_statements');
-    expect(names.length).toBeGreaterThan(8);
+    expect(names).toEqual(['import_statement','inspect_ledger','categorize_movements','edit_movements',
+      'present_insight','configure_view','export_ledger','remove_data','manage_memory']);
 
-    /* The bad call costs exactly one step: the loop refuses it, tells the
-       model to ask in words first, and the turn still ends in an answer.
-       Before the filter it was twelve steps and an empty bubble; with the
-       tool unfiltered and nothing else it would have opened a file chooser
-       at somebody who typed one word. */
+  /* The model receives the tool error and still gets to finish the turn. */
     expect(requests).toBe(2);
 
     const log = await logOf(page);
-    const invented = log.filter(m => m.who === 'Herramienta');
-    expect(invented.length).toBe(1);
-    expect(invented[0].text).toContain('pick_statements');
+    expect(log.some(m => m.text.includes('pick_statements'))).toBe(false);
     expect(errors).toEqual([]);
   });
 
@@ -451,19 +453,23 @@ test.describe('El chat', () => {
   test('6.23 el registro no repite lo que ya dijo', async ({ page }) => {
     await boot(page);
     await script(page, [
-      { calls: ['highlight', { ids: ['pulso-rings'], note: 'acá' }] },
+      { calls: ['present_insight', { steps:[{ids:['pulso-rings'],view:'pulso',message:'Acá está el 80%.'}] }] },
       { say: 'El 80% está en **Supermercado**.' }
     ]);
     await page.fill('#ask-in', '¿en qué gasté más?');
-    await page.click('#ask button[type=submit]');
+  await page.click('#ask button[type=submit]');
+  const action = page.locator('#log .msg__act button').last();
+  await expect(action).toBeVisible();
+  await action.click();
     await page.waitForFunction(() =>
       Array.from(document.querySelectorAll('#log .msg--a')).some((m: any) =>
         /Supermercado/.test(m.textContent || '')), null, { timeout: 15000 });
 
     const log = await logOf(page);
     expect(log.filter(m => /Herramientas usadas/.test(m.text))).toEqual([]);
-    /* The step itself is still there, once. */
-    expect(log.filter(m => /highlight/.test(m.text)).length).toBe(1);
+    /* The custom message is shown once; the tool name stays internal. */
+    expect(log.filter(m => m.text.includes('Acá está el 80%.')).length).toBe(1);
+    expect(log.some(m => /present_insight/.test(m.text))).toBe(false);
   });
 
 });

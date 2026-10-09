@@ -1,0 +1,26 @@
+[32mCreating model: ('PP-LCNet_x1_0_doc_ori', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-LCNet_x1_0_doc_ori`.[0m
+[32mCreating model: ('UVDoc', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/UVDoc`.[0m
+[32mCreating model: ('PP-DocBlockLayout', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-DocBlockLayout`.[0m
+[32mCreating model: ('PP-DocLayout_plus-L', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-DocLayout_plus-L`.[0m
+[32mCreating model: ('PP-LCNet_x1_0_textline_ori', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-LCNet_x1_0_textline_ori`.[0m
+[32mCreating model: ('PP-OCRv5_server_det', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-OCRv5_server_det`.[0m
+[32mCreating model: ('PP-OCRv5_server_rec', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-OCRv5_server_rec`.[0m
+[32mCreating model: ('PP-LCNet_x1_0_table_cls', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-LCNet_x1_0_table_cls`.[0m
+[32mCreating model: ('SLANeXt_wired', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/SLANeXt_wired`.[0m
+[32mCreating model: ('SLANet_plus', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/SLANet_plus`.[0m
+[32mCreating model: ('RT-DETR-L_wired_table_cell_det', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/RT-DETR-L_wired_table_cell_det`.[0m
+[32mCreating model: ('RT-DETR-L_wireless_table_cell_det', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/RT-DETR-L_wireless_table_cell_det`.[0m
+[32mCreating model: ('PP-FormulaNet_plus-L', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/home/elinzar/.paddlex/official_models/PP-FormulaNet_plus-L`.[0m

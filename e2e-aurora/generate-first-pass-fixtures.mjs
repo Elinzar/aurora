@@ -15,12 +15,12 @@ const PER_MONTH=6;
 const banks=[
   {id:'01-ceibo',issuer:'Banco Ceibo Ficticio',format:'csv-comma',ext:'csv',currency:'UYU',account:'Banco Ceibo - Cuenta 0041',color:'#146b55'},
   {id:'02-ibira',issuer:'Banco Ibirá de Prueba',format:'xlsx-workbook',ext:'xlsx',currency:'UYU',account:'Banco Ibirá - Caja de Ahorro 7310',color:'#326aa0'},
-  {id:'03-rio-claro',issuer:'Banco Rio Claro de Prueba',format:'pdf-digital',ext:'pdf',currency:'UYU',account:'Banco Rio Claro - Cuenta 1982',color:'#174b89'},
-  {id:'04-nacar',issuer:'Banco Nacar Mutual',format:'jpeg-multipage',ext:'jpg',currency:'UYU',account:'Banco Nacar - Cuenta Corriente 5507',color:'#934f7b'},
+  {id:'03-rio-claro',issuer:'Banco Rio Claro de Prueba',format:'pdf-digital',ext:'pdf',currency:'UYU',account:'Banco Rio Claro de Prueba',color:'#174b89'},
+  {id:'04-nacar',issuer:'Banco Nacar Mutual',format:'jpeg-multipage',ext:'jpg',currency:'UYU',account:'Banco Nacar Mutual',color:'#934f7b'},
   {id:'05-ombu',issuer:'Banco Ombu Cooperativo',format:'txt-fixed-width',ext:'txt',currency:'UYU',account:'Banco Ombu - Caja 3106',color:'#43652b'},
   {id:'06-pampa',issuer:'Banco Pampa Oriental',format:'csv-semicolon-decimal-comma',ext:'csv',currency:'UYU',account:'Banco Pampa - Cuenta 9022',color:'#b26b24'},
   {id:'07-horizonte',issuer:'Banco Horizonte Demo',format:'xlsx-debit-credit-multicurrency',ext:'xlsx',currency:'UYU/USD',account:'Banco Horizonte - Cuenta Global 8810',color:'#336b83'},
-  {id:'08-sol',issuer:'Banco Sol de Prueba',format:'pdf-scanned-multipage',ext:'pdf',currency:'UYU',account:'Banco Sol - Caja de Ahorro 1129',color:'#bd8a18'},
+  {id:'08-sol',issuer:'Banco Sol de Prueba',format:'pdf-scanned-multipage',ext:'pdf',currency:'UYU',account:'Banco Sol de Prueba',color:'#bd8a18'},
   {id:'09-esteros',issuer:'Banco Esteros del Este',format:'txt-tab-primitive',ext:'txt',currency:'UYU',account:'Banco Esteros - Cuenta 7712',color:'#467372'},
   {id:'10-litoral',issuer:'Banco Litoral de Muestra',format:'csv-headerless',ext:'csv',currency:'UYU/USD',account:'Banco Litoral - Cuenta 6220',color:'#485c9c'}
 ];

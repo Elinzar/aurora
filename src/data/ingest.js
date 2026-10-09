@@ -120,7 +120,7 @@ const HDR = {
   notes:['observaciones','notes'],
   counterparty:['contraparte','ordenantebeneficiario'],
   desc:   ['description','detalle','descripcion','concepto','glosa','movimiento','referencia','texto','beneficiario','observacion'],
-  debit:  ['debito','debitos','salida','gasto','cargo','monto debito','importe debito','egreso','retiro','debit'],
+  debit:  ['debe','debito','debitos','salida','gasto','cargo','monto debito','importe debito','egreso','retiro','debit'],
   credit: ['credito','creditos','ingreso','entrada','haber','monto credito','importe credito','acredito','deposito','abono','credit'],
   balance:['saldo','solde','balance'],
   direction:['tipo','signo','debit credit'],

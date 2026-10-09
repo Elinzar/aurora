@@ -87,6 +87,31 @@ Deno.test('cancelling an active stream cancels its upstream reader and releases 
   assert(retried.status === 200, 'Finished requests must release their IDs for later use');
 });
 
+Deno.test('an upstream response stream that goes idle terminates and releases its request id', async () => {
+  const requestId = crypto.randomUUID();
+  let upstreamCancelled = false, upstreamAborted = false;
+  const request = req('responses', { method:'POST', headers:{ origin:'http://127.0.0.1:4322', 'x-aurora-request-id':requestId }, body:'{}' });
+  const response = await openaiRoute(request, new URL(request.url), {
+    streamIdleTimeoutMs:20,
+    getAuth:async () => auth,
+    fetchImpl:async (_url, init) => {
+      init.signal.addEventListener('abort', () => { upstreamAborted = true; }, { once:true });
+      return new Response(new ReadableStream({ cancel(){ upstreamCancelled = true; } }), {
+        headers:{ 'content-type':'text/event-stream' },
+      });
+    },
+  });
+  let streamError;
+  try { await response.text(); } catch(error) { streamError = error; }
+  assert(streamError instanceof Error, 'A stalled stream must reject instead of leaving inference pending');
+  assert(upstreamAborted, 'A stalled stream must abort the upstream request');
+  assert(upstreamCancelled, 'A stalled stream must cancel the upstream reader');
+
+  const retry = req('responses', { method:'POST', headers:{ origin:'http://127.0.0.1:4322', 'x-aurora-request-id':requestId }, body:'{}' });
+  const retried = await openaiRoute(retry, new URL(retry.url), { getAuth:async () => auth, fetchImpl:async () => new Response('ok') });
+  assert(retried.status === 200, 'Timed-out requests must release their IDs for later use');
+});
+
 Deno.test('an early cancellation prevents a later inference request from using credentials or contacting OpenAI', async () => {
   const requestId = crypto.randomUUID();
   const cancel = req('cancel', { method:'POST', headers:{ origin:'http://127.0.0.1:4322' }, body:JSON.stringify({ requestId }) });

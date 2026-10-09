@@ -2,31 +2,33 @@ import { loadMode, DEMO_ENABLED } from './mode.js';
 import { beginConversation, dismissWelcome, welcome } from '../agent/chat-history.js';
 import { answer } from '../agent/answer.js';
 import { config as sdkConfig } from '../agent/sdk/agent.js';
-import { drop as dropChatFiles, list as attached, manifest as attachmentManifest, detach as detachAttachments, acceptSync as syncAccepted, wire as wireAttach } from '../agent/sdk/attach.js';
+import { drop as dropChatFiles, list as attached, detach as detachAttachments, acceptSync as syncAccepted, wire as wireAttach } from '../agent/sdk/attach.js';
 import { forgetThread, isWorking, stopTurn, mountConnect, restoreThread, runTurn as sdkRun, wireSettingsAgent } from '../agent/sdk/ui.js';
 import { restoreHistory, restoreMaps } from '../agent/sdk/store.js';
 import { restoreMem } from '../agent/sdk/agent.js';
 import { VIEWS, logEl, push, say } from '../agent/places.js';
-import { ingestStaged, readFile } from './files.js';
+import { ingestStaged } from './files.js';
+import { stage as stageFile } from '../agent/sdk/picker.js';
 import { log } from '../util/log.js';
 import { closeIntake, intakeOpen, openIntake, renderIntake, syncCur, syncPeriod, toast } from './intake.js';
 import { go } from './nav.js';
 import * as GEOM from './console.js';
 import { redrawAll } from './redraw.js';
 import { extend, toggle as toggleSettings, wireSettings } from './settings.js';
-import { DENS, drawDens } from '../charts/density.js';
+import { DENS, bucketDates, densityIndex, drawDens } from '../charts/density.js';
 import { drawFlow, getFlowHover, setFlowHover } from '../charts/flow.js';
 import { drawRings, getRingHover, ringAt, setRingHover } from '../charts/rings.js';
 import { demoExtract } from '../data/demo.js';
 import { TX, reindex } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
-import { CAP, DF_L, day0, moneyC, n0 } from '../format.js';
+import { CAP, DF_L, day0, daySpan, isoDay, moneyC, n0 } from '../format.js';
 import { Veil } from '../gl/veil.js';
 import { Spot } from '../spot/spot.js';
 import { $, $$, clamp } from '../util/dom.js';
 import { get, migrateLegacy, vaultStatus, write } from './vault.js';
 import { AN, INS, leverSync } from '../views/pulso.js';
 import { FILT, drillTo, openDrill, renderRegistro } from '../views/registro.js';
+import { windowRange } from '../data/analytics.js';
 /* APP/WIRE */
 
 
@@ -50,12 +52,40 @@ function sdkConnected(){ return !!sdkConfig().provider; }
    call them. The button calls them too: a setting the agent applies by a
    different route than the button is two settings, and the one that silently
    drifts is the one nobody tests. */
+function resetDateBrush(){
+  DENS.from = DENS.to = DENS.drag = null;
+  FILT.from = FILT.to = FILT.fromDate = FILT.toDate = null;
+}
 function setRange(days){
   if(!TX.loaded){ toast('Cargá un extracto primero.'); return { ok:false, reason:'no-extract' }; }
-  const d = +days;
-  if([7, 30, 90, 150].indexOf(d) < 0){ return { ok:false, reason:'unknown-range', days:days }; }
-  TX.days = d; syncPeriod(); go(TX.view);
-  return { ok:true, days:TX.days };
+  const raw = String(days).trim().toLowerCase();
+  if(['all','todo','historial'].includes(raw)){
+    if(!TX.txns.length) return {ok:false,reason:'empty-ledger'};
+    const first = TX.txns.reduce((min,row)=>row.date<min?row.date:min,TX.txns[0].date);
+    return setDateRange(isoDay(first),isoDay(TX.today),'all');
+  }
+  const aliases = { '1y':365, '1 año':365, '1 ano':365, '3y':1095, '3 años':1095, '3 anos':1095 };
+  const d = aliases[raw] || +raw;
+  if([7, 30, 90, 150, 365, 1095].indexOf(d) < 0){ return { ok:false, reason:'unknown-range', days:days }; }
+  TX.days = d; TX.range = null; TX.rangePreset = String(d);
+  resetDateBrush(); syncPeriod(); go(TX.view, {from:'period-change'});
+  return { ok:true, days:TX.days, from:isoDay(windowRange(d,TX.today).from), to:isoDay(TX.today) };
+}
+function dateValue(value){
+  if(value instanceof Date && isFinite(value.getTime())) return day0(value);
+  const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));
+  if(!match) return null;
+  const date=new Date(+match[1],+match[2]-1,+match[3]);
+  return date.getFullYear()===+match[1]&&date.getMonth()===+match[2]-1&&date.getDate()===+match[3]?date:null;
+}
+function setDateRange(fromValue,toValue,preset='custom'){
+  if(!TX.loaded){toast('Cargá un extracto primero.');return {ok:false,reason:'no-extract'};}
+  const from=dateValue(fromValue),to=dateValue(toValue);
+  if(!from||!to||from>to) return {ok:false,reason:'bad-date-range',reason_es:'Elegí fechas válidas y asegurate de que la fecha inicial no sea posterior a la final.'};
+  if(to>TX.today) return {ok:false,reason:'future-date',reason_es:'La fecha final no puede ser posterior a hoy.'};
+  TX.range={from,to};TX.rangePreset=preset==='all'?'all':'custom';TX.days=daySpan(from,to)+1;
+  resetDateBrush();syncPeriod();go(TX.view,{from:'period-change'});
+  return {ok:true,days:TX.days,from:isoDay(from),to:isoDay(to),preset:TX.rangePreset};
 }
 function setCurrency(cur){
   if(!TX.loaded){ toast('Cargá un extracto primero.'); return { ok:false, reason:'no-extract' }; }
@@ -74,6 +104,30 @@ function wire(){
     const b = e.target.closest('button[data-days]'); if(!b) return;
     setRange(b.dataset.days);
   });
+  $('#btn-period-custom').addEventListener('click', () => {
+    const dialog=$('#period-dialog'), period=windowRange(TX.days,TX.today,TX.range);
+    $('#period-from').value=isoDay(period.from);$('#period-to').value=isoDay(period.to);
+    $('#period-from').max=isoDay(TX.today);$('#period-to').max=isoDay(TX.today);
+    $('#period-error').textContent='';
+    dialog.showModal();
+  });
+  $('#period-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const result=setDateRange($('#period-from').value,$('#period-to').value);
+    if(result.ok) $('#period-dialog').close();
+    else $('#period-error').textContent=result.reason_es||'No pude aplicar ese período.';
+  });
+  /* Bind each quick choice directly. It applies the same range used by the
+     toolbar and closes as soon as the range has been accepted. */
+  $$('#period-dialog [data-period-preset]').forEach(button => {
+    button.addEventListener('click', () => {
+      const result=setRange(button.dataset.periodPreset);
+      if(result.ok) $('#period-dialog').close();
+      else $('#period-error').textContent=result.reason_es||'No pude aplicar ese período.';
+    });
+  });
+  $('#period-close').addEventListener('click',()=>$('#period-dialog').close());
+  $('#period-cancel').addEventListener('click',()=>$('#period-dialog').close());
   $('#seg-cur').addEventListener('click', e => {
     const b = e.target.closest('button[data-cur]'); if(!b) return;
     setCurrency(b.dataset.cur);
@@ -86,11 +140,65 @@ function wire(){
      on purpose. */
   const newChat = $('#btn-clear-console');
   if(newChat) newChat.addEventListener('click', () => { forgetThread(); $('#ask-in').focus(); });
-  $('#btn-file').addEventListener('click', () => $('#file').click());
-  $('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
+  const intakeFile = /** @type {HTMLInputElement} */ ($('#file'));
+intakeFile.multiple = true;
+intakeFile.addEventListener('change', e => {
+  /* Copy the File objects before resetting the input; its FileList is live. */
+  const files = Array.from(intakeFile.files || []);
+  intakeFile.value = '';
+  if(!files.length) return;
+  log('file-picker', 'intake selected count=' + files.length +
+    ' route=' + (sdkConnected() ? 'chat' : 'local'));
+  closeIntake();
+  toggleConsole(true);
+  if(!sdkConnected()){
+    /* Choosing files inside “Tu extracto” is already an import request. Keep
+       the extra confirmation for chat attachments and window drops, where a
+       file can be staged while the person is still composing. */
+    $('#agent-state').textContent = 'leyendo';
+    $('#agent-dot').dataset.busy = 'true';
+    GEOM.busy('Leyendo el extracto');
+    void (async()=>{
+      let importedOne = false;
+      try {
+        for(const file of files){
+          let staged;
+          log('file-ingest', 'intake stage start bytes=' + (file.size || 0));
+          try { staged = stageFile(file.name, new Uint8Array(await file.arrayBuffer())); }
+          catch(error) {
+            log('file-ingest', 'intake stage threw error=' + (error && error.name || 'Error'));
+            staged = {ok:false,reason_es:'No pude abrir ' + file.name + '.'};
+          }
+          if(!staged?.ok){
+            log('file-ingest', 'intake stage refused reason=' + (staged?.reason || 'unknown'));
+            const message=staged?.reason_es||('No pude leer ' + file.name + '.');
+            toast(message); push('msg--sys','Sistema',esc(message));
+            continue;
+          }
+          log('file-ingest', 'intake staged kind=' + staged.kind + ' bytes=' + staged.size);
+          const result=await ingestStaged(staged.file_id,file.name);
+          log('file-ingest', 'intake result ok=' + !!result.ok + ' reason=' + (result.reason || 'none'));
+          if(result.ok) importedOne=true;
+        }
+      } finally {
+        $('#agent-state').textContent = 'esperando';
+        $('#agent-dot').dataset.busy = 'false';
+        GEOM.busy('');
+      }
+    })();
+    return;
+  }
+  /* With ChatGPT connected, the intake uses the same attachment submission
+     as the chat drop zone so Vision can read images and scanned pages. */
+    void dropChatFiles(files);
+  });
   const drop = $('#umbral-drop');
   drop.addEventListener('click', () => $('#file').click());
-  drop.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#file').click(); } });
+  drop.addEventListener('keydown', e => {
+    /* A focused child button produces its own bubbling click on activation. */
+    if(e.target.closest('button')) return;
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); intakeFile.click(); }
+  });
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.dataset.over = 'true'; Veil.energy(1); }));
   ['dragleave', 'dragend'].forEach(ev => drop.addEventListener(ev, () => { drop.dataset.over = 'false'; Veil.energy(0); }));
   drop.addEventListener('drop', e => {
@@ -164,7 +272,9 @@ function wire(){
     if(!AN) return;
     const r = rc.getBoundingClientRect();
     const hit = ringAt(AN, r, e.clientX - r.left, e.clientY - r.top);
-    if(hit !== getRingHover()){ setRingHover(hit); drawRings(AN); }
+    /* The gaps are not a choice. Keep the last real ring selected while the
+       pointer crosses them, so the readout does not blink back to its base. */
+    if(hit >= 0 && hit !== getRingHover()){ setRingHover(hit); drawRings(AN); }
     rc.style.cursor = hit >= 0 ? 'pointer' : 'default';
   });
   rc.addEventListener('pointerleave', () => {
@@ -181,10 +291,7 @@ function wire(){
     if(b) go(b.dataset.go);
   });
   const dc = $('#stage-dens');
-  const dIdx = e => {
-    const r = dc.getBoundingClientRect();
-    return clamp(Math.floor((e.clientX - r.left) / (r.width / 90)), 0, 89);
-  };
+  const dIdx = e => densityIndex(e.clientX,dc.getBoundingClientRect());
   dc.addEventListener('pointerdown', e => { dc.setPointerCapture(e.pointerId); DENS.drag = dIdx(e); DENS.from = DENS.to = DENS.drag; drawDens(); });
   dc.addEventListener('pointermove', e => {
     if(DENS.drag == null) return;
@@ -199,6 +306,8 @@ function wire(){
        brush sólo escribía en el primero, así que la selección se veía pero no
        acotaba nada. FILT es la única fuente de verdad de la tabla. */
     FILT.from = DENS.from; FILT.to = DENS.to;
+    const selected=bucketDates(DENS.from,DENS.to);
+    FILT.fromDate=selected?.from||null;FILT.toDate=selected?.to||null;
     DENS.drag = null; drawDens(); renderRegistro();
   });
   $('#f-q').addEventListener('input', e => { FILT.q = e.target.value; renderRegistro(); });
@@ -206,6 +315,7 @@ function wire(){
   $('#f-acct').addEventListener('change', e => { FILT.acct = e.target.value; renderRegistro(); });
   $('#f-clear').addEventListener('click', () => {
     FILT.q = ''; FILT.cat = ''; FILT.acct = ''; FILT.from = FILT.to = null;
+    FILT.fromDate = FILT.toDate = null;
     DENS.from = DENS.to = null;
     $('#f-q').value = ''; $('#reg-drill').hidden = true; renderRegistro();
   });
@@ -250,17 +360,14 @@ function wire(){
     }
     offlineImportConfirmed = '';
 
-    /* What the person is asking for, when they only dropped a file.
-       *
-       * This used to be pasted into the transcript as the *user's* words, so a
-       * drop produced a message they never wrote, in their own voice — and the
-       * model, reading a conversation, believed they had asked it. A file with no
-       * question is an intent the app infers, and the app says so, in its own
-       * voice, instead of forging theirs. */
-    const intent = typed || 'La persona envió archivos financieros sin texto. Leelos completos, agregá al libro en modo append todos los movimientos válidos, categorizá las filas nuevas y analizá el resultado. No preguntes si quiere cargarlos.';
-    const said = typed || (files.length === 1
-      ? 'Leé el archivo adjunto.'
-      : 'Leé los ' + files.length + ' archivos adjuntos.');
+    /* Never invent a request to process files through the agent. */
+    const connected = sdkConnected();
+    let said = typed;
+    if(!said&&files.length){
+      if(connected)said='Voy a leer lo que adjuntaste.';
+      else if(files.length===1)said='Voy a procesar este archivo con la importación local.';
+      else said='Voy a procesar estos archivos con la importación local.';
+    }
     box0.value = '';
     grow(box0);
     if(isWorking()) return;
@@ -268,11 +375,10 @@ function wire(){
     push('msg--u', 'Tu', (typed ? esc(typed) : '') + (files.length
       ? '<div class="msg__files">' + files.map(f => esc(f.name)).join(' · ') + '</div>'
       : ''));
-    if(!typed) push('msg--sys', 'Aurora', esc(said));
-    /* Descriptors only: the model gets the ids and reads the bytes through
-       its own tools. A statement typed into the conversation would end up in
-       whatever the provider keeps. */
-    const outbound = intent + attachmentManifest();
+    if(!typed&&said) push('msg--sys', 'Aurora', esc(said));
+    /* Descriptores, nunca bytes: el modelo recibe el id y lee el archivo con
+       sus propias herramientas. Un extracto pegado en la conversación queda
+       en lo que el proveedor guarde. */
     const normalizedTyped = typed.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const explicitNoImport = /\b(?:no\s+(?:(?:lo|la|los|las)\s+)?(?:cargues|importes|guardes|agregues)|sin\s+(?:cargar|importar|guardar|agregar)|solo\s+(?:lee|revisa|resume)|unicamente\s+(?:lee|revisa|resume))\b/i.test(normalizedTyped);
     const attachmentAuthorization = {
@@ -281,15 +387,18 @@ function wire(){
       explicitNoImport,
       requireConfirmation:/\b(?:mostra|pedi|espera|solicita)[^.!?]{0,40}\bconfirmacion\b/i.test(normalizedTyped)
     };
-    /* Clear the CHIPS, never the bytes. `releaseAttachments()` used to run
-       here, and `release()` drops the staged bytes along with the chip — so
-       every attachment was deleted from memory about a millisecond before
-       the turn that needed to read it started. The tool then answered "No
-       tengo ese archivo" about a file the person was looking at, which is
-       what "arrastré el archivo y no llegó a la IA" looks like from here.
-       The bytes are freed by the tool that finishes with them
-       (`commit_extract`) or by `clear_data`; if the turn dies first, they
-       are freed by the next staging. */
+    const attachmentManifest = files.length
+      ? `\n\n<adjuntos>\n${files.map((file, index) => `${index + 1}. ${file.name} · file_id ${file.file_id} · ${file.kind || 'archivo'}`).join('\n')}\n</adjuntos>\nLeé cada adjunto con inspect_ledger, kind file y su file_id, una página o una hoja por vez.${explicitNoImport ? ' La persona pidió no cargarlos: leelos y no llames a import_statement.' : ''}`
+      : '';
+    let outbound = typed + attachmentManifest;
+    if(!typed){
+      outbound=files.length
+        ? `La persona adjuntó ${files.length===1?'un archivo financiero':'archivos financieros'} sin una pregunta.${attachmentManifest}`
+        : 'La persona no escribió una pregunta. Pídele que indique qué necesita.';
+    }
+    log('chat-submit', 'files=' + files.length + ' has_text=' + !!typed +
+      ' provider=' + (connected ? 'chatgpt' : 'local'));
+    /* Keep staged bytes for the local import route after removing the chips. */
     detachAttachments();
     logEl.scrollTop = logEl.scrollHeight;
     $('#agent-state').textContent = 'leyendo';
@@ -304,10 +413,12 @@ function wire(){
        connected an attachment goes down the same chain a drop on the
        window goes down — profile, validate, rows — because that path
        needs no intelligence at all. */
-    if(!sdkConnected() && files.length){
+    if(!connected && files.length){
       setTimeout(async () => {
+        let importedOne = false;
         for(const f of files){
           const got = await ingestStaged(f.file_id, f.name);
+          if(got.ok) importedOne = true;
           if(!got.ok && got.reason_es) toast(got.reason_es);
         }
         $('#agent-state').textContent = 'esperando';
@@ -316,12 +427,13 @@ function wire(){
       }, 40);
       return;
     }
-    if(sdkConnected()){
+    if(connected){
       /* No `GEOM.busy('')` here: `runTurn` owns the pill while the turn is
          alive and clears it when the answer is in. Clearing 40ms after the
          question — which is all this timeout is — wiped the caption of a
          folded agent in the middle of the work it was describing. */
-      void sdkRun(outbound, { attachmentAuthorization });
+    const displayText=(typed || said) + (files.length ? '\nAdjuntos: ' + files.map(file=>file.name).join(' · ') : '');
+    void sdkRun(outbound, { displayText, attachmentAuthorization });
       return;
     }
     setTimeout(() => { answer(outbound); $('#agent-state').textContent = 'esperando'; $('#agent-dot').dataset.busy = 'false'; GEOM.busy(''); }, 240);
@@ -333,6 +445,10 @@ function wire(){
      multi-line question writable at all. `min-height` and `height` are both
      set because a textarea cannot be auto-sized from its content alone. */
   const askIn = $('#ask-in');
+  $('#ask-box').addEventListener('click', e => {
+    if(e.target.closest('button') || e.target === askIn) return;
+    askIn.focus();
+  });
   askIn.addEventListener('input', () => { grow(askIn); if(askIn.value.trim()) dismissWelcome(); });
   askIn.addEventListener('keydown', e => {
     if(e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -438,7 +554,7 @@ function savePrefs(){
 function save(){
   return write('extract', JSON.stringify({
     source: TX.source, demo: TX.demo,
-    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt, { balance:t.balance, originalCurrency:t.originalCurrency, originalAmount:t.originalAmount, sourceRow:t.sourceRow, sourceRefs:t.sourceRefs, notes:t.notes, counterparty:t.counterparty }])
+    txns: TX.txns.map(t => [Math.floor(t.date.getTime()), t.desc, t.cat, t.acct, t.cur, t.amt, { balance:t.balance, originalCurrency:t.originalCurrency, originalAmount:t.originalAmount, sourceRow:t.sourceRow, sourceRefs:t.sourceRefs, sourceRef:t.sourceRef, sourceOccurrence:t.sourceOccurrence, notes:t.notes, counterparty:t.counterparty }])
   }));
 }
 async function restore(){
@@ -457,7 +573,7 @@ async function restore(){
   let d = null;
   try { d = JSON.parse(r.text); } catch { return false; /* corrupt or absent */ }
   if(!d || !d.txns || !d.txns.length) return false;
-  TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5], balance:a[6]?.balance ?? null, originalCurrency:a[6]?.originalCurrency ?? null, originalAmount:a[6]?.originalAmount ?? null, sourceRow:a[6]?.sourceRow ?? null, sourceRefs:a[6]?.sourceRefs || [], notes:String(a[6]?.notes || ''), counterparty:String(a[6]?.counterparty || '') }))
+  TX.txns = d.txns.map(a => ({ date: day0(new Date(a[0])), desc: String(a[1]), cat: String(a[2]), acct: String(a[3]), cur: a[4], amt: +a[5], balance:a[6]?.balance ?? null, originalCurrency:a[6]?.originalCurrency ?? null, originalAmount:a[6]?.originalAmount ?? null, sourceRow:a[6]?.sourceRow ?? null, sourceRefs:a[6]?.sourceRefs || [], sourceRef:a[6]?.sourceRef, sourceOccurrence:a[6]?.sourceOccurrence, notes:String(a[6]?.notes || ''), counterparty:String(a[6]?.counterparty || '') }))
     .filter(t => !isNaN(t.amt) && t.date.getTime() > 0);
   if(!TX.txns.length) return false;
   TX.loaded = true; TX.source = d.source || 'sesión anterior'; TX.demo = !!d.demo;
@@ -505,6 +621,7 @@ async function init(){
   await restoreMaps();
   await restoreHistory();
   await restore();
+  syncCur();
   if(!DEMO_ENABLED && TX.demo){ TX.txns = []; TX.loaded = false; TX.demo = false; TX.source = ''; reindex(); }
   /* The conversation comes back with the window. It is restored BEFORE the
      greeting below, because the greeting is only true on a first run — an
@@ -541,4 +658,4 @@ async function init(){
 }
 /* A single handle for end-to-end tests: every part of the app is reachable
    from here, which is also how the agent's registry enumerates the screen. */
-export { grow, init, openConsole, restore, save, savePrefs, setCurrency, setRange, toggleConsole, vaultStatus, wire };
+export { grow, init, openConsole, restore, save, savePrefs, setCurrency, setDateRange, setRange, toggleConsole, vaultStatus, wire };

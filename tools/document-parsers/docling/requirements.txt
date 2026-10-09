@@ -1,0 +1,2 @@
+docling[rapidocr]
+rapidocr==3.9.1

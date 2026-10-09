@@ -22,6 +22,7 @@ import { FILT, openDrill } from './views/registro.js';
 import * as LOG from './util/log.js';
 import { onRestore, restoreAll } from './gl/core.js';
 import { chat } from './agent/chat-api.js';
+import { mountTestApi } from './app/test-api.js';
 /* ================================================================
    AURORA VEIL — entry point
    ------------------------------------------------------------
@@ -83,6 +84,11 @@ import { chat } from './agent/chat-api.js';
   log: LOG,
   registry: null
 };
+
+/* La superficie de prueba existe sólo con `av_test=1` en la URL. Se monta acá
+   para que una prueba lea el libro y el informe de ingesta en el mismo lugar
+   donde la aplicación los tiene. */
+mountTestApi();
 
 /* ------------------------------------------------------ boot log ---
    Everything below has already run by the time this file executes —

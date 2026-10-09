@@ -260,8 +260,10 @@ test.describe('17 · auditoría de duplicación', () => {
     const days = r.crossCutting.find((c: any) => c.id === 'días → rango');
     expect(days, '864e5 en un solo archivo (format.js lo define)').toBeUndefined();
     /* 22 call sites in 9 files when this started. `DAY_MS` is defined once. */
-    const fmt = code('src/format.js');
-    expect(fmt.match(/864e5|86400000/g) || [], 'el milisegundo de un día, una vez').toHaveLength(1);
+  const fmt = code('src/format.js');
+  const time = code('src/util/time.js');
+  expect(fmt.match(/864e5|86400000/g) || [], 'format.js no repite el milisegundo de un día').toHaveLength(0);
+  expect(time.match(/864e5|86400000/g) || [], 'el milisegundo de un día, una vez').toHaveLength(1);
     /* Declared once and named once in the export list. `export function
        plusDays` would not match: the module declares it and re-exports at the
        bottom, which is this file's convention. */

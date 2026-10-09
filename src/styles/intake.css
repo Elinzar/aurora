@@ -77,3 +77,9 @@
 .readout dl > :nth-last-child(1){ border-bottom:0; }
 .readout dt:nth-last-of-type(1), .readout dd:nth-last-of-type(1){ border-bottom:0; }
 .readout__act{ padding: 20px; border-top: var(--hair) solid var(--border); display:flex; gap: 16px; align-items:center; }
+/* Carga y conciliación: una línea por moneda, con la diferencia declarada. */
+.ingesta{ margin:0; padding: 8px 20px 20px; list-style:none; display:grid; gap:14px; }
+.ingesta > li{ border-top: var(--hair) solid var(--border); padding-top:12px; }
+.ingesta > li:first-child{ border-top:0; padding-top:0; }
+.ingesta__title{ margin:0 0 4px; font-family: var(--font-mono); font-size:12px; }
+.ingesta .note{ margin:2px 0 0; display:block; }

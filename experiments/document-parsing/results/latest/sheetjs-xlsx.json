@@ -1,0 +1,114 @@
+{
+  "tool": "sheetjs-ce",
+  "status": "ok",
+  "version": "0.20.3",
+  "sheets": [
+    {
+      "name": "Movimientos",
+      "rows": [
+        [
+          "ESTADO FICTICIO",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "",
+          "",
+          ""
+        ],
+        [
+          "Fecha",
+          "Detalle",
+          "Importe",
+          "Moneda"
+        ],
+        [
+          "01/09/2026",
+          "COMPRA SUPERMERCADO",
+          -1234.56,
+          "UYU"
+        ],
+        [
+          "02/09/2026",
+          "DEPOSITO SALARIO",
+          50000,
+          "UYU"
+        ],
+        [
+          "03/09/2026",
+          "PAGO SERVICIO ELECTRICO",
+          -3208.15,
+          "UYU"
+        ],
+        [
+          "04/09/2026",
+          "TRANSFERENCIA INTERNACIONAL",
+          -125.7,
+          "USD"
+        ],
+        [
+          "05/09/2026",
+          "DEVOLUCION COMPRA ONLINE",
+          12.5,
+          "USD"
+        ],
+        [
+          "06/09/2026",
+          "COMISION MENSUAL",
+          -15,
+          "UYU"
+        ],
+        [
+          "30/09/2026",
+          "HIDDEN QA ROW - NOT A MOVEMENT",
+          999.99,
+          "UYU"
+        ]
+      ],
+      "hidden_rows": [
+        10
+      ],
+      "merges": [
+        "A1:D1"
+      ],
+      "formulas": []
+    },
+    {
+      "name": "Resumen",
+      "rows": [
+        [
+          "RESUMEN - NO IMPORTAR COMO MOVIMIENTOS",
+          ""
+        ],
+        [
+          "Moneda",
+          "Total"
+        ],
+        [
+          "UYU",
+          45542.29
+        ],
+        [
+          "USD",
+          -113.2
+        ]
+      ],
+      "hidden_rows": [],
+      "merges": [],
+      "formulas": [
+        {
+          "cell": "B3",
+          "formula": "SUMIF(Movimientos!D4:D9,\"UYU\",Movimientos!C4:C9)",
+          "cached": 45542.29
+        },
+        {
+          "cell": "B4",
+          "formula": "SUMIF(Movimientos!D4:D9,\"USD\",Movimientos!C4:C9)",
+          "cached": -113.2
+        }
+      ]
+    }
+  ]
+}

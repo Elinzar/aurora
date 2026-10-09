@@ -1,0 +1,53 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 1124 >>
+stream
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 35 760 Td (CURRENCY UYU) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 720 Td (DATE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 720 Td (DESCRIPTION) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 720 Td (AMOUNT) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 720 Td (CURRENCY) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 690 Td (2026-01-13) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 690 Td (PHARMACY) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 690 Td (250.00) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 690 Td (UYU) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 660 Td (2026-01-14) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 660 Td (DINNER) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 660 Td (875.50) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 660 Td (UYU) Tj ET Q
+q 0.5 w 30 742 m 575 742 l S Q
+q 0.5 w 30 705 m 575 705 l S Q
+q 0.5 w 30 675 m 575 675 l S Q
+q 0.5 w 30 645 m 575 645 l S Q
+q 0.5 w 30 742 m 30 645 l S Q
+q 0.5 w 120 742 m 120 645 l S Q
+q 0.5 w 430 742 m 430 645 l S Q
+q 0.5 w 530 742 m 530 645 l S Q
+q 0.5 w 575 742 m 575 645 l S Q
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000001361 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1487
+%%EOF

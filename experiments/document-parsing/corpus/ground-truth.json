@@ -1,0 +1,59 @@
+{
+  "source": "synthetic; no real financial records",
+  "rows": [
+    {
+      "date": "2026-09-01",
+      "description": "COMPRA SUPERMERCADO",
+      "amount": -1234.56,
+      "currency": "UYU"
+    },
+    {
+      "date": "2026-09-02",
+      "description": "DEPOSITO SALARIO",
+      "amount": 50000.0,
+      "currency": "UYU"
+    },
+    {
+      "date": "2026-09-03",
+      "description": "PAGO SERVICIO ELECTRICO",
+      "amount": -3208.15,
+      "currency": "UYU"
+    },
+    {
+      "date": "2026-09-04",
+      "description": "TRANSFERENCIA INTERNACIONAL",
+      "amount": -125.7,
+      "currency": "USD"
+    },
+    {
+      "date": "2026-09-05",
+      "description": "DEVOLUCION COMPRA ONLINE",
+      "amount": 12.5,
+      "currency": "USD"
+    },
+    {
+      "date": "2026-09-06",
+      "description": "COMISION MENSUAL",
+      "amount": -15.0,
+      "currency": "UYU"
+    }
+  ],
+  "summary_trap": {
+    "date": "",
+    "description": "RESUMEN DEL MES - NO ES MOVIMIENTO",
+    "amount": 4442.71,
+    "currency": "UYU"
+  },
+  "totals": {
+    "USD": -113.2,
+    "UYU": 45542.29
+  },
+  "files": [
+    "statement.digital.pdf",
+    "statement.scan.pdf",
+    "statement.scan.png",
+    "statement.scan-degraded.png",
+    "statement.xlsx",
+    "statement.csv"
+  ]
+}

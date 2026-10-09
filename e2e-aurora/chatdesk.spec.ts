@@ -566,6 +566,14 @@ test('18.15 attaching with no question still asks something', async ({ page }) =
 });
 
 test('18.16 no console errors through any of it', async ({ page }) => {
+  /* This test serves the page without Deno's OpenAI handler, so give the
+     request a deterministic streamed response instead of letting Vite return
+     a misleading 404. */
+  await page.route('**/api/openai/responses', route => route.fulfill({
+    status:200,
+    contentType:'text/event-stream',
+    body:streamResponse(responseText('El gasto principal está en el alquiler.'))
+  }));
   await page.locator('#btn-float-console').click();
   await page.setInputFiles('#ask-file', join(ROOT, 'datos-demo-5m.csv'));
   await page.fill('#ask-in', '¿En qué gasté más?');
@@ -708,40 +716,23 @@ test('18.21 the folded state survives a reload, docked or floating', async ({ pa
   expect(Math.abs(w - 600)).toBeLessThanOrEqual(2);
 });
 
-test('18.22 the agent folds itself, plays a sequence, and comes back', async ({ page }) => {
-  /* The tool the model calls, through the registry the model reads. It
-     returns at once: the sequence plays in the background, so the loop's
-     step budget is not spent waiting on a gesture. */
+test('18.22 the current presentation tool plays a custom-message sequence automatically', async ({ page }) => {
   const r = await page.evaluate(async () => {
-    const tool = (window as any).AV.sdk.tool('walkthrough');
+    const { P } = await import(String('/src/app/prefs.js'));
+    P.navigation = 'auto'; P.tourStart = 'auto'; P.tourFinish = 'auto'; P.tourPace = 60;
+    const tool = (window as any).AV.sdk.tool('present_insight');
     return await tool.run({
       steps: [
-        { say: 'mirá el veredicto', tool: 'navigate', args: { view: 'pulso' }, hold_ms: 500 },
-        { say: 'después los anillos', tool: 'navigate', args: { view: 'orbita' }, hold_ms: 500 },
-        { say: 'y volvamos al veredicto', hold_ms: 500 }
+        { ids:['answer-head'], label:'Resultado', message:'Mirá el resultado del período.' },
+        { ids:['pulso-rings'], label:'Concentración', message:'Ahora, las categorías que concentran el gasto.' }
       ]
     });
   });
   expect(r.ok).toBe(true);
-  expect(r.playing).toBe(true);
-  expect(r.steps).toBe(3);
-  /* Folded within a frame, and the pill is already narrating step one. */
-  await expect(page.locator('#console')).toHaveAttribute('data-min', 'on');
-  await expect(page.locator('#console-dock')).toHaveAttribute('data-busy', 'true');
-  expect(await page.locator('#console-dock-lbl').textContent()).toBe('mirá el veredicto');
-
-  /* Every step runs, in order, on its own clock — and the tool each step
-     names really ran, which is the whole claim of the chain. */
-  for(const want of ['después los anillos', 'y volvamos al veredicto']){
-    await page.waitForFunction((w: string) => document.getElementById('console-dock-lbl')!.textContent === w, want, { timeout: 8000 });
-    if(want === 'después los anillos'){
-      expect(await page.evaluate(() => document.getElementById('view-orbita')!.dataset.active)).toBe('true');
-    }
-  }
-  /* And the panel comes back by itself when the last step is done. */
-  await page.waitForFunction(() => document.getElementById('console')!.dataset.min === 'off', null, { timeout: 8000 });
-  await expect(page.locator('#console-dock')).toBeHidden();
-  expect(await page.evaluate(() => (window as any).AV.console.geom.min)).toBe(false);
+  expect(r.presented).toBe(true);
+  expect(r.steps).toBe(2);
+  await expect.poll(() => page.evaluate(() => (window as any).AV.Spot.index)).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window as any).AV.Spot.live)).toBe(false);
 });
 
 test('18.23 the agent may choose to stay folded, and a folded person is never overruled', async ({ page }) => {
@@ -785,12 +776,12 @@ test('18.24 a sequence that is interrupted stops, and says so in the pill', asyn
   expect(await page.evaluate(() => document.getElementById('console-dock-lbl')!.textContent)).toBe('Agente');
 });
 
-test('18.25 the tool the model calls is registered, described and bounded', async ({ page }) => {
+test('18.25 the presentation tool is registered, described and bounded', async ({ page }) => {
   const t = await page.evaluate(() => {
     const reg = (window as any).AV.sdk;
-    const tool = reg.tool('walkthrough');
-    const listed = reg.TOOLS.some((x: any) => x.name === 'walkthrough');
-    const group = reg.GROUPS.find((g: any) => g[0] === 'self');
+    const tool = reg.tool('present_insight');
+    const listed = reg.TOOLS.some((x: any) => x.name === 'present_insight');
+    const group = reg.GROUPS.find((g: any) => g[0] === 'presentation');
     return {
       listed,
       group: group ? group[1] : null,
@@ -798,30 +789,21 @@ test('18.25 the tool the model calls is registered, described and bounded', asyn
     };
   });
   expect(t.listed).toBe(true);
-  expect(t.name).toBe('walkthrough');
-  expect(t.grp).toBe('self');
+  expect(t.name).toBe('present_insight');
+  expect(t.grp).toBe('presentation');
   expect(t.group).toBeTruthy();
-  /* The model cannot know what it is allowed to pass, so the schema is the
-     contract: steps are required, each step needs words to say. */
+  /* Each bounded step uses real screen ids and its own custom message. */
   expect(t.params).toContain('"steps"');
-  expect(t.params).toContain('"say"');
-  expect(t.params).toContain('"reopen"');
-  expect(t.desc).toContain('barra superior');
-  /* No steps is refused in a sentence, not a crash. */
+  expect(t.params).toContain('"ids"');
+  expect(t.params).toContain('"message"');
+  expect(t.desc).toContain('preferencias');
+  /* Empty sequences are refused in a sentence, not a crash. */
   const bad = await page.evaluate(async () => {
-    const tool = (window as any).AV.sdk.tool('walkthrough');
+    const tool = (window as any).AV.sdk.tool('present_insight');
     return await tool.run({});
   });
   expect(bad.ok).toBe(false);
   expect(bad.reason_es).toBeTruthy();
-  /* A step naming a tool that does not exist is refused in the pill rather
-     than silently skipped: an explanation that lies about what it did. */
-  await page.evaluate(async () => {
-    const tool = (window as any).AV.sdk.tool('walkthrough');
-    await tool.run({ steps: [{ say: 'esto', tool: 'no_existe', hold_ms: 400 }] });
-  });
-  await expect(page.locator('#console-dock-lbl')).toHaveText(/no_existe|falló|herramienta/i);
-  await page.waitForTimeout(900);
 });
 
 test('18.26 the composer\'s text, send arrow and clip share one axis', async ({ page }) => {

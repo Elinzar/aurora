@@ -72,7 +72,7 @@
 .curtoggle button[aria-pressed="true"]{ color: var(--fg); border-color: color-mix(in oklch, var(--fg) 46%, transparent); }
 
 /* ---- views ---- */
-.view{ display:none; padding: 54px var(--gut) 132px; max-width: 1360px; transition: padding-top .32s var(--ease); }
+.view{ display:none; width:100%; max-width:none; padding: 54px var(--gut) 132px; transition: padding-top .32s var(--ease); }
 .view[data-active="true"]{ display:block; }
 /* A folded agent leaves a tab hanging off the bar by 33px, and the view's
    top-right corner is exactly what is under it — `01 / PULSO`, the rule,

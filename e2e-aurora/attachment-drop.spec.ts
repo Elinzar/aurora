@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mockChatGPT, responseText, streamResponse } from './chatgpt-fixture';
 
 const APP = 'http://localhost:4321/index.html';
 const RESPONSES = '**/api/openai/responses';
-const ROOT = process.cwd();
+const DEMO_CSV = readFileSync(join(process.cwd(),'datos-demo-5m.csv'),'utf8');
 
 test('intake explains every supported statement format and exposes them in its file picker',async({page})=>{
   await page.goto(APP);
@@ -16,12 +17,54 @@ test('intake explains every supported statement format and exposes them in its f
     (document.querySelector('#btn-extracto') as HTMLButtonElement).click();
   });
   await expect(page.locator('#umbral-drop .micro')).toHaveText('Arrastrá tu archivo acá');
-  await expect(page.locator('#umbral-drop .note')).toContainText(/CSV\/TXT, Excel, PDF o imagen/);
-  await expect(page.locator('#umbral-spec')).toContainText(/Leo CSV, Excel, PDF o imagen/);
+  await expect(page.locator('#umbral-drop .note')).toContainText(/TXT\/CSV, Excel, PDF o imagen/);
+  await expect(page.locator('#umbral-spec')).toContainText(/Leo TXT\/CSV, Excel, PDF o imagen/);
   for(const input of ['#file','#ask-file']){
     const accept=(await page.locator(input).getAttribute('accept'))||'';
     for(const extension of ['.csv','.txt','.xlsx','.xls','.ods','.pdf','.png','.jpg','.jpeg']) expect(accept).toContain(extension);
   }
+  await expect(page.locator('#file')).toHaveAttribute('multiple','');
+});
+
+test('selecting several files in the intake submits them together to the agent',async({page})=>{
+  await mockChatGPT(page);
+  await page.addInitScript(()=>localStorage.setItem('av.agent',JSON.stringify({provider:'chatgpt',model:'fixture-model'})));
+  const requests:any[]=[];
+  await page.route(RESPONSES,async route=>{
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({status:200,contentType:'text/event-stream',body:streamResponse(responseText('Leí los archivos adjuntos.'))});
+  });
+  await page.goto(APP);
+  await page.waitForFunction(()=>(window as any).AV?.sdk?.config().provider==='chatgpt');
+  await page.evaluate(()=>(window as any).AV.ready);
+  await page.evaluate(()=>{
+    const av=(window as any).AV;
+    av.TX.txns=[];av.TX.loaded=false;av.TX.demo=false;
+    (document.querySelector('#btn-extracto') as HTMLButtonElement).click();
+  });
+  await expect(page.locator('#btn-file')).toBeVisible();
+  await page.evaluate(()=>{
+    const original=HTMLInputElement.prototype.click;
+    (window as any).intakeChooserCalls=0;
+    HTMLInputElement.prototype.click=function(this:HTMLInputElement){
+      if(this.id==='file'){(window as any).intakeChooserCalls++;return;}
+      original.call(this);
+    };
+  });
+  await page.locator('#btn-file').click();
+  expect(await page.evaluate(()=>(window as any).intakeChooserCalls)).toBe(1);
+  await page.locator('#file').setInputFiles([
+    {name:'movimientos.csv',mimeType:'text/csv',buffer:Buffer.from('Fecha,Concepto,Importe\\n2026-10-01,Comercio,125.00')},
+    {name:'movimientos.txt',mimeType:'text/plain',buffer:Buffer.from('Fecha\\tConcepto\\tImporte\\n2026-10-02\\tServicio\\t75.00')}
+  ]);
+
+  await expect(page.locator('#shell')).toHaveAttribute('data-console','open');
+  await expect(page.locator('#log .msg--u').first()).toContainText('movimientos.csv');
+  await expect(page.locator('#log .msg--u').first()).toContainText('movimientos.txt');
+  await expect(page.locator('#log')).toContainText('Leí los archivos adjuntos.');
+  expect(requests).toHaveLength(1);
+  expect(JSON.stringify(requests[0])).toContain('movimientos.csv');
+  expect(JSON.stringify(requests[0])).toContain('movimientos.txt');
 });
 
 test('dropping supported statement formats from the main view sends every file through chat', async ({ page }) => {
@@ -40,7 +83,13 @@ test('dropping supported statement formats from the main view sends every file t
   /* A loaded dashboard hides the intake drop zone. The agent also starts
      minimized at narrow sizes, so the window handler must recover the drop
      and reveal the composer from either state. */
-  await page.setInputFiles('#file', join(ROOT, 'datos-demo-5m.csv'));
+  await page.evaluate(async(csv)=>{
+    const importer=(window as any).AV.sdk.tool('import_statement');
+    const preview=await importer.run({stage:'preview',text:csv});
+    if(!preview.ok||preview.verdict==='no') throw new Error(preview.reason_es||preview.verdict_es||'No se pudo preparar el extracto de prueba.');
+    const committed=await importer.run({stage:'commit',extract_id:preview.extract_id,mode:'replace'});
+    if(!committed.ok) throw new Error(committed.reason_es||'No se pudo cargar el extracto de prueba.');
+  },DEMO_CSV);
   await page.waitForFunction(() => (window as any).AV.TX.loaded && (window as any).AV.TX.txns.length > 0);
   await expect(page.locator('#umbral-drop')).toBeHidden();
   if(await page.locator('#shell').getAttribute('data-console') !== 'closed'){

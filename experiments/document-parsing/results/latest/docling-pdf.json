@@ -1,0 +1,449 @@
+{
+  "tool": "docling",
+  "status": "ok",
+  "version": "2.135.0",
+  "ocr_engine": "RapidOCR",
+  "ocr_language": "es",
+  "markdown": "## ESTADO FICTICIO - CUENTA PERSONAL\n\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\nFECHA DESCRIPCION IMPORTE MONEDA\n\n01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU\n\n02/09/2026 DEPOSITO SALARIO 50.000,00 UYU\n\n03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU\n\n## ESTADO FICTICIO - CUENTA PERSONAL\n\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\nFECHA DESCRIPCION IMPORTE MONEDA\n\n04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD\n\n05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD\n\n06/09/2026 COMISION MENSUAL -15,00 UYU\n\nRESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU",
+  "json": {
+    "schema_name": "DoclingDocument",
+    "version": "1.10.0",
+    "name": "statement.digital",
+    "origin": {
+      "mimetype": "application/pdf",
+      "binary_hash": 4308129384522137028,
+      "filename": "statement.digital.pdf"
+    },
+    "furniture": {
+      "self_ref": "#/furniture",
+      "children": [],
+      "content_layer": "furniture",
+      "name": "_root_",
+      "label": "unspecified"
+    },
+    "body": {
+      "self_ref": "#/body",
+      "children": [
+        {
+          "$ref": "#/texts/0"
+        },
+        {
+          "$ref": "#/texts/1"
+        },
+        {
+          "$ref": "#/texts/2"
+        },
+        {
+          "$ref": "#/texts/3"
+        },
+        {
+          "$ref": "#/texts/4"
+        },
+        {
+          "$ref": "#/texts/5"
+        },
+        {
+          "$ref": "#/texts/6"
+        },
+        {
+          "$ref": "#/texts/7"
+        },
+        {
+          "$ref": "#/texts/8"
+        },
+        {
+          "$ref": "#/texts/9"
+        },
+        {
+          "$ref": "#/texts/10"
+        },
+        {
+          "$ref": "#/texts/11"
+        },
+        {
+          "$ref": "#/texts/12"
+        }
+      ],
+      "content_layer": "body",
+      "name": "_root_",
+      "label": "unspecified"
+    },
+    "groups": [],
+    "texts": [
+      {
+        "self_ref": "#/texts/0",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "section_header",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 36.0,
+              "t": 812.77,
+              "r": 326.87999999999994,
+              "b": 798.895,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              33
+            ]
+          }
+        ],
+        "orig": "ESTADO FICTICIO - CUENTA PERSONAL",
+        "text": "ESTADO FICTICIO - CUENTA PERSONAL",
+        "level": 1
+      },
+      {
+        "self_ref": "#/texts/1",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 36.0,
+              "t": 786.462,
+              "r": 280.1070000000001,
+              "b": 778.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              50
+            ]
+          }
+        ],
+        "orig": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026",
+        "text": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026"
+      },
+      {
+        "self_ref": "#/texts/2",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 36.0,
+              "t": 752.462,
+              "r": 559.5010000000001,
+              "b": 744.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              32
+            ]
+          }
+        ],
+        "orig": "FECHA DESCRIPCION IMPORTE MONEDA",
+        "text": "FECHA DESCRIPCION IMPORTE MONEDA"
+      },
+      {
+        "self_ref": "#/texts/3",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 36.0,
+              "t": 726.462,
+              "r": 538.9990000000001,
+              "b": 718.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              44
+            ]
+          }
+        ],
+        "orig": "01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU",
+        "text": "01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU"
+      },
+      {
+        "self_ref": "#/texts/4",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 36.0,
+              "t": 700.462,
+              "r": 538.9990000000001,
+              "b": 692.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              41
+            ]
+          }
+        ],
+        "orig": "02/09/2026 DEPOSITO SALARIO 50.000,00 UYU",
+        "text": "02/09/2026 DEPOSITO SALARIO 50.000,00 UYU"
+      },
+      {
+        "self_ref": "#/texts/5",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 36.0,
+              "t": 674.462,
+              "r": 538.9990000000001,
+              "b": 666.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              48
+            ]
+          }
+        ],
+        "orig": "03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU",
+        "text": "03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU"
+      },
+      {
+        "self_ref": "#/texts/6",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "section_header",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 812.77,
+              "r": 326.87999999999994,
+              "b": 798.895,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              33
+            ]
+          }
+        ],
+        "orig": "ESTADO FICTICIO - CUENTA PERSONAL",
+        "text": "ESTADO FICTICIO - CUENTA PERSONAL",
+        "level": 1
+      },
+      {
+        "self_ref": "#/texts/7",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 786.462,
+              "r": 280.1070000000001,
+              "b": 778.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              50
+            ]
+          }
+        ],
+        "orig": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026",
+        "text": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026"
+      },
+      {
+        "self_ref": "#/texts/8",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 752.462,
+              "r": 559.5010000000001,
+              "b": 744.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              32
+            ]
+          }
+        ],
+        "orig": "FECHA DESCRIPCION IMPORTE MONEDA",
+        "text": "FECHA DESCRIPCION IMPORTE MONEDA"
+      },
+      {
+        "self_ref": "#/texts/9",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 726.462,
+              "r": 538.9990000000001,
+              "b": 718.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              50
+            ]
+          }
+        ],
+        "orig": "04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD",
+        "text": "04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD"
+      },
+      {
+        "self_ref": "#/texts/10",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 700.462,
+              "r": 538.9990000000001,
+              "b": 692.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              45
+            ]
+          }
+        ],
+        "orig": "05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD",
+        "text": "05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD"
+      },
+      {
+        "self_ref": "#/texts/11",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 674.462,
+              "r": 538.9990000000001,
+              "b": 666.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              38
+            ]
+          }
+        ],
+        "orig": "06/09/2026 COMISION MENSUAL -15,00 UYU",
+        "text": "06/09/2026 COMISION MENSUAL -15,00 UYU"
+      },
+      {
+        "self_ref": "#/texts/12",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [],
+        "content_layer": "body",
+        "label": "text",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 36.0,
+              "t": 630.462,
+              "r": 538.9990000000001,
+              "b": 622.137,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              55
+            ]
+          }
+        ],
+        "orig": "RESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU",
+        "text": "RESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU"
+      }
+    ],
+    "pictures": [],
+    "tables": [],
+    "key_value_items": [],
+    "form_items": [],
+    "pages": {
+      "1": {
+        "size": {
+          "width": 595.0,
+          "height": 842.0
+        },
+        "page_no": 1
+      },
+      "2": {
+        "size": {
+          "width": 595.0,
+          "height": 842.0
+        },
+        "page_no": 2
+      }
+    }
+  },
+  "pages": 2
+}

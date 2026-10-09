@@ -41,11 +41,11 @@ function setRecurrences(rec){ REC = rec; return REC; }
    encircling otra cosa. */
 const REC_TOP = 18;
 function renderPulso(){
-  AN = analyse(TX.days, TX.cur);
+  AN = analyse(TX.days, TX.cur, TX.range);
   REC = recurrences();
   const an = AN, cur = an.cur;
   $('#pulso-cur-label').textContent = CURNAME[cur] || cur;
-  $('#pulso-days-label').textContent = perLong(an.days);
+  $('#pulso-days-label').textContent = TX.rangePreset === 'custom' ? 'rango elegido' : TX.rangePreset === 'all' ? 'todo el historial' : perLong(an.days);
   $('#pulso-period-label').textContent = an.last >= an.first ? DF_S.format(an.first) + ' → ' + DF_S.format(an.last) : '';
   $('#pulso-netcur').textContent = cur;
   $('#pulso-in').textContent  = moneyC(an.income, cur);
@@ -53,8 +53,8 @@ function renderPulso(){
   $('#pulso-burn').textContent = money(an.burn, cur);
   $('#pulso-movs').textContent = n0(an.n);
   const net = $('#pulso-net'), stt = $('#pulso-state');
-  const per  = perShort(an.days);
-  const perL = perLong(an.days);
+  const per  = TX.range ? (TX.rangePreset === 'all' ? 'el historial completo' : 'el rango elegido') : perShort(an.days);
+  const perL = TX.range ? (TX.rangePreset === 'all' ? 'el historial completo' : 'el rango elegido') : perLong(an.days);
   const cierra = an.days === 7 ? 'cerrás' : 'cierra';
   if(an.income === 0 && an.spend === 0){ net.dataset.v = '0'; net.textContent = '—'; }
   else countTo(net, an.net, cur);

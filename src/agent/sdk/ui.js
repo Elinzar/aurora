@@ -10,6 +10,8 @@ import { push, say } from '../places.js';
 import { esc, set } from '../../dom/writer.js';
 import { $ } from '../../util/dom.js';
 import { busy as pillBusy } from '../../app/console.js';
+import { record as recordUsage, summary as usageSummary } from '../usage.js';
+import { actionStatus } from './action-status.js';
 
 /** @type {any} */
 let SESSION = null;
@@ -60,6 +62,7 @@ function connectMarkup(){
   return '<div class="askc" id="ask-connect" data-on="false">' +
     '<button class="chatgpt" type="button" id="ask-chatgpt"><span>Continuar con ChatGPT</span></button>' +
     '<span class="askc__who" id="ask-who" hidden><span id="ask-who-kind">ChatGPT</span> · <b id="ask-who-name"></b>' +
+    '<a class="link askc__usage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">administrar uso</a>' +
     '<button class="link askc__swap" type="button" id="ask-open-settings-2">cambiar</button></span></div>';
 }
 async function askConfirm(t, args){
@@ -75,14 +78,21 @@ async function askConfirm(t, args){
       memoryMatches=preview.items||[];
     }
   } else {
-    const previewArgs = t.name === 'import_statement' ? { ...args, stage:'preview' } : { ...args, preview:true };
+    const previewArgs = { ...args, preview:true };
     preview = await t.run(previewArgs);
   }
   if(stopped) return false;
   if(preview?.ok === false || preview?.verdict === 'no'){ push('msg--sys', 'Validación', esc(preview.reason_es || preview.verdict_es || 'No pude validar el cambio.')); return false; }
-  const summary = t.name==='manage_memory'
-    ? (args.action==='clear' ? `${preview.count||0} recuerdos guardados.` : `${memoryMatches.length} recuerdos seleccionados.`)
-    : preview.verdict_es || (preview.matches !== undefined ? preview.matches + ' movimientos seleccionados.' : (preview.sample?.length || 0) + ' cambios para revisar.');
+  let summary;
+  if(t.name==='manage_memory'){
+    summary=args.action==='clear' ? `${preview.count||0} recuerdos guardados.` : `${memoryMatches.length} recuerdos seleccionados.`;
+  }else if(preview.verdict_es){
+    summary=preview.verdict_es;
+  }else if(preview.matches!==undefined){
+    summary=preview.matches+' movimientos seleccionados.';
+  }else{
+    summary=(preview.sample?.length||0)+' cambios para revisar.';
+  }
   const sample = t.name==='manage_memory'
     ? memoryMatches.slice(0,6).map(item=>esc(item.title + ' · ' + item.content)).join('<br>')
     : (preview.sample || []).slice(0,6).map(item => {
@@ -95,11 +105,9 @@ async function askConfirm(t, args){
       return esc([date, row.description || row.desc, amount !== undefined ? String(amount) + ' ' + (next.currency || next.cur || '') : '', category && category !== current ? current + ' → ' + category : category].filter(Boolean).join(' · '));
     }).join('<br>');
   return new Promise(resolve => {
-    const detail = t.name === 'manage_memory' ? (args.action === 'clear' ? 'Borrar todos los recuerdos persistentes.' : 'Olvidar los recuerdos seleccionados.') : t.name === 'import_statement' ? 'Cargar el extracto validado (' + esc(args.mode || 'append') + ').' : t.name === 'remove_data' ? 'Borrar los movimientos seleccionados.' : t.name === 'edit_movements' || t.name === 'categorize_movements' ? 'Actualizar los movimientos seleccionados.' : t.name === 'commit_extract'
-      ? 'Reemplazar el extracto actual con <b>' + esc(String((args && args.extract_id) || '')) + '</b>.'
-      : t.name === 'clear_extract'
-      ? 'Borrar todos los movimientos cargados.'
-      : 'Recordar el formato de <b>' + esc(String((args && args.bank) || 'ese banco')) + '</b>.';
+    let detail='Actualizar los movimientos seleccionados.';
+    if(t.name==='manage_memory')detail=args.action==='clear'?'Borrar todos los recuerdos persistentes.':'Olvidar los recuerdos seleccionados.';
+    else if(t.name==='remove_data')detail=args.scope==='ledger'?'Borrar todo el libro.':'Borrar los movimientos seleccionados.';
     const w = push('msg--sys', 'Confirmación', esc('El agente quiere escribir: ') + detail +
       '<p>' + esc(summary) + '</p>' + (sample ? '<div class="confirm-preview">' + sample + '</div>' : '') + '<div class="msg__act"><button class="link link--acc" type="button" data-ok="1">Sí, hacelo</button>' +
       '<button class="link" type="button" data-no="1">No</button></div>');
@@ -115,6 +123,7 @@ async function askConfirm(t, args){
 function failure(res){
   const st = Number(res.status) || 0;
   const raw = String(res.reason_es || res.reason || '');
+  const detail = raw.toLocaleLowerCase('es');
   if(res.reason === 'silent'){
 
     const f = res.failures || [];
@@ -128,9 +137,26 @@ function failure(res){
     if(st === 403) return 'Esta cuenta no tiene permiso para completar la consulta.';
     if(st === 429) return 'Llegaste al límite de uso de ChatGPT. Volvé a intentar más tarde.';
     if(st >= 500) return 'ChatGPT no está disponible. Volvé a intentar.';
-    return 'ChatGPT rechazó la consulta: ' + raw;
+    if(st === 413 || /demasiad[oa] (?:grande|larg[oa])|too large|payload too large|request entity too large|context length|maximum context|input is too long|exceeds? (?:the )?(?:maximum )?(?:context|input|request)/i.test(detail)){
+      return 'La consulta supera el tamaño que ChatGPT puede procesar en un solo turno. Intentá enviar menos archivos por vez.';
+    }
+    if(st === 400) return 'ChatGPT rechazó la consulta. Revisá el modelo seleccionado en Ajustes.';
+    return 'No pude completar la consulta con ChatGPT. Revisá la conexión e intentá de nuevo.';
   }
-  return raw || 'No pude responder.';
+  /* La carga incompleta se cuenta desde el estado real: puede haber filas
+     confirmadas o ninguna. La frase fija anterior afirmaba que había
+     movimientos en el Registro incluso cuando el libro seguía vacío. */
+  if(res.reason === 'incomplete-ingestion'){
+    if(typeof res.reason_es === 'string' && res.reason_es.trim()) return res.reason_es;
+    const saved = Number(res.savedRows || 0);
+    return saved > 0
+      ? `La carga quedó incompleta. Guardé ${saved} ${saved === 1 ? 'movimiento' : 'movimientos'}; revisalos en el Registro antes de volver a cargar los archivos.`
+      : 'La carga quedó incompleta y no se guardó ningún movimiento. Revisá los archivos antes de volver a cargarlos.';
+  }
+  if(res.reason === 'no-provider') return 'Conectá ChatGPT desde Ajustes para continuar.';
+  if(res.reason === 'unknown-provider') return 'No pude identificar la conexión de ChatGPT. Revisala en Ajustes.';
+  if(res.reason === 'session-unavailable') return 'No pude conectar con ChatGPT. Volvé a iniciar sesión desde Ajustes.';
+  return 'No pude completar esta solicitud. Intentá de nuevo.';
 }
 
 function restoreThread(){
@@ -141,10 +167,10 @@ function restoreThread(){
   if(!log) return rows.length;
   log.replaceChildren();
   for(const r of rows){
-
+    const content=r.role==='user'?esc(r.displayContent||r.content).replace(/\n/g,'<br>'):mdToHtml(r.content);
     push(r.role === 'user' ? 'msg--u' : 'msg--a',
       r.role === 'user' ? 'Vos' : 'Agente',
-      mdToHtml(r.content));
+      content);
   }
   return rows.length;
 }
@@ -152,6 +178,68 @@ function restoreThread(){
 function forgetThread(){
   if(working) stopTurn();
   newConversation();
+}
+
+/* El mensaje único de carga, con su barra.
+   Vive aparte porque la API de prueba lo emite sin modelo: la prueba mira la
+   misma pantalla que la persona, no una copia. */
+/* Una sola burbuja por carga, compartida por el render y la API de prueba. */
+const attachmentProgressMessages=new Map();
+function renderAttachmentProgress(event){
+  let label='';
+
+  /* Un solo mensaje para toda la carga. Antes cada archivo abría su
+     propia burbuja y la conversación quedaba con una lista de estados
+     sueltos; ahora hay una sola, con la barra adentro, y el avance de
+     cada etapa la mueve sin saltos. */
+  const number=event.fileNumber,total=Math.max(1,Number(event.totalFiles)||1),count=event.acceptedCount||0;
+  const stage=event.failed||event.complete?1:event.action==='load'?0.6:event.action==='read'?0.25:0.45;
+  const fraction=Math.min(1,Math.max(0,(number-1+stage)/total));
+  const detail=event.failed
+    ? `Extracto ${number} de ${total}: requiere revisar la lectura`
+    : event.complete
+      ? `${count} ${count===1?'movimiento cargado':'movimientos cargados'}`
+      : count
+        ? `${count} ${count===1?'movimiento agregado':'movimientos agregados'}`
+        : event.action==='read'?'Leyendo las páginas del documento':'Revisando el documento';
+  let progress=attachmentProgressMessages.get('attachments');
+  if(!progress){
+    progress={node:push('msg--a msg--attachment-progress','Aurora',''),fraction:0};
+    progress.node.setAttribute('role','status');
+    progress.node.setAttribute('aria-live','polite');
+    attachmentProgressMessages.set('attachments',progress);
+    set($('.msg__b',progress.node),
+      '<div class="load">'
+      +'<div class="load__head"><span class="attachment-progress__label">Cargando extracto</span><span class="load__count" data-load-count></span></div>'
+      +'<div class="load__track" data-load-track role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="load__fill" data-load-fill></span></div>'
+      +'<div class="attachment-progress__detail" data-load-detail></div>'
+      +'</div>');
+  } else {
+    progress.node.classList.remove('msg--attachment-progress-updated');
+    void progress.node.offsetWidth;
+    progress.node.classList.add('msg--attachment-progress-updated');
+  }
+  /* El avance no retrocede: una etapa que llega después de otra más
+     avanzada no puede empujar la barra hacia atrás. */
+  progress.fraction=Math.max(progress.fraction,fraction);
+  const percent=Math.round(progress.fraction*100);
+  const fill=$('[data-load-fill]',progress.node),track=$('[data-load-track]',progress.node);
+  const countNode=$('[data-load-count]',progress.node),detailNode=$('[data-load-detail]',progress.node);
+  if(fill)fill.style.width=percent+'%';
+  if(track)track.setAttribute('aria-valuenow',String(percent));
+  if(countNode)countNode.textContent=`${number} de ${total}`;
+  if(detailNode)detailNode.textContent=detail;
+  progress.node.classList.toggle('msg--action-complete',event.complete===true);
+  progress.node.classList.toggle('msg--action-retry',event.failed===true);
+  progress.node.setAttribute('aria-busy',String(!event.complete&&!event.failed));
+  layoutMessage(progress.node);
+  label=event.complete||event.failed
+    ? `Extracto ${number} de ${total} listo · ${count} ${count===1?'movimiento':'movimientos'}`
+    : event.action==='load'?'Cargando extracto '+number+' de '+total
+    : event.action==='read'?'Leyendo extracto '+number+' de '+total
+    : detail;
+
+  return label;
 }
 
 let working = false, stopped = false;
@@ -164,12 +252,91 @@ function workingUI(on){
   $('#agent-state').textContent = on ? 'pensando' : 'esperando';
   pillBusy(on ? 'pensando' : '');
 }
+function usageText(){
+  const usage=usageSummary();
+  const number=new Intl.NumberFormat('es-UY');
+  return usage.responses+' respuestas · '+(usage.reported?number.format(usage.totalTokens)+' tokens reportados':'sin datos de tokens')+' · últimos 30 días';
+}
+function refreshUsageReadout(){
+  const line=$('#usage-local');if(line)line.textContent=usageText();
+}
 async function runTurn(text, options = {}){
   if(working) return;
   working = true; stopped = false; workingUI(true);
-  let thinking = push('msg--a msg--thinking', 'Aurora', '<span class="thinking-label">Pensando</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>');
+  const thinkingStarted=performance.now();
+  const thinkingMarkup=(label,arrival=false)=>'<span class="thinking-label'+(arrival?' thinking-label--arrival':'')+'">'+esc(label)+'</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="thinking-turn" aria-label="Turno del agente"></span><span class="thinking-elapsed" aria-label="Tiempo transcurrido">· 00:00</span>';
+  let agentTurnNumber=0;
+  let requestHasImages=false;
+  let thinking = push('msg--a msg--thinking', 'Aurora', thinkingMarkup('Pensando',true));
   thinking.setAttribute('role', 'status');
-  const clearThinking = () => { thinking?.remove(); thinking = null; };
+  thinking.setAttribute('aria-live','polite');
+  thinking.setAttribute('aria-busy','true');
+  const updateThinkingElapsed=()=>{
+    if(!thinking)return;
+    const total=Math.floor((performance.now()-thinkingStarted)/1000);
+    const hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;
+    const elapsed=hours
+      ? `${hours}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`
+      : `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
+    const clock=$('.thinking-elapsed',thinking);
+    if(clock)clock.textContent='· '+elapsed;
+  };
+  const updateThinkingTurn=turn=>{
+    if(Number.isInteger(turn)&&turn>0)agentTurnNumber=turn;
+    if(!thinking)return;
+    const counter=$('.thinking-turn',thinking);
+    if(counter)counter.textContent=agentTurnNumber?'Turno '+agentTurnNumber:'';
+  };
+  const thinkingClock=setInterval(updateThinkingElapsed,1000);
+  const clearThinking = () => {
+    if(!thinking) return;
+    const node=thinking;
+    thinking=null;
+    node.setAttribute('aria-hidden','true');
+    node.setAttribute('aria-busy','false');
+    node.classList.add('msg--thinking-out');
+    setTimeout(()=>node.remove(),300);
+  };
+  let thinkingLabel='Pensando', memoryStatus=false, thinkingPhase='active';
+  const showThinking = (label,memory=false,phase='active') => {
+    if(!thinking){
+      thinking=push('msg--a msg--thinking','Aurora',thinkingMarkup(label));
+      thinking.setAttribute('role','status');
+      thinking.setAttribute('aria-live','polite');
+      thinking.setAttribute('aria-busy','true');
+      thinkingLabel='';memoryStatus=false;thinkingPhase='active';
+      updateThinkingTurn(agentTurnNumber);
+    }
+    const node=$('.thinking-label',thinking);
+    if(!node || (thinkingLabel===label&&memoryStatus===memory&&thinkingPhase===phase)) return;
+    node.classList.remove('thinking-label--arrival','thinking-label--memory');
+    node.textContent=label;
+    if(memory) node.classList.add('thinking-label--memory');
+    void node.offsetWidth;
+    node.classList.add('thinking-label--arrival');
+    thinking.classList.toggle('msg--action-complete',phase==='complete');
+    thinking.classList.toggle('msg--action-retry',phase==='retry');
+    thinkingLabel=label;memoryStatus=memory;thinkingPhase=phase;
+    updateThinkingElapsed();
+  };
+const memorySaved = result => {
+  const durable=result?.persisted===true;
+  const title=durable?'Memoria guardada':'Memoria disponible en esta sesión';
+  const descriptions=[...new Set((Array.isArray(result?.items)?result.items:[])
+    .map(item=>String(item?.description||'').trim().replace(/[.!?…]+$/,'')).filter(Boolean))];
+  const summary=descriptions.slice(0,3).join(' · ')||'Tu pedido';
+  const more=descriptions.length>3?` · ${descriptions.length-3} más`:'';
+  const detail=durable
+    ? `Guardé en memoria: ${summary}${more}. Lo voy a tener presente en próximas conversaciones.`
+    : `Guardé en memoria durante esta sesión: ${summary}${more}. No quedó guardado para futuras conversaciones.`;
+    const block=push('msg--a msg--memory-saved','Aurora',
+      '<span class="memory-saved__icon" aria-hidden="true">✓</span>'+
+      '<span class="memory-saved__copy"><span class="memory-saved__title">'+esc(title)+'</span>'+
+      '<span class="memory-saved__detail">'+esc(detail)+'</span></span>');
+    block.setAttribute('role','status');
+    block.setAttribute('aria-live','polite');
+    block.dataset.persisted=durable?'true':'false';
+  };
   /** @type {any} */
   let turnOutcome = { ok:false, reason:'session-unavailable' };
   try {
@@ -186,7 +353,7 @@ async function runTurn(text, options = {}){
   if(dot) dot.dataset.busy = 'true';
   if(state) state.textContent = 'pensando';
 
-  pillBusy('leyendo tu pregunta');
+  pillBusy('Leyendo tu pregunta');
   const messages = new Map();
   let frame = 0;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -214,6 +381,7 @@ async function runTurn(text, options = {}){
     else lastFrame = 0;
   }
   const res = await ask(text, {
+    displayText:options.displayText,
     attachmentAuthorization:options.attachmentAuthorization,
     session: session,
     getSession: async () => {
@@ -222,7 +390,28 @@ async function runTurn(text, options = {}){
       return live;
     },
     confirm: askConfirm,
-    onText: (text, { step, done }) => {
+    onText: (text, { step, done, discard }) => {
+      /* La respuesta final reemplaza el mensaje de carga: la persona ve un
+         solo mensaje por toda la carga, no la carga y después el resumen. */
+      if(done&&!discard){
+        for(const [key,progress] of attachmentProgressMessages){
+          attachmentProgressMessages.delete(key);
+          progress.node.remove();
+        }
+      }
+      if(discard){
+        const entry=messages.get(step);
+        if(entry){
+          messages.delete(step);
+          entry.node.classList.remove('msg--streaming');
+          entry.node.classList.add('msg--discarding');
+          entry.node.setAttribute('aria-busy','false');
+          entry.node.setAttribute('aria-hidden','true');
+          setTimeout(()=>entry.node.remove(),220);
+        }
+        showThinking('Preparando el siguiente paso');
+        return;
+      }
       clearThinking();
       let entry = messages.get(step);
       const log = $('#log');
@@ -243,24 +432,63 @@ async function runTurn(text, options = {}){
         if(follow) log.scrollTop = log.scrollHeight;
       } else if(!frame) frame = requestAnimationFrame(renderStreaming);
     },
-    onStep: ({ call, tool: t, result }) => {
-      const key = (t && t.name) || (call && call.name) || '';
-      const name = key==='manage_memory'
-        ? ((call.args?.action==='save') ? 'Aprendiendo tus preferencias' : (call.args?.action==='clear'||call.args?.action==='forget') ? 'Olvidando recuerdos' : 'Consultando tu memoria')
-        : ({ import_statement:'Leyendo el extracto', inspect_ledger:'Revisando tus movimientos', categorize_movements:'Organizando categorías', edit_movements:'Corrigiendo movimientos', present_insight:'Mostrando la lectura', configure_view:'Preparando la vista', export_ledger:'Exportando el extracto', remove_data:'Borrando la selección' })[key] || 'Revisando';
-      pillBusy(result === undefined ? name : (result && result.ok === false ? name + ' · no se pudo' : name));
-      if(result === undefined){
-        if(!thinking){ thinking = push('msg--a msg--thinking', 'Aurora', '<span class="thinking-label">Leyendo tus datos</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>'); thinking.setAttribute('role','status'); }
-        else $('.thinking-label', thinking).textContent = 'Leyendo tus datos';
+    onUsage: usage => { recordUsage(usage); refreshUsageReadout(); },
+    onProgress: event => {
+      let label='';
+      if(event.type==='request-start'){
+        updateThinkingTurn(Number.isInteger(event.step)?event.step+1:0);
+        requestHasImages=Number(event.images)>0;
+        label=event.attachment
+          ? (event.totalFiles===1?'Revisando el extracto adjunto':`Revisando ${event.totalFiles} archivos adjuntos`)
+          : 'Pensando';
+      } else if(event.type==='response-start' || event.type==='response.created' || event.type==='response.in_progress'){
+        label=event.attachment
+          ? (requestHasImages?'Interpretando las páginas del documento':'Analizando los extractos adjuntos')
+          : 'Procesando tu consulta';
+      } else if(event.type==='tool-start'){
+        const toolLabels={
+          inspect_ledger:'Consultando movimientos guardados'
+        };
+        label=toolLabels[event.name]||actionStatus({name:event.name});
+      } else if(event.type==='attachment-file-progress'){
+        label=renderAttachmentProgress(event);
+      }
+      if(!label)return;
+      showThinking(label);
+      $('#agent-state').textContent=label;
+      pillBusy(label);
+    },
+    onStep: ({ call, result }) => {
+      const name=actionStatus(call);
+      if(result?.skipped){
+        showThinking('Continuando con el análisis');
+        $('#agent-state').textContent='pensando';
+        pillBusy('Pensando');
         return;
       }
-      if(thinking) $('.thinking-label', thinking).textContent = 'Pensando';
-      const bad = result && result.ok === false;
+      if(result === undefined){
+        const isMemory=call?.name==='manage_memory'&&call?.args?.action==='save';
+        showThinking(name,isMemory);
+        $('#agent-state').textContent=name;
+        pillBusy(name);
+        return;
+      }
+      const isMemorySave=call?.name==='manage_memory'&&call?.args?.action==='save';
+      const savedMemory=isMemorySave&&result?.ok!==false&&result?.saved===true;
+      const bad=result?.ok===false;
+    if(savedMemory) memorySaved(result);
+    const phase=savedMemory?'active':bad?'retry':'complete';
+    let followup='Preparando el siguiente paso';
+    if(savedMemory)followup='Preparando la respuesta';
+    else if(bad)followup='Ajustando el siguiente paso';
+    else if(call?.name==='inspect_ledger')followup='Integrando los resultados';
+    showThinking(followup,false,phase);
+      $('#agent-state').textContent='pensando';
       /* Full tool results stay in the agent transcript above so Aurora can
          repair a failed read. The chat shows only live progress; raw parser
          diagnostics can contain dozens of rows and are not useful to the
          person using the app. */
-      if(bad) pillBusy(key === 'import_statement' ? 'Ajustando la lectura' : 'Revisando');
+      pillBusy(bad ? 'Revisando' : 'Pensando');
     }
   });
   turnOutcome = res;
@@ -281,13 +509,16 @@ async function runTurn(text, options = {}){
 
     clearThinking();
     if(res.reason === 'stopped') push('msg--sys', 'Sistema', 'Respuesta detenida.');
-    else say(esc(failure(res)), { settings:true, ask:text });
+    /* Never attach `text` as a visible retry action here. In attachment-only
+       turns it contains app-authored instructions and private file metadata,
+       not words the person wrote. */
+    else say(esc(failure(res)), { settings:true });
     return;
   }
 
-  if(!messages.size) say(mdToHtml(res.text));
+  if(!messages.size && 'text' in res) say(mdToHtml(res.text || ''));
   return res;
-  } finally { clearThinking(); working = false; workingUI(false); window.dispatchEvent(new CustomEvent('av:turn-complete', { detail:turnOutcome })); }
+  } finally { clearInterval(thinkingClock); clearThinking(); working = false; workingUI(false); window.dispatchEvent(new CustomEvent('av:turn-complete', { detail:turnOutcome })); }
 }
 
 
@@ -323,6 +554,12 @@ function chatgptBlock(){
           ' aria-label="Usar el plan de ChatGPT"><i aria-hidden="true"></i></label> ' +
           '<b>Dejar que el agente use mi plan de ChatGPT.</b> Apagado, sólo usa tu identidad.' +
         '</div>' + scopesLine()
+      : '') +
+    (SESSION?.usePlan && planGranted(SESSION.scope)
+      ? '<div class="plan-usage"><span class="micro">USO DE AURORA · ÚLTIMOS 30 DÍAS</span>' +
+          '<span class="plan-usage__local" id="usage-local">' + esc(usageText()) + '</span>' +
+          '<a class="link link--acc" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Administrar uso en ChatGPT ↗</a>' +
+          '<span class="srow__d">El cupo restante y los límites de tu plan se consultan en ChatGPT; Aurora no puede leer un saldo disponible exacto.</span></div>'
       : '') +
   '</div>';
 }
@@ -367,6 +604,7 @@ function wireSettingsAgent(){
     if(existing) existing.replaceWith(htmlToNode(markup));
     else body.insertBefore(htmlToNode(markup), body.firstChild);
     mountModelPicker();
+    refreshUsageReadout();
     $('#set-chatgpt')?.addEventListener('click', async () => { await connectChatGPT(); render(); });
     $('#set-chatgpt-new')?.addEventListener('click', async () => { await connectChatGPT({ newRegistration:true }); render(); });
     $('#set-signout')?.addEventListener('click', async () => { await signOut(); render(); });
@@ -395,5 +633,5 @@ function mountConnect(){
   $('#ask-open-settings-2')?.addEventListener('click', async () => { (await import('../../app/settings.js')).open(); });
   syncConnect();
 }
-export { SESSION, connectMarkup, forgetThread, liveSession, mdToHtml, mountConnect, restoreThread, runTurn,
+export { SESSION, connectMarkup, forgetThread, liveSession, mdToHtml, mountConnect, renderAttachmentProgress, restoreThread, runTurn,
   settingsMarkup, signIn, signOut, syncConnect, togglePlan, wireSettingsAgent };

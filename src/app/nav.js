@@ -32,7 +32,11 @@ function go(view, o){
   VIEWS.forEach(v => {
     const el = $('#view-' + v);
     el.dataset.active = String(v === view);
-    if(v === view){ delete el.dataset.enter; void el.offsetWidth; el.dataset.enter = 'true'; }
+    /* A ledger commit can refresh the view without navigating anywhere.
+       Replaying the entrance animation on that same screen looked like an
+       F5 even though only the data had changed. Animate only arrivals; data
+       redraws now keep the reader's place and let the charts settle in place. */
+    if(v === view && !same){ delete el.dataset.enter; void el.offsetWidth; el.dataset.enter = 'true'; }
     else delete el.dataset.enter;
   });
   $$('.rail__btn[data-nav]').forEach(b => {

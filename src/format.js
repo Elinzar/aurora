@@ -1,3 +1,4 @@
+import { DAY_MS, MIN_DATE, MAX_DATE } from './util/time.js';
 /* FORMAT */
 /* ================================================================
    5 · FORMAT
@@ -57,8 +58,6 @@ const dkey = d => day0(d).getTime();
    means to a person, and `daySpan` counts calendar days the same way. Neither
    can be off by an hour, let alone a day. */
 
-const DAY_MS = 864e5;
-
 /**
  * Whole calendar days from `a` to `b`. Negative when `b` is before `a`.
  *
@@ -99,6 +98,13 @@ const isoDay = d => {
 };
 const CAP = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const sum = a => a.reduce((x, y) => x + y, 0);
+const toCents = value => Math.round((Number(value)||0)*100);
+const fromCents = value => value/100;
+const roundMoney = (value,places=2) => {
+  const scale=10**places;
+  return Math.round(((Number(value)||0)+Number.EPSILON)*scale)/scale;
+};
+const sumMoney = values => fromCents(values.reduce((total,value)=>total+toCents(value),0));
 /* Cómo se nombra cada ventana, en sus dos formas: la larga para una frase
    ("en los últimos cinco meses") y la corta para el sujeto ("los cinco meses
    cierran en rojo"). Centralizado porque el mismo ternario estaba copiado en
@@ -133,15 +139,17 @@ function merchant(desc){
  * Derived from the row's own content, so it is stable across sessions and
  * identical for the same statement imported twice. FNV-1a: short, no
  * dependency, and collisions across a few thousand rows are not a
- * practical concern here. Two genuinely identical rows do share an id —
- * which is honest, and why `forget` deletes one match unless asked for
- * all of them.
+ * practical concern here. An explicitly transcribed statement can contain
+ * two identical movements; sourceOccurrence distinguishes its second and
+ * later copies while preserving existing IDs for the first copy.
  *
- * @param {{date: Date, desc: string, acct: string, cur: string, amt: number}} t
+ * @param {{date: Date, desc: string, acct: string, cur: string, amt: number, sourceOccurrence?: number}} t
  * @returns {string}
  */
 function rowId(t){
-  const s = dkey(t.date) + '|' + t.cur + '|' + t.amt + '|' + norm(t.desc) + '|' + norm(t.acct || '');
+  const repeat=Number(t.sourceOccurrence)||0;
+  const s = dkey(t.date) + '|' + t.cur + '|' + t.amt + '|' + norm(t.desc) + '|' + norm(t.acct || '') +
+    (repeat>0?'|repeat:'+repeat:'');
   let h = 0x811c9dc5;
   for(let i = 0; i < s.length; i++){
     h ^= s.charCodeAt(i);
@@ -150,4 +158,4 @@ function rowId(t){
   return 'mv-' + h.toString(36);
 }
 
-export { CAP, CAPU, CURNAME, DAY_MS, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, daySpan, dkey, isoDay, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, plusDays, rowId, sum };
+export { CAP, CAPU, CURNAME, DAY_MS, MIN_DATE, MAX_DATE, DF_L, DF_M, DF_S, LBL_MEASURE, ND, NF, NFC, NI, PER, day0, daySpan, dkey, fromCents, isoDay, median, merchant, money, moneyC, n0, n1, norm, nospace, perLong, perShort, plusDays, roundMoney, rowId, sum, sumMoney, toCents };

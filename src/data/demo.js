@@ -1,6 +1,6 @@
 import { push } from '../agent/places.js';
 import { classify } from './taxonomy.js';
-import { day0 } from '../format.js';
+import { day0, roundMoney } from '../format.js';
 import { mulberry } from '../util/dom.js';
 /* DATA/DEMO */
 
@@ -34,7 +34,7 @@ function demoExtract(){
   const t0 = day0(new Date()); t0.setDate(t0.getDate() - (DAYS - 1));
 
   const push = (d, desc, amt, acct, cur) => out.push({
-    date: day0(d), desc: desc, cat: classify(desc, amt), acct: acct, cur: cur, amt: Math.round(amt)
+    date: day0(d), desc: desc, cat: classify(desc, amt), acct: acct, cur: cur, amt: roundMoney(amt,0)
   });
   const pick = a => a[Math.floor(rnd() * a.length)];
   const jit = (lo, hi) => lo + rnd() * (hi - lo);

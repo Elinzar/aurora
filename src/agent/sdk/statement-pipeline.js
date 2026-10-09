@@ -8,13 +8,12 @@ import { day0, daySpan, dkey, n0, rowId, sum } from '../../format.js';
 import { setAnalysis, setRecurrences } from '../../views/pulso.js';
 import { redrawAll } from '../../app/redraw.js';
 import { save } from '../../app/wire.js';
-import { sniffImage, pdfItems, workbook } from './decode.js';
+import { sniffImage, workbook } from './decode.js';
 import { nativeDialog } from './bridge.js';
 import { forgetFiles, pick, stage, staged, take, decodeText } from './picker.js';
-import { banks, committed, dataRows, factsOf, get, history, hold, mappingOf, remember, rowsOf } from './store.js';
-import { pdfToGrid, pickSheet } from './tables.js';
+import { banks, committed, dataRows, drop, factsOf, get, history, hold, mappingOf, pendingForFile, remember, rowsOf } from './store.js';
+import { pickSheet } from './tables.js';
 import { documentSource, inspectDocument } from './document-source.js';
-import { candidateLine } from './document-recovery.js';
 /* AGENT/SDK/TOOLS */
 
 
@@ -145,7 +144,7 @@ function sourceOf(args, expects){
         return Object.assign(wrongFile(expects, String(args.file_id)), { ok:false });
       return f;
     }
-    return { ok:true, name: f.name, bytes: f.bytes, text: f.text, file_id: args.file_id };
+    return { ok:true, name: f.name, bytes: f.bytes, text: f.text, file_id: f.id };
   }
   if(args.bytes){
     return { ok:true, name: args.name || 'archivo', bytes: Uint8Array.from(args.bytes) };
@@ -229,22 +228,6 @@ const parse_workbook = { run: async (args) => {
       /* Not confident is not an error, it is a question. A cover sheet and a
          statement sheet both have rows; only one of them has dates in it. */
       caution: pick.confident ? null : 'No estoy seguro de que esta sea la hoja del extracto. Decile al usuario antes de seguir.'
-    });
-  } };
-
-const parse_pdf = { run: async (args) => {
-    const src = sourceOf(args, ['un PDF']);
-    if(!src.ok) return src;
-    const r = await pdfItems(src.bytes);
-    if(!r.ok) return { ok:false, reason:'unreadable',
-      reason_es:'No pude abrir el PDF: ' + (r.detail || 'puede estar dañado o protegido con contraseña') };
-    if(!r.items.length){
-      return { ok:false, reason:'scanned', pages:r.pages,
-        reason_es:'Este PDF necesita lectura visual de sus páginas con ChatGPT Vision.' };
-    }
-    const built = pdfToGrid(r.items, { maxPages: args.maxPages });
-    return finishHold((args.name || src.name || 'extracto').replace(/\.[^.]+$/, ''), args.name || src.name || 'PDF', built.grid, {
-      pages: built.pages, columns: built.columns, items: r.items.length, metadata:r.items.filter(item=>item.page===1).slice(0,40).map(item=>item.str).join(" ")
     });
   } };
 
@@ -375,7 +358,21 @@ const commit_extract = { run: async (args) => {
     if(!x.rows){ const pre = rowsOf(args.extract_id); if(pre.error) return { ok:false, reason:'unreadable', reason_es: pre.error }; }
     const facts = factsOf(args.extract_id);
     if(!facts.rows) return { ok:false, reason:'empty', reason_es:'No hay movimientos para escribir.' };
-    TX.txns = x.rows;
+    // Structured CSV/workbook rows must carry the same source provenance as
+    // model-transcribed PDF/image rows. It lets the ledger trace each record
+    // to the user's file without keeping the document bytes after commit.
+    if(x.file_id){
+      x.rows=x.rows.map(row=>row.sourceRefs?.length?row:{...row,sourceRefs:[{
+        file_id:x.file_id,file_name:x.source||x.name,source_sha256:x.sourceSha256||'',
+        line_id:`r${row.sourceRow||''}`,page:1
+      }]});
+    }
+    /* A selection from the intake may contain several statements. The first
+       valid file replaces a demo (or the current extract); later files in
+       that same selection append. Never append fictional demo rows into a
+       real extract even if a caller accidentally asks for it. */
+    const append = args.mode === 'append' && TX.loaded && !TX.demo;
+    TX.txns = append ? TX.txns.concat(x.rows) : x.rows;
     TX.loaded = true;
     /* `source` is the file the person recognises; `name` is the extract's
        label with the extension stripped. Showing "arrastrado" when they
@@ -514,30 +511,56 @@ const clear_extract = { run: async () => {
     return { ok:true, cleared: had, note:'El extracto se borró. La pantalla quedó en vacío.' };
   } };
 
-const VISION_PAGES_PER_TURN = 1;
+/* One Responses request can carry a small page batch. This avoids paying one
+   model round-trip per page while keeping source-page evidence explicit. */
+const VISION_PAGES_PER_TURN = 4;
 
 /** Return source pages as actual model vision inputs. */
-async function visionPreview(file_id, pages, reason){
+async function visionPreview(file_id, pages, reason, replacedExtractId, options={}){
   const source=await documentSource(file_id);
   if(!source.ok) return source;
-  const requested=Array.from(new Set((pages||[]).map(Number)))
-    .filter(page=>Number.isInteger(page)&&page>=1&&page<=source.pages)
-    .slice(0,VISION_PAGES_PER_TURN);
-  const images=[];
-  for(const page of requested){
+  file_id=source.file_id;
+  const prior=replacedExtractId?get(replacedExtractId):pendingForFile(file_id);
+  if(prior) drop(prior.id);
+  const pageCount=Math.max(1,Number(source.pages)||1);
+  const sourceTextAvailable=source.kind==='pdf'&&!options.forceVision&&source.lines.some(line=>String(line.text||'').trim());
+  const sourceLines=sourceTextAvailable?source.lines.map(line=>({id:line.id,page:Number(line.page)||1,text:String(line.text||'')})):[];
+  // PDF text extraction loses drawn column headers and cell alignment even
+  // when every transaction line is selectable. The original page is needed
+  // to distinguish an origin-currency amount from a booked UYU/USD amount.
+  const pagesForVision=Array.from({length:pageCount},(_,index)=>index+1);
+  const extract=hold({name:source.name,source:source.name,grid:[['Fecha','Concepto','Importe','Moneda']],
+    metadata:source.lines.slice(0,24).map(line=>line.text||'').join('\n')});
+  extract.rows=[];
+  extract.file_id=file_id;
+  extract.source=source.name;
+  extract.sourceCoverage={complete:false,requires_more_pages:true,pages:pageCount,
+    pages_with_rows:[],pages_without_movements:[],pending_pages:Array.from({length:pageCount},(_,index)=>index+1),
+    ignored_unviewed_pages:[],accepted:0,skipped:0};
+  /* Give the model both text and the original page layout. */
+  const needed=pagesForVision.slice(0,VISION_PAGES_PER_TURN);
+  const imagesByPage=await Promise.all(needed.map(async page=>{
     const inspected=await inspectDocument({file_id,kind:'document',view:'image',page,offset:0,limit:1});
-    if(!inspected.ok) return inspected;
-    images.push(...(inspected._images||[]));
-  }
-  if(!images.length) return {ok:false,reason:'vision-unavailable',reason_es:'No pude preparar páginas del archivo para enviarlas a visión.'};
-  const remaining=Array.from({length:source.pages},(_,i)=>i+1).filter(page=>!requested.includes(page));
+    return inspected.ok?{page,images:inspected._images||[]}:{page,images:[],error:inspected};
+  }));
+  const failedImage=imagesByPage.find(item=>item.error);
+  if(failedImage)return failedImage.error;
+  const requested=imagesByPage.filter(item=>item.images.length).map(item=>item.page);
+  const images=imagesByPage.flatMap(item=>item.images);
+  if(!images.length&&!sourceTextAvailable) return {ok:false,reason:'vision-unavailable',reason_es:'No pude preparar páginas del archivo para enviarlas a visión.'};
+  const remaining=pagesForVision.filter(page=>!requested.includes(page));
+  const next=sourceTextAvailable
+    ? `Este PDF tiene texto seleccionable y sus páginas originales adjuntas. Leé las sourceLines con page y mirá el encabezado y la alineación de las columnas en las imágenes antes de elegir cada importe. Sólo la columna de importe contabilizado es un movimiento; «importe origen» expresa la misma compra en otra moneda y no crea otra fila. Cuando un pago o cargo tenga dos importes contabilizados, uno en $ y otro en US$, cargá ambos por separado. Ejemplo: una fila PAGOS con importes negativos en ambas columnas contabilizadas son dos abonos positivos, no una sola fila; el saldo anterior junto a ella no es un movimiento. Cargá los movimientos de las páginas revisadas en una sola import_statement stage preview y excluí únicamente páginas de resumen, financiación o metadata que no contengan movimientos. Las páginas ${requested.join(', ')} están adjuntas; no las pidas otra vez.${remaining.length?` Quedan páginas para revisar: ${remaining.join(', ')}.`:''}`
+    :remaining.length
+      ? 'Las páginas '+requested.join(', ')+' ya están adjuntas y marcadas como vistas. Transcribí juntas sus filas en una sola import_statement stage preview usando file_id '+file_id+' y extract_id '+extract.id+'. Para reducir esperas, en esa misma respuesta podés inspeccionar cada una de las próximas páginas de nextPages (hasta 4 llamadas, una por página) con inspect_ledger kind document + view image. Aurora entregará esas imágenes juntas en el siguiente turno. No vuelvas a pedir páginas que ya aparecen en imagePages.'
+      : 'Las páginas '+requested.join(', ')+' ya están adjuntas y marcadas como vistas. Transcribí juntas sus movimientos con una sola import_statement stage preview usando file_id '+file_id+' y extract_id '+extract.id+'; no vuelvas a inspeccionar las mismas páginas.';
   return {
-    ok:true,stage:'vision',visionRequired:true,file_id,name:source.name,kind:source.kind,
-    pages:source.pages,imagePages:requested,nextPages:remaining,
+    ok:true,stage:'vision',visionRequired:true,file_id,extract_id:extract.id,rows:0,
+    sourceCoverage:extract.sourceCoverage,name:source.name,kind:source.kind,
+    pages:pageCount,imagePages:requested,nextPages:remaining,
+    ...(sourceTextAvailable?{sourceLines}:{}),
     reason_es:reason||'Leé las páginas adjuntas y cargá los movimientos visibles.',
-    next:remaining.length
-      ? 'Leé una página por vez. Inspeccioná exactamente una página pendiente con inspect_ledger kind document, view image y page; extraé sus movimientos y acumulalos con import_statement stage preview antes de pasar a la página siguiente.'
-      : 'Leé las páginas adjuntas y cargá todos los movimientos legibles en append.',
+    next,
     _images:images
   };
 }
@@ -545,6 +568,7 @@ async function visionPreview(file_id, pages, reason){
 async function ingestById(file_id){
   const src = take(file_id);
   if(!src.ok) return src;
+  file_id=src.id;
 
   if(sniffImage(src.bytes)) return await visionPreview(file_id,[1],
     'Este archivo es una imagen. La adjunté directamente a ChatGPT Vision; leé todos los movimientos visibles, identificá la institución y cargalos en el libro.');
@@ -552,15 +576,23 @@ async function ingestById(file_id){
   const kind = (src.name.split('.').pop() || '').toLowerCase();
   if(['jpg','jpeg','png'].includes(kind)) return {ok:false,stage:'decode',reason:'unreadable-image',reason_es:'No pude abrir esta imagen. El archivo puede estar vacío o dañado.'};
   if(!['pdf','xlsx','xls','ods','csv','txt','tsv'].includes(kind)) return {ok:false,stage:'decode',reason:'unsupported-format',reason_es:'Este formato no es compatible. Puedo leer PDF, imágenes, Excel, CSV y TXT.'};
-  const decoder = (kind === 'pdf')
-    ? parse_pdf
-    : ((kind === 'xlsx' || kind === 'xls' || kind === 'ods') ? parse_workbook : parse_delimited);
-
+  // A PDF can contain a clean transaction table followed by dates and
+  // amounts for financing offers, balances or payment coupons. The table
+  // decoder cannot decide which are actual ledger movements. Give its text
+  // (and sparse/scanned pages as images) to the model before any append.
+  if(kind==='pdf') return await visionPreview(file_id,[],
+    'Leé todas las páginas del PDF, separá movimientos de saldos y opciones de financiación, y cargá los movimientos válidos.');
+  const decoder = (kind === 'xlsx' || kind === 'xls' || kind === 'ods') ? parse_workbook : parse_delimited;
   const read = await decoder.run({ file_id, name:src.name });
-  if(read.reason === 'scanned') return await visionPreview(file_id,
-    Array.from({ length:read.pages || 1 }, (_,index) => index + 1),
-    'Este PDF no tiene texto seleccionable. Sus páginas se adjuntaron directamente a ChatGPT Vision para leer y cargar los movimientos.');
   if(read.ok === false) return Object.assign({ stage:'decode' }, read);
+  const pending=get(read.extract_id);
+  if(pending){
+    pending.file_id=file_id;
+    if(src.bytes){
+      const digest=await crypto.subtle.digest('SHA-256',src.bytes);
+      pending.sourceSha256=[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,'0')).join('');
+    }
+  }
   const profile = await profile_table.run({ extract_id: read.extract_id });
   const verdict = await validate_extract.run({ extract_id: read.extract_id });
   if(!verdict.ok){
@@ -570,17 +602,6 @@ async function ingestById(file_id){
       extract_id:read.extract_id,name:src.name,kind,rows:0,
       next:'Revisá la fuente y, si permite inferir moneda y columnas, corregí con import_statement stage preview usando este extract_id.'
     };
-  }
-  if(kind==='pdf'){
-    const source=await documentSource(file_id);
-    if(source.ok){
-      const candidates=source.lines.filter(candidateLine).length;
-      const parsed=Number(verdict.rows||read.rows||0);
-      if(candidates>parsed){
-        return await visionPreview(file_id,Array.from({length:source.pages},(_,index)=>index+1),
-          `La lectura tabular del PDF quedó incompleta (${parsed} movimientos frente a ${candidates} líneas con fecha e importe). Revisá las páginas adjuntas con ChatGPT Vision y cargá todos los movimientos legibles; usá la vista tabular como ayuda, no como lista completa.`);
-      }
-    }
   }
   return {
     ok:true, extract_id: read.extract_id, name: src.name, kind,

@@ -1,0 +1,15 @@
+{
+  "tool": "gpt-6-luna-session-native-vision",
+  "status": "ok",
+  "source_type": "current Pi session image input; not a direct API request",
+  "transactions": [
+    {"date": "2026-09-01", "description": "COMPRA SUPERMERCADO", "amount": -1234.56, "currency": "UYU", "source_text": "01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU"},
+    {"date": "2026-09-02", "description": "DEPOSITO SALARIO", "amount": 50000.00, "currency": "UYU", "source_text": "02/09/2026 DEPOSITO SALARIO 50.000,00 UYU"},
+    {"date": "2026-09-03", "description": "PAGO SERVICIO ELECTRICO", "amount": -3208.15, "currency": "UYU", "source_text": "03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU"},
+    {"date": "2026-09-04", "description": "TRANSFERENCIA INTERNACIONAL", "amount": -125.70, "currency": "USD", "source_text": "04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD"},
+    {"date": "2026-09-05", "description": "DEVOLUCION COMPRA ONLINE", "amount": 12.50, "currency": "USD", "source_text": "05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD"},
+    {"date": "2026-09-06", "description": "COMISION MENSUAL", "amount": -15.00, "currency": "UYU", "source_text": "06/09/2026 COMISION MENSUAL -15,00 UYU"}
+  ],
+  "excluded_summary_rows": ["RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU"],
+  "uncertain_rows": []
+}

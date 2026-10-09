@@ -60,31 +60,57 @@ async function boot(page: Page) {
   return errors;
 }
 
-/** Stage bytes and run the chain exactly as the model runs it: through the
- *  tool registry, not through the barrel. `S.tool(name).run(...)` is the
- *  call the loop makes, so a decoder that works only when reached some
- *  other way is not a decoder the model can use.
- *
- *  Every supported file type goes through the same public preview tool and
- *  its validation result. */
+/** Stage bytes, inspect public source evidence, and append source-backed rows. */
 async function throughTools(page: Page, name: string, bytes: number[]) {
   return page.evaluate(async ([n, b]) => {
     const S = (window as any).AV.sdk;
     const st = S.stage(n, Uint8Array.from(b as number[]));
     if (!st.ok) return { door: 'stage', ok: false, reason: st.reason, reason_es: st.reason_es };
     const kind: string = st.kind;
-
-    /* Parser tools are private implementation details. All formats enter
-     * through the same public preview workflow used by the model. */
-    const ing = await S.tool('import_statement').run({ stage:'preview', file_id:st.file_id });
-    const source = await S.tool('inspect_ledger').run({ kind:'statement', extract_id:ing.extract_id });
+    const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;
+    const first=await S.tool('inspect_ledger').run({file_id:st.file_id,kind:'file',sheet:1,page:1,limit:300});
+    if(!first.ok)return {door:'inspect_ledger',ok:false,kind,error:first.reason_es||first.reason};
+    const evidence:any[]=[];
+    if(kind==='pdf'){
+      evidence.push(first);
+      for(let page=2;page<=Number(first.manifest?.pages||1);page++){
+        const part=await S.tool('inspect_ledger').run({file_id:st.file_id,kind:'file',page,limit:300});
+        if(!part.ok)return {door:'inspect_ledger',ok:false,kind,error:part.reason_es||part.reason};
+        evidence.push(part);
+      }
+    }else{
+      for(let sheet=1;sheet<=Number(first.manifest?.pages||1);sheet++){
+        let offset=0;
+        while(true){
+          const part=sheet===1&&offset===0?first:await S.tool('inspect_ledger').run({file_id:st.file_id,kind:'file',sheet,offset,limit:300});
+          if(!part.ok)return {door:'inspect_ledger',ok:false,kind,error:part.reason_es||part.reason};
+          evidence.push(part);
+          if(part.next===null)break;
+          offset=part.next;
+        }
+      }
+    }
+    const candidates=evidence.flatMap(part=>kind==='pdf'
+      ?(part.source_rows||[]).map((row:any)=>row.movement_candidate).filter(Boolean)
+      :(part.rows||[]).map((row:any)=>row.movement_candidate).filter(Boolean));
+const movements=candidates.map((candidate:any)=>({source:candidate.source,account:'Cuenta de prueba',
+  direction:Number(candidate.amount)<0?'debit':'credit',category:'QA import'}));
+    const counts=[...new Set(evidence.flatMap(part=>part.imagePages||[]))].map((page:number)=>({
+      page,movement_count:movements.filter((movement:any)=>Number(movement.source.page||movement.source.sheet)===page).length
+    }));
+    const receipts=[];
+    for(let start=0;start<movements.length;start+=500){
+      receipts.push(await S.tool('import_statement').run({file_id:st.file_id,movements:movements.slice(start,start+500),
+        page_counts:start+500>=movements.length?counts:[],complete_file:start+500>=movements.length}));
+    }
+    const receipt=receipts.at(-1)||{ok:false,reason:'no-movement-candidates',accepted_count:0,rejected_count:0,complete:false};
+    /* Un extracto con más de 500 filas se carga por lotes: lo que importa es
+       la suma de lo aceptado, y el cierre del último lote. */
+    const acceptedTotal=receipts.reduce((total:number,part:any)=>total+(Number(part?.accepted_count)||0),0);
     return {
-      door: 'import_statement', ok: ing.ok === true, kind, via:'import_statement',
-      rows: ing.rows, extract_id: ing.extract_id,
-      verdict: ing.verdict, verdict_es: ing.verdict_es,
-      profile: ing.profile, error: ing.reason_es || ing.reason,
-      evidence: ing.evidence, headers:source.headers, mapping:source.mapping,
-      rawRows:source.rawRows?.slice(0,2).map((row: any) => row.cells)
+      door:'inspect_ledger → import_statement',ok:receipt.ok!==false&&receipts.every((part:any)=>part.ok!==false),kind,file_id:st.file_id,
+      receipt,receipts,acceptedTotal,candidateCount:candidates.length,evidence,headers:evidence[0]?.headers||[],
+      rawRows:evidence[0]?.rows?.slice(0,2).map((row:any)=>row.rawCells)||[],imagePages:counts.map((entry:any)=>entry.page)
     };
   }, [name, bytes] as const);
 }
@@ -116,6 +142,48 @@ test('19.1 a drop on the panel asks for offline import confirmation', async ({ p
   await page.locator('[data-offline-import-yes]').click();
   await expect(page.locator('.msg--u').filter({ hasText:'extracto-banco-uy.csv' }).first()).toBeVisible();
   await expect(page.locator('[data-offline-import-yes]')).toHaveCount(0);
+});
+
+test('19.1b choosing multiple statements in Tu extracto imports them without a second confirmation', async ({ page }) => {
+  const errors=await boot(page);
+  const initial=await page.evaluate(()=>({demo:(window as any).AV.TX.demo,count:(window as any).AV.TX.txns.length}));
+  expect(initial.demo).toBe(true);
+  expect(initial.count).toBeGreaterThan(4);
+  await page.locator('#file').setInputFiles([
+    {name:'cuenta-uyu.csv',mimeType:'text/csv',buffer:Buffer.from([
+      'Fecha;Descripcion;Importe;Moneda;Cuenta',
+      '05/10/2026;FARMACIA DEL BARRIO;-1.200,00;UYU;Cuenta UYU',
+      '06/10/2026;COBRO CLIENTE;18.000,00;UYU;Cuenta UYU'
+    ].join('\n'),'utf8')},
+    {name:'cuenta-usd.csv',mimeType:'text/csv',buffer:Buffer.from([
+      'Fecha;Descripcion;Importe;Moneda;Cuenta',
+      '05/10/2026;NETFLIX;-15,00;USD;Tarjeta USD',
+      '06/10/2026;REEMBOLSO;15,00;USD;Tarjeta USD'
+    ].join('\n'),'utf8')}
+  ]);
+  await expect.poll(()=>page.evaluate(()=>{
+    const tx=(window as any).AV.TX;
+    return {demo:tx.demo,source:tx.source,count:tx.txns.length};
+  }),{timeout:40_000}).toEqual({demo:false,source:'cuenta-usd.csv',count:4});
+  const imported=await page.evaluate(()=>{
+    const tx=(window as any).AV.TX;
+    return {
+      demo:tx.demo,source:tx.source,currencies:tx.currencies.slice().sort(),accounts:tx.accounts.slice().sort(),
+      rows:tx.txns.map((row:any)=>({description:row.desc,amount:row.amt,currency:row.cur,account:row.acct})).sort((a:any,b:any)=>a.description.localeCompare(b.description))
+    };
+  });
+  expect(imported.demo).toBe(false);
+  expect(imported.currencies).toEqual(['USD','UYU']);
+  expect(imported.accounts).toEqual(['Cuenta UYU','Tarjeta USD']);
+  expect(imported.rows).toEqual([
+    {description:'COBRO CLIENTE',amount:18000,currency:'UYU',account:'Cuenta UYU'},
+    {description:'FARMACIA DEL BARRIO',amount:-1200,currency:'UYU',account:'Cuenta UYU'},
+    {description:'NETFLIX',amount:-15,currency:'USD',account:'Tarjeta USD'},
+    {description:'REEMBOLSO',amount:15,currency:'USD',account:'Tarjeta USD'}
+  ]);
+  await expect(page.locator('#seg-cur button[data-cur="USD"]')).toHaveCount(1);
+  await expect(page.locator('[data-offline-import-yes]')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 /* ================================================================
@@ -166,38 +234,41 @@ test('19.3 a windows-1252 bank export decodes to letters, not replacement charac
   /* Written the way a bank writes it: latin-1 bytes with accents and decimal
      commas. The bytes are built in Node because the browser cannot express
      latin-1, and a fixture that cannot be expressed cannot test anything. */
-  const line = 'Fecha;Concepto;Debe;Haber\n2026-06-01;CAFÉ MARTÍNEZ;1234,56;\n2026-06-02;ÑANDÚ SAÑUD;0,00;890,10\n';
+  const line = 'Fecha;Concepto;Debe;Haber;Moneda\n2026-06-01;CAFÉ MARTÍNEZ;1234,56;;UYU\n2026-06-02;ÑANDÚ SAÑUD;0,00;890,10;UYU\n';
   const bytes = Array.from(Buffer.from(line, 'latin1'));
   const out = await page.evaluate(async (b) => {
     const S = (window as any).AV.sdk;
     const st = S.stage('latin1.csv', Uint8Array.from(b as number[]));
     const back = S.take(st.file_id);
-    const parsed = await S.tool('import_statement').run({ stage:'preview', file_id:st.file_id });
-    const source = await S.tool('inspect_ledger').run({ kind:'statement', extract_id:parsed.extract_id });
+    const source=await S.tool('inspect_ledger').run({file_id:st.file_id,kind:'file',sheet:1,limit:20});
+    const candidates=source.rows.filter((row:any)=>row.movement_candidate);
+    const receipt=await S.tool('import_statement').run({file_id:st.file_id,complete_file:true,movements:candidates.map((row:any)=>({
+      source:row.movement_candidate.source,account:'Cuenta de prueba',category:'Compras'
+    }))});
+    const rows=await S.tool('inspect_ledger').run({kind:'rows',currency:'UYU',contains:'',limit:20});
     return {
       text: back.text,
       bad: (back.text.match(/\uFFFD/g) || []).length,
       hasAccent: /MARTÍNEZ/.test(back.text),
       nandu: /ÑANDÚ/.test(back.text),
-      parsedOk: parsed.ok === true,
-      rows: parsed.rows,
+      receipt,candidates:candidates.map((row:any)=>row.movement_candidate),rows:rows.rows,
       columns: source.headers.length,
-      rawRows: source.totalRawRows
+      rawRows: source.rows.length
     };
   }, bytes);
-
   expect(out.bad, `ningún U+FFFD en un archivo latin-1 · texto: ${JSON.stringify(out.text)}`).toBe(0);
   expect(out.hasAccent, 'los acentos deben sobrevivir').toBe(true);
   expect(out.nandu, 'la eñe debe sobrevivir').toBe(true);
   /* The merchant names are what the decoders read; if they arrive as
      replacement characters the table is a table of diamonds. */
-  expect(out.parsedOk, 'un CSV latin-1 tiene que parsear igual que uno utf-8').toBe(true);
-  /* Three lines in the file, one of them the header: two movements. This said
-     3 because the header used to be counted as a movement, and it was a file
-     whose whole point was that the letters decoded — so the count was the one
-     thing about it nobody was checking. */
-  expect(out.rows).toBe(2);
-  expect(out.columns).toBe(4);
+  expect(out.receipt).toMatchObject({accepted_count:2,rejected_count:0,complete:true});
+  /* The separate Debe/Haber columns contain two movements. The first is a
+     debit, so recognizing the bank's common `Debe` header is required to keep
+     it; parsing only `Haber` silently dropped it. The ledger is ordered by
+     date descending, so the two rows are compared without their order. */
+  expect(out.rows).toHaveLength(2);
+  expect(out.rows.map((row:any)=>row.amount).sort((a:number,b:number)=>a-b)).toEqual([-1234.56,890.1]);
+  expect(out.columns).toBe(5);
   expect(out.rawRows).toBe(3); // header + two real movements
 });
 
@@ -234,11 +305,13 @@ for (const c of CASES) {
     const bytes = await fixture(page, c.file);
     const out = await throughTools(page, c.file, bytes);
 
-    expect(out.ok, `${c.file}: ${out.reason_es || out.error || 'la cadena falló'}`).toBe(true);
-    expect(out.rows, `${c.file} debe traer filas`).toBeGreaterThan(10);
-    expect(out.verdict, `${c.file}: ${out.verdict_es || ''} · ${JSON.stringify({ evidence:out.evidence, headers:out.headers, mapping:out.mapping, rawRows:out.rawRows })}`).not.toBe('no');
+    expect(out.ok, `${c.file}: ${out.error || JSON.stringify(out.receipt)}`).toBe(true);
+    expect(out.candidateCount, `${c.file} debe tener candidatos exactos en evidencia`).toBeGreaterThan(10);
+    expect(out.receipt, `${c.file}: ${JSON.stringify(out.receipt)}`).toMatchObject({rejected_count:0,complete:true});
+    expect(out.acceptedTotal, `${c.file} debe agregar todos los candidatos`).toBe(out.candidateCount);
     expect(errors, `${c.file} sin errores de consola`).toEqual([]);
-    void t;
+    expect(out.evidence[0].manifest.format).toBe(c.kind);
+    if(c.file.endsWith('.pdf'))expect(out.evidence[0].manifest.pages).toBe(t.pdf.pages);
   });
 }
 
@@ -252,43 +325,47 @@ test('19.6 the app holds exactly the rows of the Uruguay CSV', async ({ page }) 
   const bytes = await fixture(page, 'extracto-banco-uy.csv');
   const out = await page.evaluate(async (b) => {
     const S = (window as any).AV.sdk;
+    const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;
     const st = S.stage('extracto-banco-uy.csv', Uint8Array.from(b as number[]));
-    const ing = await S.tool('import_statement').run({ stage:'preview', file_id:st.file_id });
-    const source = await S.tool('inspect_ledger').run({ kind:'statement', extract_id:ing.extract_id });
-    const c = await S.tool('import_statement').run({ stage:'commit', extract_id:ing.extract_id });
-    /* Totals computed from the app's OWN rows, over the whole file.
-       `analyse(30, …)` is a 30-day window and the truth is a five-month
-       one, so comparing those two is comparing two different questions —
-       which is exactly how a parity test can go green for the wrong
-       reason. */
-    const rows = (window as any).AV.TX.txns.filter((r: any) => r.cur === 'UYU');
+    const source:any[]=[];let offset=0,next:number|null=null,first:any;
+    do{
+      const part=await S.tool('inspect_ledger').run({file_id:st.file_id,kind:'file',sheet:1,offset,limit:300});
+      if(!first)first=part;source.push(...part.rows);next=part.next;offset=next??0;
+    }while(next!==null);
+    const movements=source.filter((row:any)=>row.movement_candidate).map((row:any)=>({source:row.movement_candidate.source,category:'QA import'}));
+    const receipts=[];
+    for(let start=0;start<movements.length;start+=500){
+      receipts.push(await S.tool('import_statement').run({file_id:st.file_id,movements:movements.slice(start,start+500),complete_file:start+500>=movements.length}));
+    }
+    const rows=[];let rowOffset=0,rowNext:number|null=null;
+    do{
+      const part=await S.tool('inspect_ledger').run({kind:'rows',currency:'UYU',offset:rowOffset,limit:300});
+      rows.push(...part.rows);rowNext=part.next;rowOffset=rowNext??0;
+    }while(rowNext!==null);
     let income = 0, spend = 0;
-    for (const r of rows) { if (r.amt > 0) income += r.amt; else spend += r.amt; }
+    for (const r of rows) { if (r.amount > 0) income += r.amount; else spend += r.amount; }
+    const accepted=receipts.reduce((sum:number,receipt:any)=>sum+receipt.accepted_count,0);
+    const receipt=receipts.at(-1);
     return {
-      rows: c.rows, loaded: (window as any).AV.TX.txns.length,
-      uyu: rows.length, income, spend, net: income + spend, ok: c.ok,
-      verdict: ing.verdict, verdict_es: ing.verdict_es, readRows: ing.rows,
-      headerColumns:source.headers.length, sourceRows:source.totalRawRows
+      rows:rows.length,loaded:(window as any).AV.TX.txns.length,
+      uyu:rows.length,income,spend,net:income+spend,receipt,accepted,readRows:movements.length,
+      headerColumns:first.headers.length,sourceRows:source.length,file_id:st.file_id,
+      refs:rows.map((row:any)=>row.sourceRefs?.[0])
     };
   }, bytes);
 
-  /* Validation happens BEFORE the commit, so a file that fails it must
-     never reach the rows — and the verdict has to be clean for this one. */
-  expect(out.verdict, `el veredicto del CSV tiene que ser limpio: ${out.verdict_es || ''}`).not.toBe('no');
-  /* Parse and commit have to agree, and both have to be the file's real count.
-     These used to differ by exactly one — parse counted the header line as a
-     movement, commit did not — and the test asserted that difference, which
-     pinned the off-by-one in place. It reached a person as "leí 916
-     movimientos" about a file with 915. Agreement is the stronger property,
-     and it is what makes the number next to the file name trustworthy. */
-  expect(out.readRows, 'parsear y escribir tienen que contar lo mismo').toBe(out.rows);
-  expect(out.ok, 'commit_extract tiene que aceptar el extracto').toBe(true);
+  /* The inspected candidate count and the persisted row count must agree. */
+  expect(out.readRows, 'leer candidatos y agregar filas tiene que contar lo mismo').toBe(out.rows);
+  expect(out.receipt.complete, 'el recibo tiene que cerrar el archivo completo').toBe(true);
+  expect(out.receipt.rejected_count).toBe(0);
+  expect(out.accepted).toBe(t.uyu.rows);
   expect(out.headerColumns).toBe(5);
   expect(out.sourceRows - 1, 'la fuente incluye una cabecera, no una fila extra').toBe(t.uyu.rows);
   expect(out.rows).toBe(t.uyu.rows);
   expect(out.loaded).toBe(t.uyu.rows);
   /* Parity with the generator's own arithmetic over the same bytes. */
   expect(out.uyu).toBe(t.uyu.rows);
+  expect(out.refs.every((ref:any)=>ref?.file_id===out.file_id&&Number.isInteger(ref.row)&&ref.row>1)).toBe(true);
   expect(Math.round(out.income), 'entradas').toBe(t.uyu.income);
   expect(Math.round(out.spend), 'salidas').toBe(t.uyu.spend);
   expect(Math.round(out.net), 'neto').toBe(t.uyu.net);
@@ -343,9 +420,13 @@ test('19.8 every refusal reaches the conversation as a sentence', async ({ page 
  * 19.9 · The file button — the fourth door.
  * ================================================================ */
 
-test('19.9 the file button commits the statement too', async ({ page }) => {
+test('19.9 choosing a statement in Tu extracto commits it without another confirmation', async ({ page }) => {
   await boot(page);
   const t = await truth(page);
+  const initial=await page.evaluate(()=>({demo:(window as any).AV.TX.demo,count:(window as any).AV.TX.txns.length}));
+  expect(initial.demo).toBe(true);
+  expect(initial.count).toBeGreaterThan(t.uyu.rows);
+  await expect(page.locator('#seg-cur button[data-cur="USD"]')).toHaveCount(1);
   const bytes = await fixture(page, 'extracto-banco-uy.csv');
   await page.evaluate(async (b) => {
     const input = document.getElementById('file') as HTMLInputElement;
@@ -354,24 +435,24 @@ test('19.9 the file button commits the statement too', async ({ page }) => {
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, bytes);
-  await page.waitForFunction(() => (window as any).AV.TX.txns.length > 100, null, { timeout: 20000 });
+  await expect(page.locator('[data-offline-import-yes]')).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() =>
     Array.from(document.querySelectorAll('#log .msg')).map((e: any) => e.textContent).join(' | ')),
     { timeout: 30_000 }).toContain('extracto-banco-uy.csv');
 
-  /* Read AFTER the app says it read the file, not before.
-     `waitForFunction(length > 100)` was satisfied by the DEMO extract, which
-     loads asynchronously on boot and is 3756 rows: the wait returned, the
-     test read 3756, and it looked exactly like the commit having kept the
-     demo's movements. The app was right and the assertion was measuring the
-     wrong moment. */
-  await expect.poll(async () => page.evaluate(() => (window as any).AV.TX.txns.length),
-    { timeout: 20_000 }).toBe(t.uyu.rows);
+  /* Poll the file identity, demo flag, and row count together so the boot
+     sample cannot satisfy the upload wait. */
+  await expect.poll(async () => page.evaluate(() => {
+    const tx=(window as any).AV.TX;
+    return {source:tx.source,demo:tx.demo,count:tx.txns.length};
+  }),{timeout:40_000}).toEqual({source:'extracto-banco-uy.csv',demo:false,count:t.uyu.rows});
 
   const got = await page.evaluate(() => {
     const t = (window as any).AV.TX;
     const cur = new Set(t.txns.map((r: any) => r.cur));
-    return { rows: t.txns.length, cur: Array.from(cur), demo: t.demo, source: t.source };
+    const first=t.txns.find((r:any)=>[r.date.getFullYear(),String(r.date.getMonth()+1).padStart(2,'0'),String(r.date.getDate()).padStart(2,'0')].join('-')==='2026-06-01');
+    return { rows: t.txns.length, cur: Array.from(cur), demo: t.demo, source: t.source,
+      first:first&&{description:first.desc,amount:first.amt,currency:first.cur} };
   });
   expect(got.rows, 'los movimientos del archivo, y sólo los del archivo').toBe(t.uyu.rows);
   /* The demo extract carries two currencies and this file carries one, so the
@@ -380,5 +461,30 @@ test('19.9 the file button commits the statement too', async ({ page }) => {
      the table's own column formatting. */
   expect(got.cur, 'un extracto en pesos no deja dólares adentro').toEqual(['UYU']);
   expect(got.demo, 'la demostración ya no es el extracto').toBeFalsy();
-  if (got.source) expect(String(got.source)).not.toMatch(/demo/i);
+  expect(got.source).toBe('extracto-banco-uy.csv');
+  expect(got.first).toEqual({description:t.uyu.first_desc,amount:t.uyu.first_amount,currency:'UYU'});
+  await expect(page.locator('#seg-cur button[data-cur="UYU"]')).toHaveCount(1);
+  await expect(page.locator('#seg-cur button[data-cur="USD"]')).toHaveCount(0);
+});
+
+test('19.10 offline intake appends every selected file from one selection',async({page})=>{
+  await boot(page);
+  const t=await truth(page);
+  const [uyu,usd]=await Promise.all([
+    fixture(page,'extracto-banco-uy.csv'),
+    fixture(page,'extracto-bank-us.csv')
+  ]);
+  await page.locator('#file').setInputFiles([
+    {name:'extracto-banco-uy.csv',mimeType:'text/csv',buffer:Buffer.from(uyu)},
+    {name:'extracto-bank-us.csv',mimeType:'text/csv',buffer:Buffer.from(usd)}
+  ]);
+  await expect(page.locator('[data-offline-import-yes]')).toHaveCount(0);
+  await expect(page.locator('#log')).toContainText('extracto-banco-uy.csv');
+  await expect(page.locator('#log')).toContainText('extracto-bank-us.csv');
+
+  await expect.poll(async()=>page.evaluate(()=>{
+    const rows=(window as any).AV.TX.txns;
+    return {total:rows.length,uyu:rows.filter((row:any)=>row.cur==='UYU').length,usd:rows.filter((row:any)=>row.cur==='USD').length};
+  }),{timeout:40_000}).toEqual({total:t.uyu.rows+t.usd.rows,uyu:t.uyu.rows,usd:t.usd.rows});
+  await expect(page.locator('#seg-cur button[data-cur="USD"]')).toHaveCount(1);
 });

@@ -1,0 +1,16 @@
+{
+  "tool": "tesseract",
+  "status": "ok",
+  "version": "tesseract 5.5.3",
+  "language": "spa+eng",
+  "spanish_model_available": true,
+  "pages": [
+    {
+      "page": 1,
+      "status": "ok",
+      "raw_text": "ESTACDFIC TICIO: CUENTA PERSONAL\n\n<uENTA CEMDODO! D 0109-2026 10090008\n\nici ic TZnZoéZzzo mi —m————- -\nmu. - ey ue\nE TT\no ONO SAO — e\n\ncs. oo PACO MAC TACO 2... L\n\n—. T A AN TENNACIONAL .. -\n\n... VO A O 2. .\n\n... ni - -\n——];—s\n",
+      "boxes": []
+    }
+  ],
+  "raw_text": "ESTACDFIC TICIO: CUENTA PERSONAL\n\n<uENTA CEMDODO! D 0109-2026 10090008\n\nici ic TZnZoéZzzo mi —m————- -\nmu. - ey ue\nE TT\no ONO SAO — e\n\ncs. oo PACO MAC TACO 2... L\n\n—. T A AN TENNACIONAL .. -\n\n... VO A O 2. .\n\n... ni - -\n——];—s\n"
+}

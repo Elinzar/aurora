@@ -3,10 +3,14 @@
  * ---------------------------------------------------------------
  * Durable preferences and learned financial patterns belong in Aurora's
  * encrypted vault, not in the chat transcript or browser localStorage.
- * Keep this memory compact, attributable and easy to inspect or forget.
+ * Keep this memory attributable and easy to inspect or forget. The injected
+ * index stays concise through per-note descriptions; the vault has no app-level
+ * cap on note count, content length, index length, or search results.
  */
 
+import { plainText } from '../../util/text.js';
 import { erase as eraseVault, get as getVault, vaultStatus, write as writeVault } from '../../app/vault.js';
+import { safeJsonString } from '../../util/encoding.js';
 
 export const PROFILE_MEMORY_KEY = 'agent-memory';
 export const PROFILE_MEMORY_TYPES = [
@@ -15,10 +19,8 @@ export const PROFILE_MEMORY_TYPES = [
 ];
 
 const VERSION = 1;
-const MAX_ITEMS = 64;
 const MAX_TITLE = 96;
-const MAX_CONTENT = 900;
-const MAX_PROMPT_CHARS = 9000;
+const MAX_DESCRIPTION = 128;
 const CONFIDENCE = ['low','medium','high'];
 const BASES = ['client_stated','correction','verified_document','repeated_observation'];
 const LABELS = {
@@ -36,22 +38,27 @@ let loading = null;
 /** @type {Promise<void>} */
 let writeTail = Promise.resolve();
 
-function cleanText(value, limit){
-  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit)
+function cleanText(value, limit=null, preserveFormatting=false){
+  const source=String(value ?? '');
+  const normalized=preserveFormatting
+    ? source.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ')
+      .replace(/[ \t]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim()
+    : source.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
+  const cleaned=normalized
     .replace(/\b(?:UYU|USD|US\$|ARS|EUR|BRL|[$€£])\s*[-+]?\d[\d.,]*/gi,'[importe omitido]')
     .replace(/(?<!\w)[+-]?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?!\w)/g,'[importe omitido]')
-    .replace(/\b(?:\d[ -]?){8,19}\b/g,'[número omitido]')
-    .slice(0,limit);
+    .replace(/\b(?:\d[ -]?){8,19}\b/g,'[número omitido]');
+  return limit == null ? cleaned : cleaned.slice(0,limit);
 }
 function normalizeKey(value){
-  return cleanText(value,MAX_TITLE).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  return plainText(cleanText(value));
 }
 function freshId(){
   return globalThis.crypto?.randomUUID?.() || ('mem-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,10));
 }
 function normalizeItem(raw){
   if(!raw || !PROFILE_MEMORY_TYPES.includes(raw.type)) return null;
-  const title=cleanText(raw.title,MAX_TITLE), content=cleanText(raw.content,MAX_CONTENT);
+  const title=cleanText(raw.title,MAX_TITLE), content=cleanText(raw.content,null,true);
   if(!title || !content) return null;
   const confidence=CONFIDENCE.includes(raw.confidence) ? raw.confidence : 'medium';
   const evidenceCount=Math.max(1,Math.min(10000,Math.floor(Number(raw.evidenceCount)||1)));
@@ -60,7 +67,8 @@ function normalizeItem(raw){
   const now=new Date().toISOString();
   const updatedAt=Number.isFinite(Date.parse(raw.updatedAt)) ? new Date(raw.updatedAt).toISOString() : now;
   const createdAt=Number.isFinite(Date.parse(raw.createdAt)) ? new Date(raw.createdAt).toISOString() : updatedAt;
-  return { id:cleanText(raw.id,80)||freshId(), type:raw.type, title, content,
+  const description=cleanText(raw.description,MAX_DESCRIPTION)||title;
+  return { id:cleanText(raw.id,80)||freshId(), type:raw.type, title, description, content,
     confidence, evidenceCount, basis, periodsObserved, createdAt, updatedAt };
 }
 function resultState(){ return { ok:!loadIssue, count:ITEMS.length, reason:loadIssue || undefined }; }
@@ -87,7 +95,7 @@ export async function loadProfileMemory(force=false){
         loaded=true;
         return resultState();
       }
-      ITEMS=parsed.items.slice(0,MAX_ITEMS).map(normalizeItem).filter(Boolean);
+      ITEMS=parsed.items.map(normalizeItem).filter(Boolean);
       loadIssue=''; loaded=true;
       return resultState();
     } catch {
@@ -118,19 +126,15 @@ function sortedItems(){
   return ITEMS.slice().sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
 }
 
-/** Compact memory automatically inserted into each model system prompt. */
-export function profileMemoryPrompt(){
+/** Complete title/description index automatically inserted into each model
+ * system prompt. Descriptions provide the per-item summary; full content is
+ * retrieved through search when the task needs it. */
+export function profileMemoryIndexPrompt(){
   if(!ITEMS.length) return 'Aún no hay recuerdos duraderos guardados.';
-  let remaining=MAX_PROMPT_CHARS;
   const lines=[];
   for(const item of sortedItems()){
-    const safe=value=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e');
-    const line=`- {"tipo":${safe(item.type)},"título":${safe(item.title)},"contenido":${safe(item.content)},"confianza":${safe(item.confidence)},"evidencias":${item.evidenceCount}}`;
-    if(line.length>remaining){
-      if(remaining>180) lines.push(line.slice(0,remaining-40)+'… (recuerdo truncado)');
-      break;
-    }
-    lines.push(line); remaining-=line.length+1;
+    const line='- {"tipo":'+safeJsonString(item.type)+',"título":'+safeJsonString(item.title)+',"descripción":'+safeJsonString(item.description)+'}';
+    lines.push(line);
   }
   return lines.join('\n');
 }
@@ -148,12 +152,12 @@ export async function searchProfileMemory(query='', type=''){
   if(!state.ok) return {...state,items:[]};
   const words=[...new Set(tokens(query))];
   const ranked=ITEMS.filter(item=>!type||item.type===type).map(item=>{
-    const title=normalizeKey(item.title), content=normalizeKey(item.content);
-    const score=words.reduce((total,word)=>total+(title.includes(word)?3:content.includes(word)?1:0),0);
+    const title=normalizeKey(item.title), description=normalizeKey(item.description), content=normalizeKey(item.content);
+    const score=words.reduce((total,word)=>total+(title.includes(word)?3:description.includes(word)?2:content.includes(word)?1:0),0);
     return {item,score};
   }).filter(entry=>!words.length||entry.score>0)
     .sort((a,b)=>b.score-a.score||Date.parse(b.item.updatedAt)-Date.parse(a.item.updatedAt))
-    .slice(0,12).map(entry=>entry.item);
+    .map(entry=>entry.item);
   return {ok:true,count:ranked.length,items:ranked};
 }
 
@@ -183,19 +187,23 @@ function validateMemoryInput(input){
   if(input?.type==='merchant_rule' && !['client_stated','correction','repeated_observation'].includes(basis))
     return {ok:false,reason_es:'Una regla de comercio requiere una corrección/preferencia explícita o evidencia repetida.'};
   const now=new Date().toISOString();
-  const item=normalizeItem({...input,basis,evidenceCount,periodsObserved,id:freshId(),createdAt:now,updatedAt:now});
-  return item ? {ok:true,item} : {ok:false,reason_es:'Necesito tipo, título y contenido breve para guardar el recuerdo.'};
+  const item=normalizeItem({...input,basis,evidenceCount,periodsObserved,
+    id:cleanText(input?.id,80)||freshId(),createdAt:now,updatedAt:now});
+  return item ? {ok:true,item} : {ok:false,reason_es:'Necesito tipo, título y contenido para guardar el recuerdo.'};
 }
 
 /** Add or update several durable memories with one atomic vault write.
  * @returns {Promise<any>} */
 export async function saveProfileMemories(inputs){
-  if(!Array.isArray(inputs)||!inputs.length||inputs.length>32)
-    return {ok:false,reason_es:'Indicá entre 1 y 32 recuerdos para guardar juntos.'};
+  if(!Array.isArray(inputs)||!inputs.length)
+    return {ok:false,reason_es:'Indicá al menos un recuerdo para guardar.'};
   const state=await reloadBeforeWrite();
   if(!state.ok) return {ok:false,reason_es:state.reason||'No pude leer la memoria anterior; no la sobrescribí.'};
   const prepared=[];
   for(let index=0;index<inputs.length;index++){
+    const requestedId=cleanText(inputs[index]?.id,80);
+    if(requestedId&&!ITEMS.some(item=>item.id===requestedId))
+      return {ok:false,reason_es:'No encontré ese recuerdo para actualizar.',item_index:index};
     const validated=validateMemoryInput(inputs[index]);
     if(!validated.ok) return {...validated,item_index:index};
     prepared.push(validated.item);
@@ -206,7 +214,8 @@ export async function saveProfileMemories(inputs){
   const results=[];
   for(const item of prepared){
     const key=normalizeKey(item.title);
-    const index=next.findIndex(old=>old.type===item.type&&normalizeKey(old.title)===key);
+    const indexById=item.id ? next.findIndex(old=>old.id===item.id) : -1;
+    const index=indexById>=0 ? indexById : next.findIndex(old=>old.type===item.type&&normalizeKey(old.title)===key);
     if(index>=0){
       const old=next[index];
       item.id=old.id; item.createdAt=old.createdAt;
@@ -214,9 +223,9 @@ export async function saveProfileMemories(inputs){
       item.periodsObserved=Math.max(old.periodsObserved,item.periodsObserved);
       next[index]=item;
     } else next.unshift(item);
-    results.push({id:item.id,updated:index>=0,title:item.title,type:item.type});
+    results.push({id:item.id,updated:index>=0,title:item.title,description:item.description,type:item.type});
   }
-  ITEMS=next.slice(0,MAX_ITEMS);
+  ITEMS=next;
   return {...writeResult(await persist()),saved:true,savedCount:results.length,items:results,count:ITEMS.length};
 }
 

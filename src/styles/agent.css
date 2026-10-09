@@ -14,7 +14,7 @@
 /* Connected: one line, the same 10px mono as every other status in the
    panel, so reading who is answering costs nothing. */
 .askc__who{
-  display: inline-flex; align-items: baseline; gap: 6px;
+  display: inline-flex; flex-wrap:wrap; align-items: baseline; gap: 6px;
   font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em;
   text-transform: uppercase; color: var(--muted);
   max-width: 100%; min-width: 0;
@@ -25,6 +25,7 @@
 .askc__dot{ width: 5px; height: 5px; background: var(--accent); flex: none; align-self: center; }
 .askc__swap{ font-size: 10px; letter-spacing: .06em; opacity: .85; }
 .askc__swap:hover{ opacity: 1; }
+.askc__usage{ font-size:9px; letter-spacing:.08em; color:var(--accent); text-transform:uppercase; }
 
 /* Primary ChatGPT sign-in action. */
 .chatgpt{
@@ -86,6 +87,8 @@
 }
 .sscopes__n{ color: var(--muted); }
 .sconn--acct{ max-width: 42ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-usage{ grid-column:1; display:grid; gap:7px; margin-top:12px; padding:14px 16px; border-left:2px solid var(--accent); background:color-mix(in oklch,var(--surface) 48%,transparent); }
+.plan-usage__local{ font:12px var(--font-mono); color:var(--fg); font-variant-numeric:tabular-nums; }
 
 /* The picker only exists when there is a key to fetch it with. */
 .slist{ margin-top: 16px; display: grid; gap: 10px; justify-items: stretch; }

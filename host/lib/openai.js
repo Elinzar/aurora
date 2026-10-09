@@ -36,6 +36,11 @@ export async function openaiRoute(req, url, deps = {}){
     if(expiry >= Date.now()) return failure('Consulta cancelada.',499);
   }
   const controller = new AbortController();
+  // Keep long reasoning and large document responses streaming, but don't let
+  // an upstream connection that stops producing bytes hold the chat forever.
+  const streamIdleTimeoutMs = Number.isFinite(deps.streamIdleTimeoutMs)
+    ? Math.max(1, deps.streamIdleTimeoutMs)
+    : 180_000;
   if(requestIdLocal) activeRequests.set(requestIdLocal, controller);
   const release = () => { if(requestIdLocal) activeRequests.delete(requestIdLocal); };
   let handedOff = false;
@@ -86,7 +91,26 @@ export async function openaiRoute(req, url, deps = {}){
     if(stream){
       const reader = stream.getReader();
       stream = new ReadableStream({
-        async pull(output){ try { const { value,done } = await reader.read(); if(done){ release(); output.close(); } else output.enqueue(value); } catch(error){ release(); output.error(error); } },
+        async pull(output){
+          let timer;
+          try {
+            const next = await Promise.race([
+              reader.read(),
+              new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                  const error = new DOMException('La respuesta de OpenAI quedó sin actividad.', 'TimeoutError');
+                  reject(error);
+                }, streamIdleTimeoutMs);
+              }),
+            ]);
+            if(next.done){ release(); output.close(); } else output.enqueue(next.value);
+          } catch(error){
+            controller.abort(error);
+            release();
+            await reader.cancel(error).catch(() => {});
+            output.error(error);
+          } finally { clearTimeout(timer); }
+        },
         async cancel(reason){ controller.abort(); release(); await reader.cancel(reason); }
       });
       handedOff = true;

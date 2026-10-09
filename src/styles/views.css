@@ -89,6 +89,31 @@ canvas.gl{ display:block; width:100%; }
 .vals span[data-dim="1"]{ color: var(--muted); }
 #stage-orbita{ height: 330px; }
 #stage-dens{ height: 74px; cursor: crosshair; }
+.period-dialog{
+  width:min(540px,calc(100vw - 32px)); max-width:none; padding:0;
+  color:var(--fg); background:color-mix(in oklch,var(--bg) 94%,transparent);
+  border:var(--hair) solid var(--edge); box-shadow:var(--shadow);
+}
+.period-dialog::backdrop{ background:rgb(0 0 0 / .58); backdrop-filter:blur(8px); }
+.period-dialog[open]{ animation:period-in .22s var(--ease) both; }
+@keyframes period-in{ from{opacity:0;transform:translateY(8px) scale(.985)} to{opacity:1;transform:none} }
+.period-dialog form{ padding:26px; }
+.period-dialog__head{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.period-dialog__head h2{ margin:9px 0 0; font:300 28px/1.15 var(--font-display); letter-spacing:-.025em; }
+.period-dialog__intro{ margin:16px 0 18px; color:var(--muted); font-size:13px; }
+.period-dialog__presets{ display:flex; flex-wrap:wrap; gap:8px; padding:0 0 20px; border-bottom:var(--hair) solid var(--border); }
+.period-dialog__presets .btn{ min-height:36px; padding:0 12px; font-size:9px; }
+.period-dialog__dates{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:22px; }
+.period-dialog__dates .field{ display:grid; gap:7px; }
+.period-dialog__dates .field span{ font:9px var(--font-mono); letter-spacing:.15em; color:var(--muted); text-transform:uppercase; }
+.period-dialog__dates input{ width:100%; min-height:42px; padding:0 10px; color:var(--fg); background:var(--bg); border:var(--hair) solid var(--edge); font:12px var(--font-mono); color-scheme:dark; }
+.period-dialog__dates input:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+.period-dialog__error{ min-height:18px; margin:8px 0 0; color:var(--neg); font-size:12px; }
+.period-dialog__actions{ display:flex; align-items:center; justify-content:flex-end; gap:18px; margin-top:14px; }
+@media(max-width:520px){
+  .period-dialog form{padding:20px}
+  .period-dialog__dates{grid-template-columns:1fr}
+}
 .readout-pin{
   position:absolute; pointer-events:none; opacity:0; transform: translate(-50%, -100%);
   border: var(--hair) solid color-mix(in oklch, var(--fg) 30%, transparent);

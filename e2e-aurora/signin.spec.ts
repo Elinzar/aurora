@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { decryptCredentials } from '../shared/credential-envelope.js';
 
 /* ================================================================
    SIGN IN WITH CHATGPT, DE PRINCIPIO A FIN
@@ -81,7 +82,7 @@ type Spawned = { child: ChildProcess; cfg: string; dir: string; stderr: () => st
  * That failure mode looks exactly like "the feature is broken", and it cost a
  * whole run before it was noticed.
  */
-async function startHost(opts: { openScript: string; port?: number }): Promise<Spawned> {
+async function startHost(opts: { openScript: string; port?: number; secretStore?: boolean }): Promise<Spawned> {
   const port = opts.port || PORT;
   for (const p of [port, 1455]) {
     let taken = false;
@@ -92,8 +93,32 @@ async function startHost(opts: { openScript: string; port?: number }): Promise<S
   const cfg = join(dir, 'cfg');
   writeFileSync(join(dir, 'xdg-open'), opts.openScript);
   chmodSync(join(dir, 'xdg-open'), 0o755);
-  // Isolate the host from the developer's actual Secret Service as well.
-  writeFileSync(join(dir, 'secret-tool'), '#!/bin/sh\nexit 1\n');
+  // Isolate the host from the developer's actual Secret Service as well. Most
+  // tests exercise the safe memory-only fallback; the persistence test below
+  // uses this private store so it can verify an encrypted token rotation.
+  const secretDir = join(dir, 'secret-store');
+  const secretScript = opts.secretStore
+    ? [
+        '#!/bin/sh',
+        'set -eu',
+        'root=' + JSON.stringify(secretDir),
+        'command="$1"; shift',
+        "name=''",
+        'while [ "$#" -gt 0 ]; do',
+        '  if [ "$1" = "name" ]; then shift; name="$1"; fi',
+        '  shift',
+        'done',
+        'file="$root/$name"',
+        'case "$command" in',
+        '  store) mkdir -p "$root"; cat > "$file" ;;',
+        '  lookup) [ -f "$file" ] || exit 1; cat "$file" ;;',
+        '  clear) rm -f "$file" ;;',
+        '  *) exit 2 ;;',
+        'esac',
+        ''
+      ].join('\n')
+    : '#!/bin/sh\nexit 1\n';
+  writeFileSync(join(dir, 'secret-tool'), secretScript);
   chmodSync(join(dir, 'secret-tool'), 0o755);
   let issuer: (route: any) => any = route => route.abort();
   const mockServer = createServer(async (req, res) => {
@@ -296,17 +321,20 @@ test('22.1 · el primer registro llega completo a donde tiene que llegar', async
   expect(raw).toContain(ISSUED);
   expect(raw).toContain('user-aurora-0001');
 
-  /* And the app says where the secrets actually live. On a machine with no
-     platform store they stay in the file — which is only honest if the app
-     says so instead of implying the OS is holding them. */
+  /* If the platform keystore is unavailable, credentials stay in memory;
+     the durable auth file must contain no token material. */
   expect(browserOpenAIRequests).toEqual([]);
   expect(res).not.toHaveProperty('access_token');
   expect(res.auth).not.toHaveProperty('refresh_token');
-  expect(res.onDisk, 'sin almacén del sistema, los secretos quedan en el archivo y hay que decirlo').toBe(true);
-  expect(res.note, 'y lo dice con palabras').toMatch(/archivo/i);
+  expect(res.onDisk).toBe(false);
+  expect(res.memoryOnly).toBe(true);
+  expect(res.note).toMatch(/sólo en memoria/i);
   const where: any = await page.evaluate(async () => (window as any).AV.sdk.host('storage_report', {}));
   expect(where.ok).toBe(true);
-  expect(where.keystore, 'el informe coincide con lo que pasó al guardar').toBe(false);
+  expect(where.keystore).toBe(false);
+  expect(where.memoryOnly).toBe(true);
+  expect(where.encrypted).toBe(false);
+  expect(raw).not.toMatch(/access_token|refresh_token|id_token/);
 
   host.child.kill('SIGKILL');
 });
@@ -460,7 +488,7 @@ test('22.5 · volver a entrar manda el hint y NO el nombre', async ({ page }) =>
 });
 
 test('22.6 · requests share renewal, retain transient failures, and persist rotation', async ({ page }) => {
-  const host = await startHost({ openScript: '#!/bin/sh\nexit 1\n' });
+  const host = await startHost({ openScript: '#!/bin/sh\nexit 1\n', secretStore:true });
   mkdirSync(join(host.cfg, 'aurora-veil'), { recursive:true });
   const saved = Date.now() - 55 * 60_000;
   const scope = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
@@ -500,10 +528,14 @@ test('22.6 · requests share renewal, retain transient failures, and persist rot
   expect(second[0]).not.toHaveProperty('access_token');
   expect(second[1]).not.toHaveProperty('refresh_token');
   const stored = JSON.parse(readFileSync(join(host.cfg, 'aurora-veil', 'auth.json'), 'utf8'));
-  expect(stored.refresh_token).toBe('new-refresh');
+  expect(stored.credential_blob).toBeTruthy();
+  expect(stored).not.toHaveProperty('refresh_token');
+  expect(stored).not.toHaveProperty('access_token');
+  const master = Buffer.from(readFileSync(join(host.dir, 'secret-store', 'chatgpt.encryption-key'), 'utf8'), 'base64');
+  const credentials = JSON.parse(await decryptCredentials(ISSUED, stored.credential_blob, master));
+  expect(credentials.refresh_token).toBe('new-refresh');
   expect(stored.saved_at).toBeGreaterThan(saved);
   expect(stored.expires_at - stored.saved_at).toBe(3600_000);
-  expect(stored.refresh_token).toBe('new-refresh');
 });
 
 test('22.7 · returning sign-in rejects a different verified identity', async ({ page }) => {

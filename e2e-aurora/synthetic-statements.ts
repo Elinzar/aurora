@@ -18,7 +18,7 @@ export function syntheticCsv(count=220,label='Fictional shop'){
 }
 
 /** A generated, uncompressed PDF with selectable fictional text and multiple pages. */
-export function syntheticPdf(count=120,label='Fictional shop'){
+export function syntheticPdf(count=120,label='Fictional shop',options:{summaryPage?:boolean;summaryOptions?:number}={}){
   const truth=syntheticTruth(count,label);
   const pages:Array<string[]> = [];
   for(let i=0;i<truth.length;i+=38){
@@ -27,6 +27,14 @@ export function syntheticPdf(count=120,label='Fictional shop'){
   }
   const net=truth.reduce((sum,row)=>sum+row.amount,0);
   pages[pages.length-1].push(`TOTAL\tTOTAL CONTROL - NOT A MOVEMENT\t${net.toFixed(2)}\tUYU`);
+  if(options.summaryPage){
+    pages.push([
+      'BANCO DE LA REPUBLICA ORIENTAL DEL URUGUAY · ESTADO FICTICIO',
+      'Fecha | Concepto | Importe | Moneda',
+      '29/09/2026\tPago mínimo (dato de resumen, no movimiento)\t2601.43\tUYU',
+      ...Array.from({length:options.summaryOptions||0},(_,i)=>`29/09/2026\tFinancing option ${i+1} - not a transaction\t${(1000+i*150).toFixed(2)}\tUYU`)
+    ]);
+  }
   const objects:string[]=[];
   const push=(body:string)=>{objects.push(body);return objects.length;};
   const catalog=push('');
@@ -93,8 +101,42 @@ export async function syntheticVisionJpeg(page:Page,label='Fictional shop',count
   },{label,count});
 }
 
+/** A fictional card statement with undated period charges and summary figures. */
+export async function syntheticCardJpeg(page:Page){
+  return page.evaluate(async()=>{
+    const canvas=document.createElement('canvas');canvas.width=1500;canvas.height=1300;
+    const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,1500,1300);
+    ctx.fillStyle='#133c79';ctx.font='bold 32px sans-serif';ctx.fillText('BANCO FICTICIO - ESTADO DE TARJETA',60,70);
+    ctx.fillStyle='#111';ctx.font='24px monospace';
+    ctx.fillText('Fecha de cierre: 29/09/2026     Moneda: UYU',60,125);
+    ctx.fillText('Fecha       Concepto                        Importe',60,185);
+    const lines=[
+      '01/09/2026  PANADERIA CENTRAL                125.00',
+      '02/09/2026  SUPERMERCADO DEL PUERTO          350.00',
+      '03/09/2026  FARMACIA CENTRAL                210.00',
+      '04/09/2026  CAFE PLAZA                       80.00',
+      '05/09/2026  UTE ELECTRICIDAD                430.00',
+      '06/09/2026  OSE AGUA                        220.00',
+      '07/09/2026  TAXI CENTRO                     175.00',
+      '08/09/2026  LIBRERIA SUR                    96.00',
+      '09/09/2026  PAGO DE TARJETA               -500.00',
+      '10/09/2026  SEGURO MEDICO                   310.00',
+      '            INTERESES DEL PERIODO           15.00',
+      '            SEGURO DE VIDA SOBRE SALDO      25.00',
+      '            AJUSTE POR REDONDEO              0.40'
+    ];
+    lines.forEach((line,i)=>ctx.fillText(line,60,240+i*51));
+    ctx.fillText('TOTAL COMPRAS DEL MES             2036.40',60,990);
+    ctx.fillText('SALDO ANTERIOR                    2500.00',60,1040);
+    ctx.fillText('TOTAL A PAGAR                     4036.40',60,1090);
+    ctx.fillText('PAGO MINIMO                       500.00',60,1140);
+    const blob=await new Promise<Blob>(resolve=>canvas.toBlob(value=>resolve(value!),'image/jpeg',0.95));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+}
+
 /** A PDF with selectable cover text and a scanned JPEG transaction page. */
-export async function syntheticMixedScannedPdf(page:Page,label='Fictional shop'){
+export async function syntheticMixedScannedPdf(page:Page,label='Fictional shop',includeBlankPage=false){
   const jpeg=Buffer.from(await syntheticVisionJpeg(page,label));
   const objects:Buffer[]=[];
   const add=(value:string|Buffer)=>{objects.push(Buffer.isBuffer(value)?value:Buffer.from(value,'latin1'));return objects.length;};
@@ -108,8 +150,10 @@ export async function syntheticMixedScannedPdf(page:Page,label='Fictional shop')
   const scanContent=add(`<< /Length ${Buffer.byteLength(scanStream,'latin1')} >>\nstream\n${scanStream}\nendstream`);
   const coverPage=add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${coverContent} 0 R >>`);
   const scanPage=add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 ${font} 0 R >> /XObject << /Im0 ${image} 0 R >> >> /Contents ${scanContent} 0 R >>`);
+  const blankPage=includeBlankPage?add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 842 595] /Resources << >> >>`):null;
   objects[catalog-1]=Buffer.from(`<< /Type /Catalog /Pages ${pages} 0 R >>`);
-  objects[pages-1]=Buffer.from(`<< /Type /Pages /Kids [${coverPage} 0 R ${scanPage} 0 R] /Count 2 >>`);
+  const pageIds=[coverPage,scanPage,...(blankPage?[blankPage]:[])];
+  objects[pages-1]=Buffer.from(`<< /Type /Pages /Kids [${pageIds.map(id=>`${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`);
   const chunks:Buffer[]=[Buffer.from('%PDF-1.4\n')],offsets=[0];let length=chunks[0].length;
   objects.forEach((body,i)=>{offsets.push(length);const head=Buffer.from(`${i+1} 0 obj\n`),tail=Buffer.from('\nendobj\n');chunks.push(head,body,tail);length+=head.length+body.length+tail.length;});
   const xref=length;let table=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;

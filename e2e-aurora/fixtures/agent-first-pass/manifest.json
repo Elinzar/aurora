@@ -38,7 +38,7 @@
     {
       "id": "03-rio-claro",
       "institution": "Banco Rio Claro de Prueba",
-      "account": "Banco Rio Claro - Cuenta 1982",
+      "account": "Banco Rio Claro de Prueba",
       "format": "pdf-digital",
       "files": [
         "valid/03-rio-claro-2023-2025.pdf"
@@ -53,7 +53,7 @@
     {
       "id": "04-nacar",
       "institution": "Banco Nacar Mutual",
-      "account": "Banco Nacar - Cuenta Corriente 5507",
+      "account": "Banco Nacar Mutual",
       "format": "jpeg-multipage",
       "files": [
         "valid/04-nacar-statement-1-of-6.jpg",
@@ -119,7 +119,7 @@
     {
       "id": "08-sol",
       "institution": "Banco Sol de Prueba",
-      "account": "Banco Sol - Caja de Ahorro 1129",
+      "account": "Banco Sol de Prueba",
       "format": "pdf-scanned-multipage",
       "files": [
         "valid/08-sol-2023-2025-scanned.pdf"

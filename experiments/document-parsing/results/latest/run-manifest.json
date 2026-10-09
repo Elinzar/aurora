@@ -1,0 +1,4302 @@
+{
+  "preflight": {
+    "pdftotext": true,
+    "pdftoppm": true,
+    "tesseract": true,
+    "node": true,
+    "ocrmypdf": true,
+    "openai_api_key_present": false,
+    "tessdata_override": "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/tessdata",
+    "python": "3.14.7"
+  },
+  "jobs": [
+    {
+      "job": "pdftotext-digital",
+      "exit_code": 0,
+      "elapsed_seconds": 0.037,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/pdf-native/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.digital.pdf"
+      ],
+      "result": {
+        "tool": "pdftotext",
+        "status": "ok",
+        "raw_text": "ESTADO FICTICIO - CUENTA PERSONAL\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\n\nFECHA               DESCRIPCION                      IMPORTE     MONEDA\n\n01/09/2026          COMPRA SUPERMERCADO              -1.234,56   UYU\n\n02/09/2026          DEPOSITO SALARIO                 50.000,00   UYU\n\n03/09/2026          PAGO SERVICIO ELECTRICO          -3.208,15   UYU\n\fESTADO FICTICIO - CUENTA PERSONAL\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\n\nFECHA               DESCRIPCION                          IMPORTE    MONEDA\n\n04/09/2026          TRANSFERENCIA INTERNACIONAL          -125,70    USD\n\n05/09/2026          DEVOLUCION COMPRA ONLINE             12,50      USD\n\n06/09/2026          COMISION MENSUAL                     -15,00     UYU\n\n\n\nRESUMEN             RESUMEN DEL MES - NO ES MOVIMIENTO   4.442,71   UYU\n\f",
+        "version": "pdftotext version 26.08.0"
+      }
+    },
+    {
+      "job": "pdftotext-scanned",
+      "exit_code": 0,
+      "elapsed_seconds": 0.037,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/pdf-native/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.pdf"
+      ],
+      "result": {
+        "tool": "pdftotext",
+        "status": "ok",
+        "raw_text": "\f",
+        "version": "pdftotext version 26.08.0"
+      }
+    },
+    {
+      "job": "ocrmypdf-scan",
+      "exit_code": 0,
+      "elapsed_seconds": 1.177,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/ocrmypdf/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/ocrmypdf/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.pdf"
+      ],
+      "result": {
+        "tool": "ocrmypdf+tesseract",
+        "status": "ok",
+        "version": "17.13.0",
+        "language": "eng",
+        "spanish_model_available": false,
+        "raw_text": "ESTADOFICTICIO- CUENTAPERSONAL\n\n‘CUENTA DEVO0001\n\nPERIODO.01/08/2026-30/08/2026\n\nFEoHA\n\nDESCRIFCION\n\nIMPORTE\n\n1ONEDA\n\n01092026\n\nCOMPRASUPERMERCADO\n\n23456\n\nw\n\n02082026\n\nDEFOSITOSALARO\n\n5000000\n\nw\n\n03092026\n\nPAGO SERVICIO ELECTRICO\n\n320815\n\n[\n\n0ans2026\n\nTRANSFERENCIA INTERNACIONAL\n\n2570\n\nus\n\n05092026\n\nDEVOLICIONCOMPRAOKLINE\n\n1280\n\nusp\n\n05092026\n\nCOMISION MENSUAL\n\n500\n\nw\n\naas271\n\nw\n\nRESUMEN DEL MES - NO ESMOVIMIENTO\n\nLOSTOTALES\nDE RESUMEN NO SON TRANSACCIONES\n\n\f"
+      }
+    },
+    {
+      "job": "tesseract-clean",
+      "exit_code": 0,
+      "elapsed_seconds": 0.532,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/tesseract/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "tesseract",
+        "status": "ok",
+        "version": "tesseract 5.5.3",
+        "language": "spa+eng",
+        "spanish_model_available": true,
+        "pages": [
+          {
+            "page": 1,
+            "status": "ok",
+            "raw_text": "ESTADOFICTICIO-CUENTA PERSONAL\n\nCUENTA DEMO-0001 PERIODO 0 09/2026 30/08/2028\n\nFECHA DESCRIFCION IMPORTE MONEDA\n0108/2078 COMPRA SUPERMERCADO 123456 uv\n0206/2078 DEPOSITO SALARIO 5000000 uv\n0508/2078 PAGO SERVICIO ELECTRICO 320815 uv\n0408/2078 TRANSFERENCIAINTERNACIONAL 2570 uso\n0508/2078 DEVOLUCIONCOMPRAONLINE 1250 uso\n060/2078 COMISIÓN MENSUAL 500 uv\nRESUMEN DEL MES-NO ES MOVIMIENTO aan uv\nLOS TOTALES DE RESUMEN NO SON TRANSACCIONES\n",
+            "boxes": []
+          }
+        ],
+        "raw_text": "ESTADOFICTICIO-CUENTA PERSONAL\n\nCUENTA DEMO-0001 PERIODO 0 09/2026 30/08/2028\n\nFECHA DESCRIFCION IMPORTE MONEDA\n0108/2078 COMPRA SUPERMERCADO 123456 uv\n0206/2078 DEPOSITO SALARIO 5000000 uv\n0508/2078 PAGO SERVICIO ELECTRICO 320815 uv\n0408/2078 TRANSFERENCIAINTERNACIONAL 2570 uso\n0508/2078 DEVOLUCIONCOMPRAONLINE 1250 uso\n060/2078 COMISIÓN MENSUAL 500 uv\nRESUMEN DEL MES-NO ES MOVIMIENTO aan uv\nLOS TOTALES DE RESUMEN NO SON TRANSACCIONES\n"
+      }
+    },
+    {
+      "job": "tesseract-degraded",
+      "exit_code": 0,
+      "elapsed_seconds": 0.931,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/tesseract/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan-degraded.png"
+      ],
+      "result": {
+        "tool": "tesseract",
+        "status": "ok",
+        "version": "tesseract 5.5.3",
+        "language": "spa+eng",
+        "spanish_model_available": true,
+        "pages": [
+          {
+            "page": 1,
+            "status": "ok",
+            "raw_text": "ESTACDFIC TICIO: CUENTA PERSONAL\n\n<uENTA CEMDODO! D 0109-2026 10090008\n\nici ic TZnZoéZzzo mi —m————- -\nmu. - ey ue\nE TT\no ONO SAO — e\n\ncs. oo PACO MAC TACO 2... L\n\n—. T A AN TENNACIONAL .. -\n\n... VO A O 2. .\n\n... ni - -\n——];—s\n",
+            "boxes": []
+          }
+        ],
+        "raw_text": "ESTACDFIC TICIO: CUENTA PERSONAL\n\n<uENTA CEMDODO! D 0109-2026 10090008\n\nici ic TZnZoéZzzo mi —m————- -\nmu. - ey ue\nE TT\no ONO SAO — e\n\ncs. oo PACO MAC TACO 2... L\n\n—. T A AN TENNACIONAL .. -\n\n... VO A O 2. .\n\n... ni - -\n——];—s\n"
+      }
+    },
+    {
+      "job": "sheetjs-xlsx",
+      "exit_code": 0,
+      "elapsed_seconds": 0.082,
+      "command": [
+        "node",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/sheetjs/run.mjs",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.xlsx"
+      ],
+      "result": {
+        "tool": "sheetjs-ce",
+        "status": "ok",
+        "version": "0.20.3",
+        "sheets": [
+          {
+            "name": "Movimientos",
+            "rows": [
+              [
+                "ESTADO FICTICIO",
+                "",
+                "",
+                ""
+              ],
+              [
+                "",
+                "",
+                "",
+                ""
+              ],
+              [
+                "Fecha",
+                "Detalle",
+                "Importe",
+                "Moneda"
+              ],
+              [
+                "01/09/2026",
+                "COMPRA SUPERMERCADO",
+                -1234.56,
+                "UYU"
+              ],
+              [
+                "02/09/2026",
+                "DEPOSITO SALARIO",
+                50000,
+                "UYU"
+              ],
+              [
+                "03/09/2026",
+                "PAGO SERVICIO ELECTRICO",
+                -3208.15,
+                "UYU"
+              ],
+              [
+                "04/09/2026",
+                "TRANSFERENCIA INTERNACIONAL",
+                -125.7,
+                "USD"
+              ],
+              [
+                "05/09/2026",
+                "DEVOLUCION COMPRA ONLINE",
+                12.5,
+                "USD"
+              ],
+              [
+                "06/09/2026",
+                "COMISION MENSUAL",
+                -15,
+                "UYU"
+              ],
+              [
+                "30/09/2026",
+                "HIDDEN QA ROW - NOT A MOVEMENT",
+                999.99,
+                "UYU"
+              ]
+            ],
+            "hidden_rows": [
+              10
+            ],
+            "merges": [
+              "A1:D1"
+            ],
+            "formulas": []
+          },
+          {
+            "name": "Resumen",
+            "rows": [
+              [
+                "RESUMEN - NO IMPORTAR COMO MOVIMIENTOS",
+                ""
+              ],
+              [
+                "Moneda",
+                "Total"
+              ],
+              [
+                "UYU",
+                45542.29
+              ],
+              [
+                "USD",
+                -113.2
+              ]
+            ],
+            "hidden_rows": [],
+            "merges": [],
+            "formulas": [
+              {
+                "cell": "B3",
+                "formula": "SUMIF(Movimientos!D4:D9,\"UYU\",Movimientos!C4:C9)",
+                "cached": 45542.29
+              },
+              {
+                "cell": "B4",
+                "formula": "SUMIF(Movimientos!D4:D9,\"USD\",Movimientos!C4:C9)",
+                "cached": -113.2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "job": "sheetjs-csv",
+      "exit_code": 0,
+      "elapsed_seconds": 0.076,
+      "command": [
+        "node",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/sheetjs/run.mjs",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.csv"
+      ],
+      "result": {
+        "tool": "sheetjs-ce",
+        "status": "ok",
+        "version": "0.20.3",
+        "sheets": [
+          {
+            "name": "Sheet1",
+            "rows": [
+              [
+                "Fecha",
+                "Detalle",
+                "Importe",
+                "Moneda"
+              ],
+              [
+                "01/09/2026",
+                "COMPRA SUPERMERCADO",
+                "-1.234,56",
+                "UYU"
+              ],
+              [
+                "02/09/2026",
+                "DEPOSITO SALARIO",
+                "50.000,00",
+                "UYU"
+              ],
+              [
+                "03/09/2026",
+                "PAGO SERVICIO ELECTRICO",
+                "-3.208,15",
+                "UYU"
+              ],
+              [
+                "04/09/2026",
+                "TRANSFERENCIA INTERNACIONAL",
+                "-125,70",
+                "USD"
+              ],
+              [
+                "05/09/2026",
+                "DEVOLUCION COMPRA ONLINE",
+                "12,50",
+                "USD"
+              ],
+              [
+                "06/09/2026",
+                "COMISION MENSUAL",
+                "-15,00",
+                "UYU"
+              ]
+            ],
+            "hidden_rows": [],
+            "merges": [],
+            "formulas": []
+          }
+        ]
+      }
+    },
+    {
+      "job": "pdfplumber-digital",
+      "exit_code": 0,
+      "elapsed_seconds": 0.178,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/pdfplumber/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/pdfplumber/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.digital.pdf"
+      ],
+      "result": {
+        "tool": "pdfplumber",
+        "status": "ok",
+        "version": "0.11.10",
+        "pages": [
+          {
+            "page": 1,
+            "text": "ESTADO FICTICIO - CUENTA PERSONAL\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\nFECHA DESCRIPCION IMPORTE MONEDA\n01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU\n02/09/2026 DEPOSITO SALARIO 50.000,00 UYU\n03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU",
+            "tables": []
+          },
+          {
+            "page": 2,
+            "text": "ESTADO FICTICIO - CUENTA PERSONAL\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\nFECHA DESCRIPCION IMPORTE MONEDA\n04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD\n05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD\n06/09/2026 COMISION MENSUAL -15,00 UYU\nRESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU",
+            "tables": []
+          }
+        ]
+      }
+    },
+    {
+      "job": "camelot-digital",
+      "exit_code": 0,
+      "elapsed_seconds": 1.303,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/pdfplumber/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/camelot/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.digital.pdf"
+      ],
+      "result": {
+        "tool": "camelot",
+        "status": "ok",
+        "version": "2.0.0",
+        "flavors": {
+          "stream": {
+            "tables_found": 2,
+            "tables": [
+              [
+                [
+                  "ESTADO FICTICIO - CUENTA PERSONAL",
+                  "",
+                  "",
+                  ""
+                ],
+                [
+                  "CUENTA: DEMO-0001   PERIODO: 01/09/2026 - 30/09/2026",
+                  "",
+                  "",
+                  ""
+                ],
+                [
+                  "FECHA",
+                  "DESCRIPCION",
+                  "IMPORTE",
+                  "MONEDA"
+                ],
+                [
+                  "01/09/2026",
+                  "COMPRA SUPERMERCADO",
+                  "-1.234,56",
+                  "UYU"
+                ],
+                [
+                  "02/09/2026",
+                  "DEPOSITO SALARIO",
+                  "50.000,00",
+                  "UYU"
+                ],
+                [
+                  "03/09/2026",
+                  "PAGO SERVICIO ELECTRICO",
+                  "-3.208,15",
+                  "UYU"
+                ]
+              ],
+              [
+                [
+                  "ESTADO FICTICIO - CUENTA PERSONAL",
+                  "",
+                  "",
+                  ""
+                ],
+                [
+                  "CUENTA: DEMO-0001   PERIODO: 01/09/2026 - 30/09/2026",
+                  "",
+                  "",
+                  ""
+                ],
+                [
+                  "FECHA",
+                  "DESCRIPCION",
+                  "IMPORTE",
+                  "MONEDA"
+                ],
+                [
+                  "04/09/2026",
+                  "TRANSFERENCIA INTERNACIONAL",
+                  "-125,70",
+                  "USD"
+                ],
+                [
+                  "05/09/2026",
+                  "DEVOLUCION COMPRA ONLINE",
+                  "12,50",
+                  "USD"
+                ],
+                [
+                  "06/09/2026",
+                  "COMISION MENSUAL",
+                  "-15,00",
+                  "UYU"
+                ],
+                [
+                  "RESUMEN",
+                  "RESUMEN DEL MES - NO ES MOVIMIENTO",
+                  "4.442,71",
+                  "UYU"
+                ]
+              ]
+            ]
+          },
+          "lattice": {
+            "tables_found": 0,
+            "tables": []
+          }
+        }
+      }
+    },
+    {
+      "job": "docling-pdf",
+      "exit_code": 0,
+      "elapsed_seconds": 5.746,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.digital.pdf"
+      ],
+      "result": {
+        "tool": "docling",
+        "status": "ok",
+        "version": "2.135.0",
+        "ocr_engine": "RapidOCR",
+        "ocr_language": "es",
+        "markdown": "## ESTADO FICTICIO - CUENTA PERSONAL\n\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\nFECHA DESCRIPCION IMPORTE MONEDA\n\n01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU\n\n02/09/2026 DEPOSITO SALARIO 50.000,00 UYU\n\n03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU\n\n## ESTADO FICTICIO - CUENTA PERSONAL\n\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\nFECHA DESCRIPCION IMPORTE MONEDA\n\n04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD\n\n05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD\n\n06/09/2026 COMISION MENSUAL -15,00 UYU\n\nRESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU",
+        "json": {
+          "schema_name": "DoclingDocument",
+          "version": "1.10.0",
+          "name": "statement.digital",
+          "origin": {
+            "mimetype": "application/pdf",
+            "binary_hash": 4308129384522137028,
+            "filename": "statement.digital.pdf"
+          },
+          "furniture": {
+            "self_ref": "#/furniture",
+            "children": [],
+            "content_layer": "furniture",
+            "name": "_root_",
+            "label": "unspecified"
+          },
+          "body": {
+            "self_ref": "#/body",
+            "children": [
+              {
+                "$ref": "#/texts/0"
+              },
+              {
+                "$ref": "#/texts/1"
+              },
+              {
+                "$ref": "#/texts/2"
+              },
+              {
+                "$ref": "#/texts/3"
+              },
+              {
+                "$ref": "#/texts/4"
+              },
+              {
+                "$ref": "#/texts/5"
+              },
+              {
+                "$ref": "#/texts/6"
+              },
+              {
+                "$ref": "#/texts/7"
+              },
+              {
+                "$ref": "#/texts/8"
+              },
+              {
+                "$ref": "#/texts/9"
+              },
+              {
+                "$ref": "#/texts/10"
+              },
+              {
+                "$ref": "#/texts/11"
+              },
+              {
+                "$ref": "#/texts/12"
+              }
+            ],
+            "content_layer": "body",
+            "name": "_root_",
+            "label": "unspecified"
+          },
+          "groups": [],
+          "texts": [
+            {
+              "self_ref": "#/texts/0",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "section_header",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 812.77,
+                    "r": 326.87999999999994,
+                    "b": 798.895,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    33
+                  ]
+                }
+              ],
+              "orig": "ESTADO FICTICIO - CUENTA PERSONAL",
+              "text": "ESTADO FICTICIO - CUENTA PERSONAL",
+              "level": 1
+            },
+            {
+              "self_ref": "#/texts/1",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 786.462,
+                    "r": 280.1070000000001,
+                    "b": 778.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    50
+                  ]
+                }
+              ],
+              "orig": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026",
+              "text": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026"
+            },
+            {
+              "self_ref": "#/texts/2",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 752.462,
+                    "r": 559.5010000000001,
+                    "b": 744.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    32
+                  ]
+                }
+              ],
+              "orig": "FECHA DESCRIPCION IMPORTE MONEDA",
+              "text": "FECHA DESCRIPCION IMPORTE MONEDA"
+            },
+            {
+              "self_ref": "#/texts/3",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 726.462,
+                    "r": 538.9990000000001,
+                    "b": 718.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    44
+                  ]
+                }
+              ],
+              "orig": "01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU",
+              "text": "01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU"
+            },
+            {
+              "self_ref": "#/texts/4",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 700.462,
+                    "r": 538.9990000000001,
+                    "b": 692.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    41
+                  ]
+                }
+              ],
+              "orig": "02/09/2026 DEPOSITO SALARIO 50.000,00 UYU",
+              "text": "02/09/2026 DEPOSITO SALARIO 50.000,00 UYU"
+            },
+            {
+              "self_ref": "#/texts/5",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 674.462,
+                    "r": 538.9990000000001,
+                    "b": 666.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    48
+                  ]
+                }
+              ],
+              "orig": "03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU",
+              "text": "03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU"
+            },
+            {
+              "self_ref": "#/texts/6",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "section_header",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 812.77,
+                    "r": 326.87999999999994,
+                    "b": 798.895,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    33
+                  ]
+                }
+              ],
+              "orig": "ESTADO FICTICIO - CUENTA PERSONAL",
+              "text": "ESTADO FICTICIO - CUENTA PERSONAL",
+              "level": 1
+            },
+            {
+              "self_ref": "#/texts/7",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 786.462,
+                    "r": 280.1070000000001,
+                    "b": 778.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    50
+                  ]
+                }
+              ],
+              "orig": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026",
+              "text": "CUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026"
+            },
+            {
+              "self_ref": "#/texts/8",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 752.462,
+                    "r": 559.5010000000001,
+                    "b": 744.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    32
+                  ]
+                }
+              ],
+              "orig": "FECHA DESCRIPCION IMPORTE MONEDA",
+              "text": "FECHA DESCRIPCION IMPORTE MONEDA"
+            },
+            {
+              "self_ref": "#/texts/9",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 726.462,
+                    "r": 538.9990000000001,
+                    "b": 718.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    50
+                  ]
+                }
+              ],
+              "orig": "04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD",
+              "text": "04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD"
+            },
+            {
+              "self_ref": "#/texts/10",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 700.462,
+                    "r": 538.9990000000001,
+                    "b": 692.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    45
+                  ]
+                }
+              ],
+              "orig": "05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD",
+              "text": "05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD"
+            },
+            {
+              "self_ref": "#/texts/11",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 674.462,
+                    "r": 538.9990000000001,
+                    "b": 666.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    38
+                  ]
+                }
+              ],
+              "orig": "06/09/2026 COMISION MENSUAL -15,00 UYU",
+              "text": "06/09/2026 COMISION MENSUAL -15,00 UYU"
+            },
+            {
+              "self_ref": "#/texts/12",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 2,
+                  "bbox": {
+                    "l": 36.0,
+                    "t": 630.462,
+                    "r": 538.9990000000001,
+                    "b": 622.137,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    55
+                  ]
+                }
+              ],
+              "orig": "RESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU",
+              "text": "RESUMEN RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU"
+            }
+          ],
+          "pictures": [],
+          "tables": [],
+          "key_value_items": [],
+          "form_items": [],
+          "pages": {
+            "1": {
+              "size": {
+                "width": 595.0,
+                "height": 842.0
+              },
+              "page_no": 1
+            },
+            "2": {
+              "size": {
+                "width": 595.0,
+                "height": 842.0
+              },
+              "page_no": 2
+            }
+          }
+        },
+        "pages": 2
+      }
+    },
+    {
+      "job": "docling-scan-pdf",
+      "exit_code": 0,
+      "elapsed_seconds": 6.263,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.pdf"
+      ],
+      "result": {
+        "tool": "docling",
+        "status": "ok",
+        "version": "2.135.0",
+        "ocr_engine": "RapidOCR",
+        "ocr_language": "es",
+        "markdown": "## CUENTA:DEMD-0001 PERI0DO: 01/09/2026-30/09/2026\n\n| FECHA                       | DESCRIPCION                  | IMPORTE   | MIONEDA   |\n|-----------------------------|------------------------------|-----------|-----------|\n| 01/09/2026                  | COMPRA SUPERMERCADID         | -1.23456  | UYU       |\n| 02/09/2026                  | DEPOSITD SALARID             | 50.000,00 | LYu       |\n| 03/09/2026                  | FAGO SERMICID ELECTRICO      | -3.206,15 | LYU       |\n| 0409/2026                   | TRANSFERENCIA INTERINACIONAL | -125,70   | USD       |\n| 06/09/2026                  | DIEVOLUCION COMPRAONLINE     | 12,50     | USD       |\n| 06/09/2026                  | COMISION MENSUAL             | -15,00    | uYu       |\n| RESUMENDELMES-NOESMOVMIENTO | RESUMENDELMES-NOESMOVMIENTO  | 4.442.71  | UVI       |\n\nLOS TOTMLES DE RESUMEN NO SON TRAN SACCIONES",
+        "json": {
+          "schema_name": "DoclingDocument",
+          "version": "1.10.0",
+          "name": "statement.scan",
+          "origin": {
+            "mimetype": "application/pdf",
+            "binary_hash": 10295821639283922472,
+            "filename": "statement.scan.pdf"
+          },
+          "furniture": {
+            "self_ref": "#/furniture",
+            "children": [],
+            "content_layer": "furniture",
+            "name": "_root_",
+            "label": "unspecified"
+          },
+          "body": {
+            "self_ref": "#/body",
+            "children": [
+              {
+                "$ref": "#/texts/0"
+              },
+              {
+                "$ref": "#/texts/1"
+              },
+              {
+                "$ref": "#/tables/0"
+              },
+              {
+                "$ref": "#/texts/2"
+              }
+            ],
+            "content_layer": "body",
+            "name": "_root_",
+            "label": "unspecified"
+          },
+          "groups": [],
+          "texts": [
+            {
+              "self_ref": "#/texts/0",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "furniture",
+              "label": "page_header",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 27.666666666666664,
+                    "t": 359.0,
+                    "r": 94.66666666666667,
+                    "b": 353.3333333333333,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    29
+                  ]
+                }
+              ],
+              "orig": "ESTADOFICTICIO-CUENTAPERSONAL",
+              "text": "ESTADOFICTICIO-CUENTAPERSONAL"
+            },
+            {
+              "self_ref": "#/texts/1",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "section_header",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 27.666666666666664,
+                    "t": 338.3333333333333,
+                    "r": 125.66666666666667,
+                    "b": 333.0,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    47
+                  ]
+                }
+              ],
+              "orig": "CUENTA:DEMD-0001 PERI0DO: 01/09/2026-30/09/2026",
+              "text": "CUENTA:DEMD-0001 PERI0DO: 01/09/2026-30/09/2026",
+              "level": 1
+            },
+            {
+              "self_ref": "#/texts/2",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 28.0,
+                    "t": 86.0,
+                    "r": 121.0,
+                    "b": 80.33333333333331,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    44
+                  ]
+                }
+              ],
+              "orig": "LOS TOTMLES DE RESUMEN NO SON TRAN SACCIONES",
+              "text": "LOS TOTMLES DE RESUMEN NO SON TRAN SACCIONES"
+            }
+          ],
+          "pictures": [],
+          "tables": [
+            {
+              "self_ref": "#/tables/0",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "table",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 26.478302001953125,
+                    "t": 316.41868591308594,
+                    "r": 618.4343872070312,
+                    "b": 104.4127197265625,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    0
+                  ]
+                }
+              ],
+              "captions": [],
+              "references": [],
+              "footnotes": [],
+              "data": {
+                "table_cells": [
+                  {
+                    "bbox": {
+                      "l": 27.333333333333336,
+                      "t": 70.33333333333334,
+                      "r": 42.33333333333333,
+                      "b": 76.33333333333333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "FECHA",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 120.0,
+                      "t": 71.0,
+                      "r": 145.0,
+                      "b": 75.66666666666667,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "DESCRIPCION",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 454.0,
+                      "t": 70.33333333333334,
+                      "r": 472.3333333333333,
+                      "b": 76.33333333333333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "IMPORTE",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.6666666666666,
+                      "t": 70.33333333333334,
+                      "r": 569.3333333333334,
+                      "b": 76.33333333333333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "MIONEDA",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.333333333333336,
+                      "t": 96.66666666666667,
+                      "r": 49.0,
+                      "b": 102.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "01/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 119.33333333333333,
+                      "t": 96.66666666666667,
+                      "r": 165.66666666666666,
+                      "b": 101.66666666666667,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "COMPRA SUPERMERCADID",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 454.0,
+                      "t": 96.33333333333333,
+                      "r": 472.3333333333333,
+                      "b": 102.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-1.23456",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.3333333333334,
+                      "t": 96.33333333333333,
+                      "r": 561.0,
+                      "b": 102.33333333333333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.333333333333336,
+                      "t": 124.33333333333333,
+                      "r": 49.0,
+                      "b": 130.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "02/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 119.66666666666667,
+                      "t": 124.33333333333333,
+                      "r": 154.0,
+                      "b": 130.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "DEPOSITD SALARID",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 453.6666666666667,
+                      "t": 124.33333333333333,
+                      "r": 473.0,
+                      "b": 130.33333333333331,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "50.000,00",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.3333333333334,
+                      "t": 124.0,
+                      "r": 561.0,
+                      "b": 130.66666666666669,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "LYu",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.333333333333336,
+                      "t": 152.66666666666666,
+                      "r": 49.0,
+                      "b": 158.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "03/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 119.66666666666667,
+                      "t": 152.66666666666666,
+                      "r": 167.66666666666666,
+                      "b": 158.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "FAGO SERMICID ELECTRICO",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 454.3333333333333,
+                      "t": 152.66666666666666,
+                      "r": 472.3333333333333,
+                      "b": 158.66666666666666,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-3.206,15",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.3333333333334,
+                      "t": 152.33333333333334,
+                      "r": 561.0,
+                      "b": 158.66666666666666,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "LYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.333333333333336,
+                      "t": 180.66666666666666,
+                      "r": 49.0,
+                      "b": 186.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "0409/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 119.66666666666667,
+                      "t": 180.66666666666666,
+                      "r": 179.0,
+                      "b": 186.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "TRANSFERENCIA INTERINACIONAL",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 454.0,
+                      "t": 180.0,
+                      "r": 469.6666666666667,
+                      "b": 187.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-125,70",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.3333333333334,
+                      "t": 180.66666666666666,
+                      "r": 561.0,
+                      "b": 186.66666666666666,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "USD",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.666666666666664,
+                      "t": 209.33333333333334,
+                      "r": 48.66666666666667,
+                      "b": 214.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "06/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 119.66666666666667,
+                      "t": 209.0,
+                      "r": 174.33333333333334,
+                      "b": 214.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "DIEVOLUCION COMPRAONLINE",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 454.0,
+                      "t": 208.66666666666666,
+                      "r": 466.0,
+                      "b": 215.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "12,50",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.6666666666666,
+                      "t": 209.33333333333334,
+                      "r": 561.0,
+                      "b": 214.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "USD",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.333333333333336,
+                      "t": 236.66666666666666,
+                      "r": 49.0,
+                      "b": 242.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "06/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 119.33333333333333,
+                      "t": 236.66666666666666,
+                      "r": 157.0,
+                      "b": 242.33333333333334,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "COMISION MENSUAL",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 454.3333333333333,
+                      "t": 236.66666666666666,
+                      "r": 467.0,
+                      "b": 242.66666666666666,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-15,00",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.3333333333334,
+                      "t": 236.33333333333334,
+                      "r": 561.0,
+                      "b": 242.66666666666666,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "uYu",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 27.666666666666664,
+                      "t": 266.6666666666667,
+                      "r": 99.66666666666667,
+                      "b": 272.3333333333333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 2,
+                    "start_row_offset_idx": 7,
+                    "end_row_offset_idx": 8,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 2,
+                    "text": "RESUMENDELMES-NOESMOVMIENTO",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 453.6666666666667,
+                      "t": 266.0,
+                      "r": 471.3333333333333,
+                      "b": 273.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 7,
+                    "end_row_offset_idx": 8,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "4.442.71",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 551.3333333333334,
+                      "t": 266.3333333333333,
+                      "r": 561.0,
+                      "b": 273.0,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 7,
+                    "end_row_offset_idx": 8,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UVI",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  }
+                ],
+                "num_rows": 8,
+                "num_cols": 4,
+                "orientation": "rot_0",
+                "grid": [
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.333333333333336,
+                        "t": 70.33333333333334,
+                        "r": 42.33333333333333,
+                        "b": 76.33333333333333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "FECHA",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 120.0,
+                        "t": 71.0,
+                        "r": 145.0,
+                        "b": 75.66666666666667,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "DESCRIPCION",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 454.0,
+                        "t": 70.33333333333334,
+                        "r": 472.3333333333333,
+                        "b": 76.33333333333333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "IMPORTE",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.6666666666666,
+                        "t": 70.33333333333334,
+                        "r": 569.3333333333334,
+                        "b": 76.33333333333333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "MIONEDA",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.333333333333336,
+                        "t": 96.66666666666667,
+                        "r": 49.0,
+                        "b": 102.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "01/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 119.33333333333333,
+                        "t": 96.66666666666667,
+                        "r": 165.66666666666666,
+                        "b": 101.66666666666667,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "COMPRA SUPERMERCADID",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 454.0,
+                        "t": 96.33333333333333,
+                        "r": 472.3333333333333,
+                        "b": 102.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-1.23456",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.3333333333334,
+                        "t": 96.33333333333333,
+                        "r": 561.0,
+                        "b": 102.33333333333333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.333333333333336,
+                        "t": 124.33333333333333,
+                        "r": 49.0,
+                        "b": 130.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "02/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 119.66666666666667,
+                        "t": 124.33333333333333,
+                        "r": 154.0,
+                        "b": 130.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "DEPOSITD SALARID",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 453.6666666666667,
+                        "t": 124.33333333333333,
+                        "r": 473.0,
+                        "b": 130.33333333333331,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "50.000,00",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.3333333333334,
+                        "t": 124.0,
+                        "r": 561.0,
+                        "b": 130.66666666666669,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "LYu",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.333333333333336,
+                        "t": 152.66666666666666,
+                        "r": 49.0,
+                        "b": 158.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "03/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 119.66666666666667,
+                        "t": 152.66666666666666,
+                        "r": 167.66666666666666,
+                        "b": 158.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "FAGO SERMICID ELECTRICO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 454.3333333333333,
+                        "t": 152.66666666666666,
+                        "r": 472.3333333333333,
+                        "b": 158.66666666666666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-3.206,15",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.3333333333334,
+                        "t": 152.33333333333334,
+                        "r": 561.0,
+                        "b": 158.66666666666666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "LYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.333333333333336,
+                        "t": 180.66666666666666,
+                        "r": 49.0,
+                        "b": 186.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "0409/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 119.66666666666667,
+                        "t": 180.66666666666666,
+                        "r": 179.0,
+                        "b": 186.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "TRANSFERENCIA INTERINACIONAL",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 454.0,
+                        "t": 180.0,
+                        "r": 469.6666666666667,
+                        "b": 187.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-125,70",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.3333333333334,
+                        "t": 180.66666666666666,
+                        "r": 561.0,
+                        "b": 186.66666666666666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "USD",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.666666666666664,
+                        "t": 209.33333333333334,
+                        "r": 48.66666666666667,
+                        "b": 214.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "06/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 119.66666666666667,
+                        "t": 209.0,
+                        "r": 174.33333333333334,
+                        "b": 214.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "DIEVOLUCION COMPRAONLINE",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 454.0,
+                        "t": 208.66666666666666,
+                        "r": 466.0,
+                        "b": 215.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "12,50",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.6666666666666,
+                        "t": 209.33333333333334,
+                        "r": 561.0,
+                        "b": 214.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "USD",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.333333333333336,
+                        "t": 236.66666666666666,
+                        "r": 49.0,
+                        "b": 242.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "06/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 119.33333333333333,
+                        "t": 236.66666666666666,
+                        "r": 157.0,
+                        "b": 242.33333333333334,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "COMISION MENSUAL",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 454.3333333333333,
+                        "t": 236.66666666666666,
+                        "r": 467.0,
+                        "b": 242.66666666666666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-15,00",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.3333333333334,
+                        "t": 236.33333333333334,
+                        "r": 561.0,
+                        "b": 242.66666666666666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "uYu",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 27.666666666666664,
+                        "t": 266.6666666666667,
+                        "r": 99.66666666666667,
+                        "b": 272.3333333333333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 2,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 2,
+                      "text": "RESUMENDELMES-NOESMOVMIENTO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 27.666666666666664,
+                        "t": 266.6666666666667,
+                        "r": 99.66666666666667,
+                        "b": 272.3333333333333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 2,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 2,
+                      "text": "RESUMENDELMES-NOESMOVMIENTO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 453.6666666666667,
+                        "t": 266.0,
+                        "r": 471.3333333333333,
+                        "b": 273.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "4.442.71",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 551.3333333333334,
+                        "t": 266.3333333333333,
+                        "r": 561.0,
+                        "b": 273.0,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UVI",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ]
+                ]
+              },
+              "annotations": []
+            }
+          ],
+          "key_value_items": [],
+          "form_items": [],
+          "pages": {
+            "1": {
+              "size": {
+                "width": 648.0,
+                "height": 378.0
+              },
+              "page_no": 1
+            }
+          }
+        },
+        "pages": 1
+      }
+    },
+    {
+      "job": "docling-scan",
+      "exit_code": 0,
+      "elapsed_seconds": 6.829,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "docling",
+        "status": "ok",
+        "version": "2.135.0",
+        "ocr_engine": "RapidOCR",
+        "ocr_language": "es",
+        "markdown": "CUENTA: DEMO-0001PERIODO:01/09/2026-30/09/2026\n\n| FECHA                             | DESCRIPCION                       | IMPORTE   | MONEDA   |\n|-----------------------------------|-----------------------------------|-----------|----------|\n| 01/09/2026                        | COMPRA SUPERMERCADO               | -1.234,56 | UYU      |\n| 02/09/2026                        | DEPOSITO SALARIO                  | 50.000,00 | UYU      |\n| 03/09/2026                        | PAGO SERVICIO ELECTRICO           | -3.208,15 | UYU      |\n| 04/09/2026                        | TRANSFERENCIAINTERNACIONAL        | -125,70   | USD      |\n| 05/09/2026                        | DEVOLUCION COMPRAONLINE           | 12,50     | USD      |\n| 06/09/2026                        | COMISION MENSUAL                  | -15,00    | UYU      |\n| RESUMEN DEL MES- NO ES MOVIMIENTO | RESUMEN DEL MES- NO ES MOVIMIENTO | 4.442,71  | UYU      |\n\nLOS TOTALES DE RESUMEN NOSON TRANSACCIONES",
+        "json": {
+          "schema_name": "DoclingDocument",
+          "version": "1.10.0",
+          "name": "statement.scan",
+          "origin": {
+            "mimetype": "application/pdf",
+            "binary_hash": 11393121226581411598,
+            "filename": "statement.scan.png"
+          },
+          "furniture": {
+            "self_ref": "#/furniture",
+            "children": [],
+            "content_layer": "furniture",
+            "name": "_root_",
+            "label": "unspecified"
+          },
+          "body": {
+            "self_ref": "#/body",
+            "children": [
+              {
+                "$ref": "#/texts/0"
+              },
+              {
+                "$ref": "#/texts/1"
+              },
+              {
+                "$ref": "#/tables/0"
+              },
+              {
+                "$ref": "#/texts/2"
+              }
+            ],
+            "content_layer": "body",
+            "name": "_root_",
+            "label": "unspecified"
+          },
+          "groups": [],
+          "texts": [
+            {
+              "self_ref": "#/texts/0",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "furniture",
+              "label": "page_header",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 79.33333333333333,
+                    "t": 995.0,
+                    "r": 263.0,
+                    "b": 983.0,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    29
+                  ]
+                }
+              ],
+              "orig": "ESTADOFICTICIO-CUENTAPERSONAL",
+              "text": "ESTADOFICTICIO-CUENTAPERSONAL"
+            },
+            {
+              "self_ref": "#/texts/1",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 78.0,
+                    "t": 938.6666666666666,
+                    "r": 347.6666666666667,
+                    "b": 926.0,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    46
+                  ]
+                }
+              ],
+              "orig": "CUENTA: DEMO-0001PERIODO:01/09/2026-30/09/2026",
+              "text": "CUENTA: DEMO-0001PERIODO:01/09/2026-30/09/2026"
+            },
+            {
+              "self_ref": "#/texts/2",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "text",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 78.66666666666667,
+                    "t": 237.33333333333337,
+                    "r": 335.0,
+                    "b": 225.33333333333337,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    42
+                  ]
+                }
+              ],
+              "orig": "LOS TOTALES DE RESUMEN NOSON TRANSACCIONES",
+              "text": "LOS TOTALES DE RESUMEN NOSON TRANSACCIONES"
+            }
+          ],
+          "pictures": [],
+          "tables": [
+            {
+              "self_ref": "#/tables/0",
+              "parent": {
+                "$ref": "#/body"
+              },
+              "children": [],
+              "content_layer": "body",
+              "label": "table",
+              "prov": [
+                {
+                  "page_no": 1,
+                  "bbox": {
+                    "l": 73.88713073730469,
+                    "t": 876.2946166992188,
+                    "r": 1716.0958251953125,
+                    "b": 290.30419921875,
+                    "coord_origin": "BOTTOMLEFT"
+                  },
+                  "charspan": [
+                    0,
+                    0
+                  ]
+                }
+              ],
+              "captions": [],
+              "references": [],
+              "footnotes": [],
+              "data": {
+                "table_cells": [
+                  {
+                    "bbox": {
+                      "l": 77.55796305338542,
+                      "t": 196.23641204833984,
+                      "r": 116.90625,
+                      "b": 211.03260803222656,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "FECHA",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 332.06601969401044,
+                      "t": 195.41440073649088,
+                      "r": 404.06500244140625,
+                      "b": 211.85461934407553,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "DESCRIPCION",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1260.51806640625,
+                      "t": 195.41440073649088,
+                      "r": 1311.587158203125,
+                      "b": 211.85461934407553,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "IMPORTE",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1530.9329427083333,
+                      "t": 195.41440073649088,
+                      "r": 1582.001953125,
+                      "b": 211.85461934407553,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "MONEDA",
+                    "column_header": true,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 76.720765431722,
+                      "t": 268.5733642578125,
+                      "r": 136.1617889404297,
+                      "b": 282.54754638671875,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "01/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 332.06601969401044,
+                      "t": 268.5733642578125,
+                      "r": 459.3200276692708,
+                      "b": 282.54754638671875,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "COMPRA SUPERMERCADO",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1262.1924641927083,
+                      "t": 268.5733642578125,
+                      "r": 1309.9127604166667,
+                      "b": 283.3695576985677,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-1.234,56",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1531.77001953125,
+                      "t": 267.75135294596356,
+                      "r": 1557.72314453125,
+                      "b": 284.1915690104167,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 76.720765431722,
+                      "t": 346.66438802083337,
+                      "r": 136.1617889404297,
+                      "b": 360.6385701497396,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "02/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 332.90321858723956,
+                      "t": 346.66438802083337,
+                      "r": 427.5065511067708,
+                      "b": 360.6385701497396,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "DEPOSITO SALARIO",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1260.51806640625,
+                      "t": 345.8423868815104,
+                      "r": 1314.0987141927083,
+                      "b": 362.2825927734375,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "50.000,00",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1531.77001953125,
+                      "t": 345.8423868815104,
+                      "r": 1557.72314453125,
+                      "b": 362.2825927734375,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 2,
+                    "end_row_offset_idx": 3,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 76.720765431722,
+                      "t": 424.75543212890625,
+                      "r": 136.1617889404297,
+                      "b": 438.7296142578125,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "03/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 332.90321858723956,
+                      "t": 424.75543212890625,
+                      "r": 465.180419921875,
+                      "b": 438.7296142578125,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "PAGO SERVICIO ELECTRICO",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1262.1924641927083,
+                      "t": 424.75543212890625,
+                      "r": 1309.9127604166667,
+                      "b": 439.55161539713544,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-3.208,15",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1531.77001953125,
+                      "t": 423.93341064453125,
+                      "r": 1557.72314453125,
+                      "b": 439.55161539713544,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 3,
+                    "end_row_offset_idx": 4,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 76.720765431722,
+                      "t": 502.84645589192706,
+                      "r": 136.1617889404297,
+                      "b": 516.8206380208333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "04/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 333.74041748046875,
+                      "t": 502.84645589192706,
+                      "r": 498.6683349609375,
+                      "b": 516.8206380208333,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "TRANSFERENCIAINTERNACIONAL",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1260.51806640625,
+                      "t": 501.2024332682292,
+                      "r": 1303.2151692708333,
+                      "b": 518.4646402994792,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-125,70",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1531.77001953125,
+                      "t": 502.02443440755206,
+                      "r": 1558.5603841145833,
+                      "b": 517.6426595052083,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 4,
+                    "end_row_offset_idx": 5,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "USD",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 75.8835678100586,
+                      "t": 579.29345703125,
+                      "r": 136.99898783365887,
+                      "b": 595.7336832682292,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "05/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 332.90321858723956,
+                      "t": 580.9375,
+                      "r": 484.4359537760417,
+                      "b": 594.9116617838542,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "DEVOLUCION COMPRAONLINE",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1262.1924641927083,
+                      "t": 580.115478515625,
+                      "r": 1293.1687825520833,
+                      "b": 595.7336832682292,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "12,50",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1531.77001953125,
+                      "t": 579.29345703125,
+                      "r": 1559.3976236979167,
+                      "b": 596.5557047526042,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 5,
+                    "end_row_offset_idx": 6,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "USD",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 75.8835678100586,
+                      "t": 657.3844807942708,
+                      "r": 136.99898783365887,
+                      "b": 673.82470703125,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "06/09/2026",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 332.06601969401044,
+                      "t": 659.0285237630208,
+                      "r": 436.7156982421875,
+                      "b": 673.002685546875,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "COMISION MENSUAL",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1260.51806640625,
+                      "t": 657.3844807942708,
+                      "r": 1297.3548177083333,
+                      "b": 674.646728515625,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "-15,00",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1530.9329427083333,
+                      "t": 657.3844807942708,
+                      "r": 1558.5603841145833,
+                      "b": 674.646728515625,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 6,
+                    "end_row_offset_idx": 7,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 77.55796305338542,
+                      "t": 742.0515950520834,
+                      "r": 275.9737752278646,
+                      "b": 755.2037760416666,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 2,
+                    "start_row_offset_idx": 7,
+                    "end_row_offset_idx": 8,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 2,
+                    "text": "RESUMEN DEL MES- NO ES MOVIMIENTO",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1261.3553059895833,
+                      "t": 740.4075927734375,
+                      "r": 1307.401123046875,
+                      "b": 757.6697998046875,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 7,
+                    "end_row_offset_idx": 8,
+                    "start_col_offset_idx": 2,
+                    "end_col_offset_idx": 3,
+                    "text": "4.442,71",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  },
+                  {
+                    "bbox": {
+                      "l": 1531.77001953125,
+                      "t": 740.4075927734375,
+                      "r": 1557.72314453125,
+                      "b": 756.8478190104166,
+                      "coord_origin": "TOPLEFT"
+                    },
+                    "row_span": 1,
+                    "col_span": 1,
+                    "start_row_offset_idx": 7,
+                    "end_row_offset_idx": 8,
+                    "start_col_offset_idx": 3,
+                    "end_col_offset_idx": 4,
+                    "text": "UYU",
+                    "column_header": false,
+                    "row_header": false,
+                    "row_section": false,
+                    "fillable": false
+                  }
+                ],
+                "num_rows": 8,
+                "num_cols": 4,
+                "orientation": "rot_0",
+                "grid": [
+                  [
+                    {
+                      "bbox": {
+                        "l": 77.55796305338542,
+                        "t": 196.23641204833984,
+                        "r": 116.90625,
+                        "b": 211.03260803222656,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "FECHA",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 332.06601969401044,
+                        "t": 195.41440073649088,
+                        "r": 404.06500244140625,
+                        "b": 211.85461934407553,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "DESCRIPCION",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1260.51806640625,
+                        "t": 195.41440073649088,
+                        "r": 1311.587158203125,
+                        "b": 211.85461934407553,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "IMPORTE",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1530.9329427083333,
+                        "t": 195.41440073649088,
+                        "r": 1582.001953125,
+                        "b": 211.85461934407553,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 0,
+                      "end_row_offset_idx": 1,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "MONEDA",
+                      "column_header": true,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 76.720765431722,
+                        "t": 268.5733642578125,
+                        "r": 136.1617889404297,
+                        "b": 282.54754638671875,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "01/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 332.06601969401044,
+                        "t": 268.5733642578125,
+                        "r": 459.3200276692708,
+                        "b": 282.54754638671875,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "COMPRA SUPERMERCADO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1262.1924641927083,
+                        "t": 268.5733642578125,
+                        "r": 1309.9127604166667,
+                        "b": 283.3695576985677,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-1.234,56",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1531.77001953125,
+                        "t": 267.75135294596356,
+                        "r": 1557.72314453125,
+                        "b": 284.1915690104167,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 1,
+                      "end_row_offset_idx": 2,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 76.720765431722,
+                        "t": 346.66438802083337,
+                        "r": 136.1617889404297,
+                        "b": 360.6385701497396,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "02/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 332.90321858723956,
+                        "t": 346.66438802083337,
+                        "r": 427.5065511067708,
+                        "b": 360.6385701497396,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "DEPOSITO SALARIO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1260.51806640625,
+                        "t": 345.8423868815104,
+                        "r": 1314.0987141927083,
+                        "b": 362.2825927734375,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "50.000,00",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1531.77001953125,
+                        "t": 345.8423868815104,
+                        "r": 1557.72314453125,
+                        "b": 362.2825927734375,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 2,
+                      "end_row_offset_idx": 3,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 76.720765431722,
+                        "t": 424.75543212890625,
+                        "r": 136.1617889404297,
+                        "b": 438.7296142578125,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "03/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 332.90321858723956,
+                        "t": 424.75543212890625,
+                        "r": 465.180419921875,
+                        "b": 438.7296142578125,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "PAGO SERVICIO ELECTRICO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1262.1924641927083,
+                        "t": 424.75543212890625,
+                        "r": 1309.9127604166667,
+                        "b": 439.55161539713544,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-3.208,15",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1531.77001953125,
+                        "t": 423.93341064453125,
+                        "r": 1557.72314453125,
+                        "b": 439.55161539713544,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 3,
+                      "end_row_offset_idx": 4,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 76.720765431722,
+                        "t": 502.84645589192706,
+                        "r": 136.1617889404297,
+                        "b": 516.8206380208333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "04/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 333.74041748046875,
+                        "t": 502.84645589192706,
+                        "r": 498.6683349609375,
+                        "b": 516.8206380208333,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "TRANSFERENCIAINTERNACIONAL",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1260.51806640625,
+                        "t": 501.2024332682292,
+                        "r": 1303.2151692708333,
+                        "b": 518.4646402994792,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-125,70",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1531.77001953125,
+                        "t": 502.02443440755206,
+                        "r": 1558.5603841145833,
+                        "b": 517.6426595052083,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 4,
+                      "end_row_offset_idx": 5,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "USD",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 75.8835678100586,
+                        "t": 579.29345703125,
+                        "r": 136.99898783365887,
+                        "b": 595.7336832682292,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "05/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 332.90321858723956,
+                        "t": 580.9375,
+                        "r": 484.4359537760417,
+                        "b": 594.9116617838542,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "DEVOLUCION COMPRAONLINE",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1262.1924641927083,
+                        "t": 580.115478515625,
+                        "r": 1293.1687825520833,
+                        "b": 595.7336832682292,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "12,50",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1531.77001953125,
+                        "t": 579.29345703125,
+                        "r": 1559.3976236979167,
+                        "b": 596.5557047526042,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 5,
+                      "end_row_offset_idx": 6,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "USD",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 75.8835678100586,
+                        "t": 657.3844807942708,
+                        "r": 136.99898783365887,
+                        "b": 673.82470703125,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 1,
+                      "text": "06/09/2026",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 332.06601969401044,
+                        "t": 659.0285237630208,
+                        "r": 436.7156982421875,
+                        "b": 673.002685546875,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 1,
+                      "end_col_offset_idx": 2,
+                      "text": "COMISION MENSUAL",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1260.51806640625,
+                        "t": 657.3844807942708,
+                        "r": 1297.3548177083333,
+                        "b": 674.646728515625,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "-15,00",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1530.9329427083333,
+                        "t": 657.3844807942708,
+                        "r": 1558.5603841145833,
+                        "b": 674.646728515625,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 6,
+                      "end_row_offset_idx": 7,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ],
+                  [
+                    {
+                      "bbox": {
+                        "l": 77.55796305338542,
+                        "t": 742.0515950520834,
+                        "r": 275.9737752278646,
+                        "b": 755.2037760416666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 2,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 2,
+                      "text": "RESUMEN DEL MES- NO ES MOVIMIENTO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 77.55796305338542,
+                        "t": 742.0515950520834,
+                        "r": 275.9737752278646,
+                        "b": 755.2037760416666,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 2,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 0,
+                      "end_col_offset_idx": 2,
+                      "text": "RESUMEN DEL MES- NO ES MOVIMIENTO",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1261.3553059895833,
+                        "t": 740.4075927734375,
+                        "r": 1307.401123046875,
+                        "b": 757.6697998046875,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 2,
+                      "end_col_offset_idx": 3,
+                      "text": "4.442,71",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    },
+                    {
+                      "bbox": {
+                        "l": 1531.77001953125,
+                        "t": 740.4075927734375,
+                        "r": 1557.72314453125,
+                        "b": 756.8478190104166,
+                        "coord_origin": "TOPLEFT"
+                      },
+                      "row_span": 1,
+                      "col_span": 1,
+                      "start_row_offset_idx": 7,
+                      "end_row_offset_idx": 8,
+                      "start_col_offset_idx": 3,
+                      "end_col_offset_idx": 4,
+                      "text": "UYU",
+                      "column_header": false,
+                      "row_header": false,
+                      "row_section": false,
+                      "fillable": false
+                    }
+                  ]
+                ]
+              },
+              "annotations": []
+            }
+          ],
+          "key_value_items": [],
+          "form_items": [],
+          "pages": {
+            "1": {
+              "size": {
+                "width": 1800.0,
+                "height": 1050.0
+              },
+              "page_no": 1
+            }
+          }
+        },
+        "pages": 1
+      }
+    },
+    {
+      "job": "paddle-vl-scan",
+      "exit_code": 0,
+      "elapsed_seconds": 259.436,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/paddle-vl/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/paddle-vl/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "paddleocr-vl-1.6",
+        "status": "ok",
+        "pages": [
+          {
+            "page": 1,
+            "json": {
+              "res": {
+                "input_path": "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png",
+                "page_index": null,
+                "page_count": null,
+                "width": 1800,
+                "height": 1050,
+                "model_settings": {
+                  "use_doc_preprocessor": false,
+                  "use_layout_detection": true,
+                  "use_chart_recognition": false,
+                  "use_seal_recognition": false,
+                  "use_ocr_for_image_block": false,
+                  "format_block_content": false,
+                  "merge_layout_blocks": true,
+                  "markdown_ignore_labels": [
+                    "number",
+                    "footnote",
+                    "header",
+                    "header_image",
+                    "footer",
+                    "footer_image",
+                    "aside_text"
+                  ],
+                  "return_layout_polygon_points": true
+                },
+                "parsing_res_list": [
+                  {
+                    "block_label": "header",
+                    "block_content": "ESTADO FICTICIO - CUENTA PERSONAL",
+                    "block_bbox": [
+                      76,
+                      54,
+                      266,
+                      68
+                    ],
+                    "block_id": 0,
+                    "block_order": null,
+                    "group_id": 0,
+                    "block_polygon_points": [
+                      [
+                        75.99998474121094,
+                        54.0
+                      ],
+                      [
+                        264.99993896484375,
+                        54.0
+                      ],
+                      [
+                        264.99993896484375,
+                        67.0
+                      ],
+                      [
+                        75.99998474121094,
+                        67.0
+                      ]
+                    ]
+                  },
+                  {
+                    "block_label": "figure_title",
+                    "block_content": "CUENTA DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026",
+                    "block_bbox": [
+                      75,
+                      111,
+                      353,
+                      126
+                    ],
+                    "block_id": 1,
+                    "block_order": null,
+                    "group_id": 1,
+                    "block_polygon_points": [
+                      [
+                        75.0,
+                        111.0
+                      ],
+                      [
+                        352.0,
+                        111.0
+                      ],
+                      [
+                        352.0,
+                        125.0
+                      ],
+                      [
+                        75.0,
+                        125.0
+                      ]
+                    ]
+                  },
+                  {
+                    "block_label": "table",
+                    "block_content": "<table><tr><td>FECHA</td><td>DESCRIPCION</td><td>IMPORTE</td><td>MONEDA</td></tr><tr><td>01/09/2026</td><td>COMPRA SUPERMERCADO</td><td>-1.234.56</td><td>UYU</td></tr><tr><td>02/09/2026</td><td>DEPOSITO SALARIO</td><td>50.000.00</td><td>UYU</td></tr><tr><td>03/09/2026</td><td>PAGO SERVICIO ELECTRICO</td><td>-3.208.15</td><td>UYU</td></tr><tr><td>04/09/2026</td><td>TRANSFERENCIA INTERNACIONAL</td><td>-125.70</td><td>USD</td></tr><tr><td>05/09/2026</td><td>DEVOLUCION COMPRAONLINE</td><td>12.50</td><td>USD</td></tr><tr><td>06/09/2026</td><td>COMISION MENSUAL</td><td>-15.00</td><td>UYU</td></tr><tr><td>RESUMEN DEL MES- NO ES MOVIMIENTO</td><td>4.442.71</td><td>UYU</td><td></td></tr></table>",
+                    "block_bbox": [
+                      67,
+                      176,
+                      1723,
+                      759
+                    ],
+                    "block_id": 2,
+                    "block_order": null,
+                    "group_id": 2,
+                    "block_polygon_points": [
+                      [
+                        67.0,
+                        176.0
+                      ],
+                      [
+                        1723.0,
+                        176.0
+                      ],
+                      [
+                        1723.0,
+                        759.0
+                      ],
+                      [
+                        67.0,
+                        759.0
+                      ]
+                    ]
+                  },
+                  {
+                    "block_label": "footer",
+                    "block_content": "LOS TOTALES DE RESUMEN NO SON TRANSACCIONES",
+                    "block_bbox": [
+                      76,
+                      812,
+                      339,
+                      826
+                    ],
+                    "block_id": 3,
+                    "block_order": null,
+                    "group_id": 3,
+                    "block_polygon_points": [
+                      [
+                        76.0,
+                        812.0
+                      ],
+                      [
+                        338.0,
+                        812.0
+                      ],
+                      [
+                        338.0,
+                        825.0
+                      ],
+                      [
+                        76.0,
+                        825.0
+                      ]
+                    ]
+                  }
+                ],
+                "layout_det_res": {
+                  "input_path": null,
+                  "page_index": null,
+                  "boxes": [
+                    {
+                      "cls_id": 12,
+                      "label": "header",
+                      "score": 0.8070990443229675,
+                      "coordinate": [
+                        76,
+                        54,
+                        266,
+                        68
+                      ],
+                      "order": null,
+                      "polygon_points": [
+                        [
+                          75.99998474121094,
+                          54.0
+                        ],
+                        [
+                          264.99993896484375,
+                          54.0
+                        ],
+                        [
+                          264.99993896484375,
+                          67.0
+                        ],
+                        [
+                          75.99998474121094,
+                          67.0
+                        ]
+                      ]
+                    },
+                    {
+                      "cls_id": 7,
+                      "label": "figure_title",
+                      "score": 0.4600410759449005,
+                      "coordinate": [
+                        75,
+                        111,
+                        353,
+                        126
+                      ],
+                      "order": null,
+                      "polygon_points": [
+                        [
+                          75.0,
+                          111.0
+                        ],
+                        [
+                          352.0,
+                          111.0
+                        ],
+                        [
+                          352.0,
+                          125.0
+                        ],
+                        [
+                          75.0,
+                          125.0
+                        ]
+                      ]
+                    },
+                    {
+                      "cls_id": 21,
+                      "label": "table",
+                      "score": 0.9410883188247681,
+                      "coordinate": [
+                        67,
+                        176,
+                        1723,
+                        759
+                      ],
+                      "order": null,
+                      "polygon_points": [
+                        [
+                          67.0,
+                          176.0
+                        ],
+                        [
+                          1723.0,
+                          176.0
+                        ],
+                        [
+                          1723.0,
+                          759.0
+                        ],
+                        [
+                          67.0,
+                          759.0
+                        ]
+                      ]
+                    },
+                    {
+                      "cls_id": 24,
+                      "label": "vision_footnote",
+                      "score": 0.41884660720825195,
+                      "coordinate": [
+                        75,
+                        742,
+                        280,
+                        756
+                      ],
+                      "order": null,
+                      "polygon_points": [
+                        [
+                          75.0,
+                          742.0
+                        ],
+                        [
+                          75.0,
+                          755.0
+                        ],
+                        [
+                          279.0,
+                          755.0
+                        ],
+                        [
+                          279.0,
+                          742.0
+                        ]
+                      ]
+                    },
+                    {
+                      "cls_id": 8,
+                      "label": "footer",
+                      "score": 0.6413487792015076,
+                      "coordinate": [
+                        76,
+                        812,
+                        339,
+                        826
+                      ],
+                      "order": null,
+                      "polygon_points": [
+                        [
+                          76.0,
+                          812.0
+                        ],
+                        [
+                          338.0,
+                          812.0
+                        ],
+                        [
+                          338.0,
+                          825.0
+                        ],
+                        [
+                          76.0,
+                          825.0
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "markdown": {
+              "markdown_texts": "<div style=\"text-align: center;\">CUENTA DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026</div>\n\n\n\n<table border=1 style='margin: auto; word-wrap: break-word;'><tr><td style='text-align: center; word-wrap: break-word;'>FECHA</td><td style='text-align: center; word-wrap: break-word;'>DESCRIPCION</td><td style='text-align: center; word-wrap: break-word;'>IMPORTE</td><td style='text-align: center; word-wrap: break-word;'>MONEDA</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>01/09/2026</td><td style='text-align: center; word-wrap: break-word;'>COMPRA SUPERMERCADO</td><td style='text-align: center; word-wrap: break-word;'>-1.234.56</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>02/09/2026</td><td style='text-align: center; word-wrap: break-word;'>DEPOSITO SALARIO</td><td style='text-align: center; word-wrap: break-word;'>50.000.00</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>03/09/2026</td><td style='text-align: center; word-wrap: break-word;'>PAGO SERVICIO ELECTRICO</td><td style='text-align: center; word-wrap: break-word;'>-3.208.15</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>04/09/2026</td><td style='text-align: center; word-wrap: break-word;'>TRANSFERENCIA INTERNACIONAL</td><td style='text-align: center; word-wrap: break-word;'>-125.70</td><td style='text-align: center; word-wrap: break-word;'>USD</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>05/09/2026</td><td style='text-align: center; word-wrap: break-word;'>DEVOLUCION COMPRAONLINE</td><td style='text-align: center; word-wrap: break-word;'>12.50</td><td style='text-align: center; word-wrap: break-word;'>USD</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>06/09/2026</td><td style='text-align: center; word-wrap: break-word;'>COMISION MENSUAL</td><td style='text-align: center; word-wrap: break-word;'>-15.00</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>RESUMEN DEL MES- NO ES MOVIMIENTO</td><td style='text-align: center; word-wrap: break-word;'>4.442.71</td><td style='text-align: center; word-wrap: break-word;'>UYU</td><td style='text-align: center; word-wrap: break-word;'></td></tr></table>",
+              "markdown_images": {},
+              "page_index": null,
+              "input_path": "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+            },
+            "html": {}
+          }
+        ]
+      }
+    },
+    {
+      "job": "paddle-text-es",
+      "exit_code": 1,
+      "elapsed_seconds": 4.769,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/paddle-vl/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/paddle-text/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "paddleocr-pp-ocrv6-es",
+        "status": "failed",
+        "reason": "(Unimplemented) ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]  (at /paddle/paddle/fluid/framework/new_executor/instruction/onednn/onednn_instruction.cc:116)\n"
+      }
+    },
+    {
+      "job": "paddle-structure-scan",
+      "exit_code": 1,
+      "elapsed_seconds": 12.065,
+      "command": [
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/paddle-vl/.venv/bin/python",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/paddle-structure/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "paddleocr-pp-structure-v3",
+        "status": "failed",
+        "reason": "(Unimplemented) ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]  (at /paddle/paddle/fluid/framework/new_executor/instruction/onednn/onednn_instruction.cc:116)\n"
+      }
+    },
+    {
+      "job": "gpt6-luna-low",
+      "exit_code": 2,
+      "elapsed_seconds": 0.09,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/gpt6-luna/run.py",
+        "--effort",
+        "low",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "gpt-6-luna-native-vision",
+        "status": "blocked",
+        "reason": "OPENAI_API_KEY is not set; no credential was read or printed"
+      }
+    },
+    {
+      "job": "gpt6-luna-high",
+      "exit_code": 2,
+      "elapsed_seconds": 0.038,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/gpt6-luna/run.py",
+        "--effort",
+        "high",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "gpt-6-luna-native-vision",
+        "status": "blocked",
+        "reason": "OPENAI_API_KEY is not set; no credential was read or printed"
+      }
+    },
+    {
+      "job": "gpt6-luna-oauth-scan",
+      "exit_code": 0,
+      "elapsed_seconds": 9.28,
+      "command": [
+        "/usr/bin/python3",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/gpt6-luna-oauth/run.py",
+        "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      ],
+      "result": {
+        "tool": "gpt-6-luna-oauth-vision",
+        "status": "ok",
+        "effort": "low",
+        "transactions": [
+          {
+            "date": "01/09/2026",
+            "description": "COMPRA SUPERMERCADO",
+            "amount": -1234.56,
+            "currency": "UYU",
+            "source_text": "01/09/2026 COMPRA SUPERMERCADO -1.234,56 UYU"
+          },
+          {
+            "date": "02/09/2026",
+            "description": "DEPOSITO SALARIO",
+            "amount": 50000.0,
+            "currency": "UYU",
+            "source_text": "02/09/2026 DEPOSITO SALARIO 50.000,00 UYU"
+          },
+          {
+            "date": "03/09/2026",
+            "description": "PAGO SERVICIO ELECTRICO",
+            "amount": -3208.15,
+            "currency": "UYU",
+            "source_text": "03/09/2026 PAGO SERVICIO ELECTRICO -3.208,15 UYU"
+          },
+          {
+            "date": "04/09/2026",
+            "description": "TRANSFERENCIA INTERNACIONAL",
+            "amount": -125.7,
+            "currency": "USD",
+            "source_text": "04/09/2026 TRANSFERENCIA INTERNACIONAL -125,70 USD"
+          },
+          {
+            "date": "05/09/2026",
+            "description": "DEVOLUCION COMPRA ONLINE",
+            "amount": 12.5,
+            "currency": "USD",
+            "source_text": "05/09/2026 DEVOLUCION COMPRA ONLINE 12,50 USD"
+          },
+          {
+            "date": "06/09/2026",
+            "description": "COMISION MENSUAL",
+            "amount": -15.0,
+            "currency": "UYU",
+            "source_text": "06/09/2026 COMISION MENSUAL -15,00 UYU"
+          }
+        ],
+        "excluded_summary_rows": [
+          "RESUMEN DEL MES - NO ES MOVIMIENTO 4.442,71 UYU",
+          "LOS TOTALES DE RESUMEN NO SON TRANSACCIONES"
+        ],
+        "uncertain_rows": []
+      }
+    }
+  ]
+}

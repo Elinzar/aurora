@@ -1,0 +1,12 @@
+[32m[INFO] 2026-10-09 06:06:32,473 [RapidOCR] base.py:23: Using engine_name: onnxruntime[0m
+[32m[INFO] 2026-10-09 06:06:32,490 [RapidOCR] download_file.py:60: File exists and is valid: /home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/lib/python3.12/site-packages/rapidocr/models/PP-OCRv6_det_small.onnx[0m
+[32m[INFO] 2026-10-09 06:06:32,491 [RapidOCR] main.py:63: Using /home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/lib/python3.12/site-packages/rapidocr/models/PP-OCRv6_det_small.onnx[0m
+[32m[INFO] 2026-10-09 06:06:32,512 [RapidOCR] base.py:23: Using engine_name: onnxruntime[0m
+[32m[INFO] 2026-10-09 06:06:32,513 [RapidOCR] download_file.py:60: File exists and is valid: /home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/lib/python3.12/site-packages/rapidocr/models/ch_ppocr_mobile_v2.0_cls_mobile.onnx[0m
+[32m[INFO] 2026-10-09 06:06:32,513 [RapidOCR] main.py:63: Using /home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/lib/python3.12/site-packages/rapidocr/models/ch_ppocr_mobile_v2.0_cls_mobile.onnx[0m
+[32m[INFO] 2026-10-09 06:06:32,534 [RapidOCR] base.py:23: Using engine_name: onnxruntime[0m
+[32m[INFO] 2026-10-09 06:06:32,544 [RapidOCR] download_file.py:60: File exists and is valid: /home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/lib/python3.12/site-packages/rapidocr/models/PP-OCRv6_rec_small.onnx[0m
+[32m[INFO] 2026-10-09 06:06:32,544 [RapidOCR] main.py:63: Using /home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/tools/document-parsers/docling/.venv/lib/python3.12/site-packages/rapidocr/models/PP-OCRv6_rec_small.onnx[0m
+
+Loading weights:   0%|          | 0/770 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 770/770 [00:00<00:00, 28703.85it/s]

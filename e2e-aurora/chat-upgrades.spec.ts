@@ -90,27 +90,33 @@ test('sending only a statement file imports and categorizes it without a confirm
     const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;
   });
   let requests=0;
+  let attachmentImportParameters:any;
+  let fileId='';
+  let submittedMovements:any[]=[];
   await page.route(RESPONSES,route=>{
     const body=route.request().postDataJSON();
+    if(requests===0){
+      attachmentImportParameters=(body.tools||[]).flatMap((group:any)=>group.tools||[])
+        .find((item:any)=>item.name==='import_statement')?.parameters;
+      const initialInput=JSON.stringify(body.input||[]);
+      fileId=initialInput.match(/· ([^\s"\\]+) —/i)?.[1]||'';
+      expect(fileId).toBeTruthy();
+    }
     const outputs=(body.input||[]).filter((item:any)=>item.type==='function_call_output').map((item:any)=>{
       try{return JSON.parse(item.output);}catch{return {};}
     });
     let response:any;
     if(requests===0){
-      const text=JSON.stringify(body.input||[]);
-      const fileId=text.match(/· ([^\s"\\]+) —/i)?.[1];
-      expect(fileId).toBeTruthy();
-      response=responseCall('import_statement',{stage:'preview',file_id:fileId});
+      response=responseCall('inspect_ledger',{file_id:fileId,kind:'file',sheet:1,limit:300});
     }else if(requests===1){
-      const preview=outputs.find((item:any)=>item.extract_id);
-      expect(preview?.extract_id).toBeTruthy();
-      response=responseCall('import_statement',{stage:'commit',extract_id:preview.extract_id,mode:'append'});
-    }else if(requests===2){
-      response=responseCall('inspect_ledger',{kind:'rows',contains:'FILE_ONLY BAKERY',limit:10});
-    }else if(requests===3){
-      const listing=outputs.find((item:any)=>Array.isArray(item.rows));
-      expect(listing?.rows).toHaveLength(3);
-      response=responseCall('categorize_movements',{assignments:[{row_ids:listing.rows.map((row:any)=>row.id),category:'Panadería'}]});
+      const evidence=outputs.find((item:any)=>item.file_id===fileId&&Array.isArray(item.rows));
+      const candidates=(evidence?.rows||[]).filter((row:any)=>row.movement_candidate).map((row:any)=>row.movement_candidate);
+      expect(candidates,JSON.stringify(outputs)).toHaveLength(3);
+      submittedMovements=candidates.map((row:any)=>({
+        date:row.date,description:row.description,amount:row.amount,currency:row.currency,
+        account:'Cuenta personal',category:'Panadería',source:row.source
+      }));
+      response=responseCall('import_statement',{file_id:fileId,movements:submittedMovements,complete_file:true});
     }else{
       response=responseText('Listo: cargué y categoricé los tres movimientos del archivo.');
     }
@@ -128,9 +134,15 @@ test('sending only a statement file imports and categorizes it without a confirm
   await page.waitForFunction(()=>(window as any).fileOnlyTurnDone,null,{timeout:30000});
   const result=await page.evaluate(()=>(window as any).fileOnlyTurn);
   expect(result.ok).toBe(true);
-  expect(result.steps.some((step:any)=>step.name==='import_statement'&&step.args?.stage==='commit'&&step.ok)).toBe(true);
-  expect(result.steps.some((step:any)=>step.name==='categorize_movements'&&step.ok)).toBe(true);
-  expect(requests).toBe(5);
+  expect(result.steps.some((step:any)=>step.name==='inspect_ledger'&&step.args?.kind==='file'&&step.ok)).toBe(true);
+  const importStep=result.steps.find((step:any)=>step.name==='import_statement'&&step.ok);
+  expect(importStep?.args?.movements).toHaveLength(3);
+  expect(importStep?.args?.complete_file).toBe(true);
+  expect(result.steps.some((step:any)=>step.name==='categorize_movements')).toBe(false);
+  expect(requests).toBeLessThanOrEqual(3);
+  const importVariants=attachmentImportParameters?.oneOf||[];
+  expect(importVariants.find((variant:any)=>variant.properties?.movements)?.properties.movements.maxItems).toBe(500);
+  expect(importVariants.find((variant:any)=>variant.properties?.statements)?.properties.statements.items.properties.movements.maxItems).toBe(500);
   await expect(page.locator('.msg--u').last().locator('.msg__b')).toHaveText('only-the-file.csv');
   await expect(page.locator('[data-confirm-tool]')).toHaveCount(0);
   const rows=await page.evaluate(async()=>(window as any).AV.sdk.tool('inspect_ledger').run({kind:'rows',contains:'FILE_ONLY BAKERY',limit:10}));
@@ -138,9 +150,105 @@ test('sending only a statement file imports and categorizes it without a confirm
   expect(rows.rows.map((row:any)=>row.category)).toEqual(['Panadería','Panadería','Panadería']);
 });
 
-test('parser diagnostics stay available to Aurora but never flood the chat', async ({ page }) => {
+test('an attachment-only batch cannot finish before every file is appended and categorized exactly once', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const av=(window as any).AV;av.TX.txns=[];av.TX.demo=false;av.TX.loaded=false;
+  });
+  const fileIds=new Map<string,string>();
+  let requests=0;
+  await page.route(RESPONSES,route=>{
+    const body=route.request().postDataJSON();
+    const input=body.input||[];
+    const serialized=JSON.stringify(input);
+    for(const name of ['first-batch.csv','second-batch.csv']){
+      const end=serialized.indexOf('— '+name);
+      const start=end<0?-1:serialized.lastIndexOf('· ',end);
+      if(start>=0) fileIds.set(name,serialized.slice(start+2,end).trim());
+    }
+    const outputs=input.filter((item:any)=>item.type==='function_call_output').map((item:any)=>{
+      try{return JSON.parse(item.output);}catch{return {};}
+    });
+    let response:any;
+    if(requests===0){
+      expect(fileIds.size).toBe(2);
+      response=responseCall('import_statement',{stage:'preview',file_id:fileIds.get('first-batch.csv')});
+    }else if(requests===1){
+      const preview=outputs.find((item:any)=>item.extract_id);
+      expect(preview?.extract_id,JSON.stringify(outputs)).toBeTruthy();
+      response=responseCall('import_statement',{stage:'commit',extract_id:preview.extract_id,mode:'append'});
+    }else if(requests===2){
+      const commit=outputs.filter((item:any)=>Array.isArray(item.row_ids)).slice(-1)[0];
+      expect(commit?.row_ids).toHaveLength(3);
+      response=responseCall('categorize_movements',{assignments:[{row_ids:commit.row_ids,category:'Almacén'}]});
+    }else if(requests===3){
+      response=responseText('INTERMEDIO_NO_FINAL: ya terminé todos los archivos.');
+    }else if(requests===4){
+      expect(serialized).toContain('Control interno de cobertura de adjuntos');
+      expect(serialized).toContain(fileIds.get('second-batch.csv'));
+      response=responseCall('import_statement',{stage:'preview',file_id:fileIds.get('second-batch.csv')});
+    }else if(requests===5){
+      const preview=outputs.filter((item:any)=>item.extract_id).slice(-1)[0];
+      expect(preview?.extract_id,JSON.stringify(outputs)).toBeTruthy();
+      response=responseCall('import_statement',{stage:'commit',extract_id:preview.extract_id,mode:'append'});
+    }else if(requests===6){
+      const commit=outputs.filter((item:any)=>Array.isArray(item.row_ids)).slice(-1)[0];
+      expect(commit?.row_ids).toHaveLength(3);
+      response=responseCall('categorize_movements',{assignments:[{row_ids:commit.row_ids,category:'Farmacia'}]});
+    }else{
+      response=responseText('BATCH_COMPLETO: quedaron cargados y categorizados los dos archivos.');
+    }
+    requests++;
+    return route.fulfill({status:200,contentType:'text/event-stream',body:streamResponse(response)});
+  });
+  const files=[
+    {name:'first-batch.csv',mime:'text/csv',content:'Fecha,Detalle,Valor,Moneda\n2026-09-02,BATCH_FIRST ALMACEN 001,-80.25,UYU\n2026-09-03,BATCH_FIRST ALMACEN 002,-81.25,UYU\n2026-09-04,BATCH_FIRST ALMACEN 003,-82.25,UYU'},
+    {name:'second-batch.csv',mime:'text/csv',content:'Fecha,Detalle,Valor,Moneda\n2026-09-05,BATCH_SECOND FARMACIA 001,-120.50,UYU\n2026-09-06,BATCH_SECOND FARMACIA 002,-121.50,UYU\n2026-09-07,BATCH_SECOND FARMACIA 003,-122.50,UYU'},
+  ];
+  await page.evaluate(files=>{
+    (window as any).batchTurnDone=false;
+    const attachments=files.map(({name,mime,content}:any)=>new File([content],name,{type:mime}));
+    (window as any).AV.chat.send({files:attachments}).then((result:any)=>{
+      (window as any).batchTurn=result;(window as any).batchTurnDone=true;
+    });
+  },files);
+  try {
+    await page.waitForFunction(()=>(window as any).batchTurnDone,null,{timeout:30000});
+  } catch(error) {
+    const state=await page.evaluate(()=>({confirmation:document.querySelector('[data-confirm-tool]')?.textContent||'',log:document.querySelector('#log')?.textContent||''}));
+    throw new Error('Attachment batch stalled: '+JSON.stringify({requests,state})+'\n'+String(error));
+  }
+  const result=await page.evaluate(()=>(window as any).batchTurn);
+  expect(result.ok).toBe(true);
+  expect(requests).toBe(8);
+  expect(result.steps.filter((step:any)=>step.name==='import_statement'&&step.args?.stage==='commit'&&step.ok)).toHaveLength(2);
+  expect(result.steps.filter((step:any)=>step.name==='categorize_movements'&&step.ok).length).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('#log')).not.toContainText('INTERMEDIO_NO_FINAL');
+  await expect(page.locator('#log .msg--a .msg__b').filter({hasText:'BATCH_COMPLETO: quedaron cargados y categorizados los dos archivos.'})).toHaveCount(1);
+  const rows=await page.evaluate(()=>(window as any).AV.TX.txns.map((row:any)=>({
+    date:[row.date.getFullYear(),String(row.date.getMonth()+1).padStart(2,'0'),String(row.date.getDate()).padStart(2,'0')].join('-'),
+    description:row.desc,amount:row.amt,currency:row.cur,account:row.acct,category:row.cat
+  })));
+  expect(rows).toHaveLength(6);
+  expect(new Set(rows.map((row:any)=>`${row.date}|${row.description}`)).size).toBe(6);
+  expect(rows.map((row:any)=>[row.date,row.description,Math.round(row.amount*100),row.currency,row.account,row.category])
+    .sort((a:any,b:any)=>String(a[0]).localeCompare(String(b[0])))).toEqual([
+    ['2026-09-02','BATCH_FIRST ALMACEN 001',-8025,'UYU','first-batch','Almacén'],
+    ['2026-09-03','BATCH_FIRST ALMACEN 002',-8125,'UYU','first-batch','Almacén'],
+    ['2026-09-04','BATCH_FIRST ALMACEN 003',-8225,'UYU','first-batch','Almacén'],
+    ['2026-09-05','BATCH_SECOND FARMACIA 001',-12050,'UYU','second-batch','Farmacia'],
+    ['2026-09-06','BATCH_SECOND FARMACIA 002',-12150,'UYU','second-batch','Farmacia'],
+    ['2026-09-07','BATCH_SECOND FARMACIA 003',-12250,'UYU','second-batch','Farmacia'],
+  ]);
+});
+
+test('identical failing import calls stop after two attempts and return a concise outcome', async ({ page }) => {
   await boot(page);
   const diagnostic='La recuperación necesita corregirse: Record 1 date, amount, or description does not match its cited source text. Record 2 date, amount, or description does not match its cited source text.';
+  const fileId=await page.evaluate(()=>{
+    const file=(window as any).AV.sdk.stage('loop.csv',new TextEncoder().encode('Fecha,Detalle,Importe,Moneda\n2026-09-02,ALMACEN,-2.00,UYU'));
+    return file.file_id;
+  });
   await page.evaluate(diagnostic=>{
     const importer=(window as any).AV.sdk.tool('import_statement');
     importer.run=async()=>({ok:false,reason:'invalid-recovery',reason_es:diagnostic});
@@ -148,9 +256,13 @@ test('parser diagnostics stay available to Aurora but never flood the chat', asy
 
   let requests=0;
   let privateDiagnostic='';
-  await page.route(RESPONSES,route=>{
+  const failedCallArgs:any[]=[];
+  await page.route('**/v1/responses',route=>{
     const body=route.request().postDataJSON();
     for(const item of body.input||[]){
+      if(item.type==='function_call'){
+        try{failedCallArgs.push({name:item.name,args:JSON.parse(item.arguments||'{}')});}catch{}
+      }
       if(item.type!=='function_call_output') continue;
       try{
         const output=JSON.parse(item.output);
@@ -158,18 +270,30 @@ test('parser diagnostics stay available to Aurora but never flood the chat', asy
       }catch{}
     }
     requests++;
-    return route.fulfill({status:200,contentType:'text/event-stream',body:streamResponse(responseCall('import_statement',{stage:'preview',text:'fixture'}))});
+    /* If the guard is broken, let the third request return a final answer so
+       this regression fails promptly instead of looping until the UI timeout. */
+    const turn=requests>2?responseText('LOOP_CONTINUED_AFTER_GUARD'):
+      responseCall('import_statement',{file_id:fileId,movements:[],complete_file:true});
+    return route.fulfill({status:200,contentType:'text/event-stream',body:streamResponse(turn)});
   });
 
-  await page.fill('#ask-in','Leé el extracto adjunto.');
-  await page.click('#ask button[type=submit]');
-  await expect(page.locator('.msg--a .msg__b').filter({hasText:'No pude completar todos los pasos.'})).toHaveCount(1,{timeout:60000});
+  const result=await page.evaluate(async(fileId)=>{
+    const sdk=(window as any).AV.sdk;
+    return sdk.ask('Leé el archivo adjunto.',{
+      session:{access_token:'fixture-token'},
+      fetchImpl:(input:any,init:any)=>fetch(input,init),
+      attachmentAuthorization:{fileIds:[fileId],files:[{file_id:fileId,name:'loop.csv'}],allowImport:true}
+    });
+  },fileId);
 
-  expect(requests).toBe(32);
+  /* The attachment path is already authorized, so a failed import reaches
+     the agent directly instead of opening a user confirmation dialog. */
+  expect(requests,JSON.stringify({requests,failedCallArgs,result})).toBe(2);
   expect(privateDiagnostic).toContain('Record 1 date, amount');
-  await expect(page.locator('#log')).not.toContainText('Record 1 date, amount');
-  await expect(page.locator('#log')).not.toContainText('La recuperación necesita corregirse');
-  await expect(page.locator('#log .msg--sys')).toHaveCount(0);
+  const outcomeText=String(result.text||result.reason_es||'');
+  expect(outcomeText,JSON.stringify(result)).toContain('loop.csv');
+  expect(outcomeText).not.toContain('Record 1 date, amount');
+  expect(outcomeText).not.toContain('La recuperación necesita corregirse');
 });
 
 test('committing one attached file keeps the other staged files readable', async ({ page }) => {

@@ -1,0 +1,345 @@
+[
+  {
+    "name": "preamble-no-currency-column.pdf",
+    "truth": [
+      {
+        "date": "2026-01-02",
+        "description": "GROCERY MARKET",
+        "amount": 125,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-03",
+        "description": "PAYROLL",
+        "amount": 2500,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "dual-currency-colored-one-row.pdf",
+    "truth": [
+      {
+        "date": "2026-01-04",
+        "description": "HOTEL PURCHASE",
+        "amount": -1680,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3,
+          "occurrence": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "unsigned-debit-credit-columns.pdf",
+    "truth": [
+      {
+        "date": "2026-01-05",
+        "description": "CARD PURCHASE",
+        "amount": -125,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-06",
+        "description": "CUSTOMER REFUND",
+        "amount": 500,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "split-multiline-header.pdf",
+    "truth": [
+      {
+        "date": "2026-01-07",
+        "description": "HOTEL",
+        "amount": 1000,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 4,
+          "occurrence": 2
+        }
+      },
+      {
+        "date": "2026-01-08",
+        "description": "AIRLINE",
+        "amount": 2000,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 5,
+          "occurrence": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "borderless-right-aligned-amounts.pdf",
+    "truth": [
+      {
+        "date": "2026-01-09",
+        "description": "COFFEE",
+        "amount": 12.5,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-10",
+        "description": "INTERNATIONAL TRANSFER BENEFICIARY LONG NAME",
+        "amount": 2500,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 4
+        }
+      },
+      {
+        "date": "2026-01-11",
+        "description": "MONTHLY FEE",
+        "amount": 9.99,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 5
+        }
+      },
+      {
+        "date": "2026-01-12",
+        "description": "SALARY CREDIT",
+        "amount": 12345.67,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 6
+        }
+      }
+    ]
+  },
+  {
+    "name": "ruled-vector-grid.pdf",
+    "truth": [
+      {
+        "date": "2026-01-13",
+        "description": "PHARMACY",
+        "amount": 250,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-14",
+        "description": "DINNER",
+        "amount": 875.5,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "wrapped-description.pdf",
+    "truth": [
+      {
+        "date": "2026-01-15",
+        "description": "CARD PURCHASE AT INTERNATIONAL MARKET DOWNTOWN BRANCH",
+        "amount": 1350,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-16",
+        "description": "WATER BILL",
+        "amount": 680,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 5
+        }
+      }
+    ]
+  },
+  {
+    "name": "repeated-headers-two-pages.pdf",
+    "truth": [
+      {
+        "date": "2026-01-17",
+        "description": "MARKET A",
+        "amount": 100,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-18",
+        "description": "MARKET B",
+        "amount": 200,
+        "currency": "UYU",
+        "source": {
+          "page": 2,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-01-19",
+        "description": "REFUND",
+        "amount": 50,
+        "currency": "UYU",
+        "source": {
+          "page": 2,
+          "row": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "sparse-fee-row.pdf",
+    "truth": [
+      {
+        "date": "2026-02-01",
+        "description": "PURCHASE 1",
+        "amount": -20,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 3
+        }
+      },
+      {
+        "date": "2026-02-02",
+        "description": "PURCHASE 2",
+        "amount": -27,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 4
+        }
+      },
+      {
+        "date": "2026-02-03",
+        "description": "PURCHASE 3",
+        "amount": -34,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 5
+        }
+      },
+      {
+        "date": "2026-02-04",
+        "description": "PURCHASE 4",
+        "amount": -41,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 6
+        }
+      },
+      {
+        "date": "2026-02-05",
+        "description": "PURCHASE 5",
+        "amount": -48,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 7
+        }
+      },
+      {
+        "date": "2026-02-06",
+        "description": "PURCHASE 6",
+        "amount": -55,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 8
+        }
+      },
+      {
+        "date": "2026-02-05",
+        "description": "MONTHLY ACCOUNT FEE",
+        "amount": -15,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 9
+        }
+      },
+      {
+        "date": "2026-02-07",
+        "description": "PURCHASE 7",
+        "amount": -62,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 10
+        }
+      },
+      {
+        "date": "2026-02-08",
+        "description": "PURCHASE 8",
+        "amount": -69,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 11
+        }
+      },
+      {
+        "date": "2026-02-09",
+        "description": "INTEREST CREDIT",
+        "amount": 3.25,
+        "currency": "UYU",
+        "source": {
+          "page": 1,
+          "row": 12
+        }
+      }
+    ]
+  },
+  {
+    "name": "mixed-summary-and-movement-pages.pdf",
+    "truth": [
+      {
+        "date": "2026-02-01",
+        "description": "GROCERY STORE",
+        "amount": 150,
+        "currency": "UYU",
+        "source": {
+          "page": 2,
+          "row": 3
+        }
+      }
+    ]
+  }
+]

@@ -80,16 +80,21 @@ export function present(args){
 }
 export function configureView(args){
   if(args.view && !['pulso','orbita','registro'].includes(args.view)) return { ok:false, reason:'bad-view' };
-  if(args.days && !['7','30','90','5m'].includes(args.days)) return { ok:false, reason:'bad-range' };
+  if(args.days && !['7','30','90','5m','1y','3y','all'].includes(args.days)) return { ok:false, reason:'bad-range' };
+  if(Boolean(args.start_date)!==Boolean(args.end_date)) return {ok:false,reason:'incomplete-range',reason_es:'Indicá fecha inicial y fecha final.'};
   if(args.currency && !TX.currencies.includes(args.currency)) return { ok:false, reason:'missing-currency' };
   if(P.navigation === 'off' || P.navigation === 'soft') return { ok:true, changed:false, reason:'preference', note:'La persona no permite cambios automáticos de la lectura.' };
   const apply = () => {
-    if(P.navigation === 'off' || P.navigation === 'soft') return;
+    if(P.navigation === 'off' || P.navigation === 'soft') return {ok:true,changed:false,reason:'preference'};
     cancelPresentation();
-    if(args.days) set_range({ days:args.days });
+    if(args.days||args.start_date){
+      const result=set_range({ days:args.days, start_date:args.start_date, end_date:args.end_date });
+      if(!result.ok) return result;
+    }
     if(args.currency) set_currency({ currency:args.currency });
     if(args.view) go(args.view, { from:'agent' });
+    return {ok:true,changed:true};
   };
   if(P.navigation === 'button'){ action(args.message, 'Cambiar lectura ›', apply); return { ok:true, queued:true }; }
-  apply(); return { ok:true, changed:true };
+  return apply();
 }

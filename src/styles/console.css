@@ -305,7 +305,7 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
 .att__x:focus-visible{ outline: 2px solid var(--accent); outline-offset: 1px; }
 .iconbtn--clip{ width: 34px; height: 34px; --btn-h: 34px; margin: -5px 0; }
 .iconbtn--clip svg{ width: 18px; height: 18px; }
-.ask__box{ display:flex; align-items:center; gap:10px; border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 55%, transparent); padding: 11px 8px 11px 14px; }
+.ask__box{ display:flex; align-items:center; gap:10px; border: var(--hair) solid var(--border); background: color-mix(in oklch, var(--surface) 55%, transparent); padding: 11px 8px 11px 14px; cursor:text; }
 /* One line of text, one line of icons, one centre. The clip and the send
    arrow are 34 and 44px targets against a 22.5px line of text, so left to
    flex-end they sit a full line lower than the words they belong to.
@@ -402,20 +402,78 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
 }
 @keyframes msg-cursor{ 0%,100%{ opacity:.3; } 50%{ opacity:1; } }
 @media (prefers-reduced-motion:reduce){
-  .msg__reveal, .msg--streaming .msg__b::after{ animation:none; }
+  .msg__reveal, .msg--streaming .msg__b::after, .msg--discarding, .msg--attachment-progress, .msg--attachment-progress-updated .attachment-progress__detail{ animation:none; }
+  .load__fill{ transition:none; }
+  .load__fill::after{ animation:none; opacity:0; }
 }
 
 /* Messages arrive from their speaker's side; transforms do not reflow text. */
 .msg--u{ animation:msg-enter-right .3s var(--ease) both; }
 .msg--a{ animation:msg-enter-left .3s var(--ease) both; }
+.msg--discarding{ animation:msg-discard .22s var(--ease) both; pointer-events:none; }
 @keyframes msg-enter-right{ from{ opacity:0; transform:translateX(20px); } to{ opacity:1; transform:translateX(0); } }
 @keyframes msg-enter-left{ from{ opacity:0; transform:translateX(-16px); } to{ opacity:1; transform:translateX(0); } }
-.msg--thinking .msg__b{ display:flex; align-items:center; gap:10px; color:var(--muted); }
+@keyframes msg-discard{ to{ opacity:0; transform:translateX(-10px) scale(.985); filter:blur(1px); } }
+.msg--thinking .msg__b{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; color:var(--muted); }
+.msg--thinking.msg--action-complete .thinking-label{ color:var(--fg); }
+.msg--thinking.msg--action-retry .thinking-label{ color:var(--accent); }
+.msg--a.msg--thinking-out{ animation:thinking-exit .28s var(--ease) both; }
+@keyframes thinking-exit{ to{ opacity:0; transform:translateY(-5px) scale(.985); } }
 .thinking-dots{ display:inline-flex; gap:4px; }
 .thinking-dots i{ width:3px; height:3px; background:var(--accent); animation:thinking-wave 1.2s var(--ease) infinite; }
 .thinking-dots i:nth-child(2){ animation-delay:.14s; }
 .thinking-dots i:nth-child(3){ animation-delay:.28s; }
 @keyframes thinking-wave{ 0%,70%,100%{ opacity:.3; transform:translateY(0); } 35%{ opacity:1; transform:translateY(-3px); } }
+.thinking-turn{ flex:none; color:var(--fg); font:10px var(--font-mono); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.thinking-elapsed{ flex:none; color:var(--muted); font:10px var(--font-mono); font-variant-numeric:tabular-nums; opacity:.82; white-space:nowrap; }
+.thinking-label{ display:inline-block; transform-origin:left center; }
+.thinking-label--arrival{ animation:thinking-arrive .34s cubic-bezier(.16,1,.3,1) both; }
+.thinking-label--memory{ color:var(--accent); animation:thinking-arrive .34s cubic-bezier(.16,1,.3,1) both,memory-pulse 1.25s ease-in-out .34s infinite; }
+@keyframes thinking-arrive{ 0%{opacity:.25;transform:translateY(3px) scale(.94)} 58%{opacity:1;transform:translateY(-1px) scale(1.035)} 100%{opacity:1;transform:none} }
+@keyframes memory-pulse{ 0%,100%{opacity:.82;letter-spacing:0} 50%{opacity:1;letter-spacing:.025em} }
+.msg--attachment-progress{ padding:9px 12px; border-left:2px solid var(--accent); background:color-mix(in oklch,var(--accent) 4%,transparent); animation:msg-enter-left .3s var(--ease) both; }
+.msg--attachment-progress .msg__b{ display:grid; gap:3px; margin-top:6px; }
+/* Una sola barra para toda la carga.
+   El ancho se anima con una curva larga: la barra nunca salta de una etapa a
+   la siguiente, se desliza. Adentro corre un brillo propio, así el movimiento
+   no depende de que el ancho cambie. */
+.load{ display:grid; gap:6px; }
+.load__head{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.load__count{ color:var(--muted); font:10px var(--font-mono); font-variant-numeric:tabular-nums; letter-spacing:.06em; }
+.load__track{ position:relative; height:3px; border-radius:2px; overflow:hidden; background:color-mix(in oklch,var(--fg) 12%,transparent); }
+.load__fill{ position:absolute; inset:0 auto 0 0; width:0; border-radius:2px;
+  background:linear-gradient(90deg,color-mix(in oklch,var(--accent) 62%,transparent),var(--accent));
+  transition:width .85s cubic-bezier(.22,.61,.24,1); }
+.load__fill::after{ content:''; position:absolute; inset:0; border-radius:inherit;
+  background:linear-gradient(100deg,transparent 18%,color-mix(in oklch,var(--fg) 55%,transparent) 50%,transparent 82%);
+  background-size:220% 100%; animation:load-flow 1.7s linear infinite; }
+@keyframes load-flow{ from{background-position:130% 0} to{background-position:-130% 0} }
+.msg--attachment-progress.msg--action-complete .load__fill::after,
+.msg--attachment-progress.msg--action-retry .load__fill::after{ animation-play-state:paused; opacity:0; }
+.msg--attachment-progress.msg--action-complete .load__fill{ background:linear-gradient(90deg,color-mix(in oklch,var(--jade,var(--accent)) 62%,transparent),var(--jade,var(--accent))); }
+.attachment-progress__label{ color:var(--accent); font:9px var(--font-mono); letter-spacing:.1em; text-transform:uppercase; }
+.attachment-progress__detail{ color:var(--fg); font:13px/1.45 var(--font-ui); overflow-wrap:anywhere; }
+.msg--attachment-progress-updated .attachment-progress__detail{ animation:attachment-progress-update .28s var(--ease) both; }
+@keyframes attachment-progress-update{ from{opacity:.45;transform:translateY(3px)} to{opacity:1;transform:translateY(0)} }
+.msg--attachment-progress.msg--action-complete{ border-left-color:var(--jade,var(--accent)); }
+.msg--attachment-progress.msg--action-retry{ border-left-color:var(--accent); }
+.msg--memory-saved{ display:flex; align-items:center; gap:12px; padding:11px 14px 12px 12px;
+  border-top:1px solid color-mix(in oklch,var(--accent) 28%,var(--border));
+  border-right:1px solid color-mix(in oklch,var(--accent) 28%,var(--border));
+  border-bottom:1px solid color-mix(in oklch,var(--accent) 28%,var(--border));
+  background:color-mix(in oklch,var(--accent) 6%,transparent);
+  animation:memory-saved-enter .48s cubic-bezier(.16,1,.3,1) both,memory-saved-glow 1.15s ease-out both;
+}
+.msg--memory-saved .msg__t{ color:var(--accent); }
+.msg--memory-saved .msg__b{ display:flex; align-items:center; gap:12px; margin-top:8px; }
+.memory-saved__icon{ display:grid; flex:none; width:27px; height:27px; place-items:center;
+  border:1px solid color-mix(in oklch,var(--accent) 58%,var(--border)); color:var(--accent);
+  font:14px var(--font-mono); }
+.memory-saved__copy{ display:grid; min-width:0; gap:4px; }
+.memory-saved__title{ color:var(--accent); font:10px var(--font-mono); letter-spacing:.12em; text-transform:uppercase; }
+.memory-saved__detail{ color:var(--fg); font:14px/1.5 var(--font-ui); overflow-wrap:anywhere; }
+@keyframes memory-saved-enter{ 0%{opacity:0;transform:translateX(-14px) scale(.97)} 68%{opacity:1;transform:translateX(1px) scale(1.008)} 100%{opacity:1;transform:none} }
+@keyframes memory-saved-glow{ 0%{box-shadow:0 0 0 0 color-mix(in oklch,var(--accent) 28%,transparent)} 100%{box-shadow:0 0 0 7px transparent} }
 .ask__send{ border:var(--hair) solid var(--border); background:var(--surface); transition:border-color .2s var(--ease), background .2s var(--ease); }
 .ask__send:hover{ border-color:var(--accent); }
 .ask__send svg{ overflow:visible; }
@@ -435,7 +493,7 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
 .chat-history span{ flex:1; min-width:0; overflow-wrap:anywhere; }
 .chat-history time{ font:10px var(--font-mono); color:var(--muted); }
 .chat-home__empty{ font-size:13px; }
-@media(prefers-reduced-motion:reduce){ .msg,.chat-home,.thinking-dots i{ animation:none; } }
+@media(prefers-reduced-motion:reduce){ .msg,.chat-home,.thinking-dots i,.thinking-label--arrival,.thinking-label--memory,.msg--thinking-out,.msg--memory-saved{ animation:none; } }
 
 .msg--a .msg__b ul, .msg--a .msg__b ol{ margin:8px 0; padding-left:20px; }
 .msg--a .msg__b li{ margin:4px 0; }

@@ -1,5 +1,6 @@
 import { TX } from './state.js';
 import { day0, daySpan, dkey, median, merchant, norm, plusDays, sum } from '../format.js';
+import { MIN_DATE, MAX_DATE } from '../util/time.js';
 /* DATA/ANALYTICS */
 
 
@@ -20,17 +21,23 @@ function windowStart(days, end){
   const s = new Date(e); s.setDate(s.getDate() - days + 1);
   return s;
 }
-function slice(days, end){
-  const e = day0(end || TX.today);
-  return TX.txns.filter(t => t.date >= windowStart(days, e) && t.date <= e);
+function windowRange(days, end, range){
+  const to = day0(range && range.to || end || TX.today);
+  const from = day0(range && range.from || windowStart(days, to));
+  return { from, to };
 }
-function analyse(days, cur){
-  const all = slice(days);
+function slice(days, end, range){
+  const period = windowRange(days, end, range);
+  return TX.txns.filter(t => t.date >= period.from && t.date <= period.to);
+}
+function analyse(days, cur, range){
+  const period = windowRange(days, TX.today, range);
+  const all = slice(days, period.to, period);
   const rows = all.filter(t => t.cur === cur);
   const income = sum(rows.filter(t => t.amt > 0).map(t => t.amt));
   const spend  = -sum(rows.filter(t => t.amt < 0).map(t => t.amt));
-  const end = day0(TX.today);
-  const start = windowStart(days, end);
+  const end = period.to;
+  const start = period.from;
   /* El largo real de la ventana, que no es el número que la pidió.
      "5 M" es de calendario: del 1º de junio a hoy son 125 días, no 150.
      Repartir el gasto entre 150 cuando sólo hubo 125 subestima el gasto
@@ -63,7 +70,7 @@ function analyse(days, cur){
        la prosa nombra ("los cinco meses"). `span` es cuántos días cubre de
        verdad, y es lo único con el que se puede dividir. Confundir los dos
        es lo que hacía que la palanca naciera muerta. */
-    days, span, cur, rows, income, spend, net: income - spend, burn, eq, excess: burn - eq,
+    days, span, cur, range:period, rows, income, spend, net: income - spend, burn, eq, excess: burn - eq,
     byDay, mean, cats,
     accounts: Object.keys(byAcct).map(k => ({ acct:k, v:byAcct[k] })).sort((a, b) => b.v - a.v),
     n: rows.length,
@@ -83,7 +90,8 @@ function analyse(days, cur){
  * So the predicate lives here and `passFilters()` in the view became a call.
  *
  * @param {{q?: string, cat?: string, acct?: string, cur?: string,
- *          from?: number, to?: number, rows?: any[], anchor?: Date}} f
+ *          from?: number, to?: number, startDate?: Date, endDate?: Date,
+ *          rows?: any[], anchor?: Date}} f
  */
 function filterRows(f){
   f = f || {};
@@ -103,7 +111,11 @@ function filterRows(f){
   /* `from`/`to` are day offsets from an anchor, which is what the density
      brush already produces and what a spoken "la semana pasada" becomes. */
   const anchor = f.anchor || TX.today;
-  if(f.from != null || f.to != null){
+  if(f.startDate || f.endDate){
+    const lo = f.startDate ? day0(f.startDate) : MIN_DATE;
+    const hi = f.endDate ? day0(f.endDate) : MAX_DATE;
+    rows = rows.filter(t => t.date >= lo && t.date <= hi);
+  } else if(f.from != null || f.to != null){
     const lo = f.from == null ? -Infinity : plusDays(anchor, f.from);
     const hi = f.to == null ? Infinity : plusDays(anchor, f.to);
     rows = rows.filter(t => t.date >= lo && t.date <= hi);
@@ -147,4 +159,4 @@ function recurrences(){
   out.sort((a, b) => b.monthly - a.monthly);
   return out;
 }
-export { analyse, filterRows, recurrences, slice, windowStart };
+export { analyse, filterRows, recurrences, slice, windowRange, windowStart };

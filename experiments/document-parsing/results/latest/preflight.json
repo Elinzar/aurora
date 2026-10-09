@@ -1,0 +1,10 @@
+{
+  "pdftotext": true,
+  "pdftoppm": true,
+  "tesseract": true,
+  "node": true,
+  "ocrmypdf": true,
+  "openai_api_key_present": false,
+  "tessdata_override": "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/tessdata",
+  "python": "3.14.7"
+}

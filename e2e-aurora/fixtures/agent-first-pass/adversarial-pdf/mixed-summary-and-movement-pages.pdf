@@ -1,0 +1,71 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 1416 >>
+stream
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 35 760 Td (ACCOUNT SUMMARY - NOT A MOVEMENT TABLE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 720 Td (DATE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 720 Td (DESCRIPTION) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 720 Td (AMOUNT) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 720 Td (CURRENCY) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 690 Td (2026-01-01) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 690 Td (BALANCE OPENING) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 690 Td (10000.00) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 690 Td (UYU) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 660 Td (2026-01-01) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 660 Td (OPENING BALANCE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 660 Td (10000.00) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 660 Td (UYU) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 630 Td (2026-01-31) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 630 Td (CLOSING BALANCE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 630 Td (9850.00) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 630 Td (UYU) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 600 Td (2026-01-31) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 600 Td (TOTAL DEBITS) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 600 Td (150.00) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 600 Td (UYU) Tj ET Q
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 588 >>
+stream
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 35 760 Td (MOVEMENTS) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 720 Td (DATE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 720 Td (DESCRIPTION) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 720 Td (AMOUNT) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 720 Td (CURRENCY) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 38 690 Td (2026-02-01) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 130 690 Td (GROCERY STORE) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 450 690 Td (150.00) Tj ET Q
+q 0.067 0.067 0.067 rg BT /F1 10 Tf 545 690 Td (UYU) Tj ET Q
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000001659 00000 n 
+0000001785 00000 n 
+0000002424 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2550
+%%EOF

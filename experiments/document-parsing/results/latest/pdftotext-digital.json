@@ -1,0 +1,6 @@
+{
+  "tool": "pdftotext",
+  "status": "ok",
+  "raw_text": "ESTADO FICTICIO - CUENTA PERSONAL\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\n\nFECHA               DESCRIPCION                      IMPORTE     MONEDA\n\n01/09/2026          COMPRA SUPERMERCADO              -1.234,56   UYU\n\n02/09/2026          DEPOSITO SALARIO                 50.000,00   UYU\n\n03/09/2026          PAGO SERVICIO ELECTRICO          -3.208,15   UYU\n\fESTADO FICTICIO - CUENTA PERSONAL\nCUENTA: DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026\n\n\nFECHA               DESCRIPCION                          IMPORTE    MONEDA\n\n04/09/2026          TRANSFERENCIA INTERNACIONAL          -125,70    USD\n\n05/09/2026          DEVOLUCION COMPRA ONLINE             12,50      USD\n\n06/09/2026          COMISION MENSUAL                     -15,00     UYU\n\n\n\nRESUMEN             RESUMEN DEL MES - NO ES MOVIMIENTO   4.442,71   UYU\n\f",
+  "version": "pdftotext version 26.08.0"
+}

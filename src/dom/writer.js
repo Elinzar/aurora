@@ -1,13 +1,12 @@
 import { $$ } from '../util/dom.js';
+import { escapeHtml } from '../util/encoding.js';
 /* DOM/WRITER */
 
 
 /* ================================================================
    14 · SAFE DOM WRITER
    ================================================================ */
-function esc(s){
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-}
+const esc=escapeHtml;
 function html(str){
   const doc = new DOMParser().parseFromString('<body>' + str + '</body>', 'text/html');
   $$('script,iframe,object,embed,link,meta', doc.body).forEach(n => n.remove());

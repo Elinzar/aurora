@@ -18,8 +18,8 @@ export {
   ask, available, clearMemory, config, configure, context, isBusy, load,
   memory, restore, restoreMem, status, stop
 } from './agent.js';
-export { BY_NAME, GROUPS, TOOLS, commitById, ingestById, inventoryOf, settingsCatalogue, tool } from './tools.js';
-export { PROFILE_MEMORY_KEY, PROFILE_MEMORY_TYPES, clearProfileMemory, forgetProfileMemory, listProfileMemory, loadProfileMemory, profileMemoryPrompt, saveProfileMemory, saveProfileMemories, searchProfileMemory } from './profile-memory.js';
+export { BY_NAME, GROUPS, TOOLS, inventoryOf, settingsCatalogue, tool } from './tools.js';
+export { PROFILE_MEMORY_KEY, PROFILE_MEMORY_TYPES, clearProfileMemory, forgetProfileMemory, listProfileMemory, loadProfileMemory, profileMemoryIndexPrompt, saveProfileMemory, saveProfileMemories, searchProfileMemory } from './profile-memory.js';
 export { bindings, haveHost, host, hostInfo, nativeDialog, resetHostProbe } from './bridge.js';
 export { ACCEPT, forgetFiles, pick, stage, staged, take } from './picker.js';
 export { decoderInventory, pdfItems, pdfPng, sheetjs, workbook } from './decode.js';

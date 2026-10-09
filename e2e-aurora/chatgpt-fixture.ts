@@ -1,6 +1,10 @@
 import type { Page } from '@playwright/test';
 export async function mockChatGPT(page: Page, connected = true){
   await page.route(/\/(?:v1|api\/openai)\/models$/, route => route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ models:[{ slug:'fixture-model', visibility:'list' }] }) }));
+  /* The Deno host answers the same-origin cancellation endpoint. E2E serves
+     the static page without that host, so model-stream mocks must provide it
+     too; otherwise a normal stream close looks like a console error (404). */
+  await page.route('**/api/openai/cancel', route => route.fulfill({ status:200, contentType:'application/json', body:'{"ok":true}' }));
   await page.route('**/api/bridge/chatgpt_*', route => route.fulfill({ status:200, contentType:'application/json',
     body:JSON.stringify({ ok:true, auth:connected ? {
       authenticated:true,

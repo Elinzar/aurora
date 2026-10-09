@@ -1,0 +1,2 @@
+pdfplumber==0.11.10
+camelot-py==2.0.0

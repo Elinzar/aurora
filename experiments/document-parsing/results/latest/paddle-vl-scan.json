@@ -1,0 +1,326 @@
+{
+  "tool": "paddleocr-vl-1.6",
+  "status": "ok",
+  "pages": [
+    {
+      "page": 1,
+      "json": {
+        "res": {
+          "input_path": "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png",
+          "page_index": null,
+          "page_count": null,
+          "width": 1800,
+          "height": 1050,
+          "model_settings": {
+            "use_doc_preprocessor": false,
+            "use_layout_detection": true,
+            "use_chart_recognition": false,
+            "use_seal_recognition": false,
+            "use_ocr_for_image_block": false,
+            "format_block_content": false,
+            "merge_layout_blocks": true,
+            "markdown_ignore_labels": [
+              "number",
+              "footnote",
+              "header",
+              "header_image",
+              "footer",
+              "footer_image",
+              "aside_text"
+            ],
+            "return_layout_polygon_points": true
+          },
+          "parsing_res_list": [
+            {
+              "block_label": "header",
+              "block_content": "ESTADO FICTICIO - CUENTA PERSONAL",
+              "block_bbox": [
+                76,
+                54,
+                266,
+                68
+              ],
+              "block_id": 0,
+              "block_order": null,
+              "group_id": 0,
+              "block_polygon_points": [
+                [
+                  75.99998474121094,
+                  54.0
+                ],
+                [
+                  264.99993896484375,
+                  54.0
+                ],
+                [
+                  264.99993896484375,
+                  67.0
+                ],
+                [
+                  75.99998474121094,
+                  67.0
+                ]
+              ]
+            },
+            {
+              "block_label": "figure_title",
+              "block_content": "CUENTA DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026",
+              "block_bbox": [
+                75,
+                111,
+                353,
+                126
+              ],
+              "block_id": 1,
+              "block_order": null,
+              "group_id": 1,
+              "block_polygon_points": [
+                [
+                  75.0,
+                  111.0
+                ],
+                [
+                  352.0,
+                  111.0
+                ],
+                [
+                  352.0,
+                  125.0
+                ],
+                [
+                  75.0,
+                  125.0
+                ]
+              ]
+            },
+            {
+              "block_label": "table",
+              "block_content": "<table><tr><td>FECHA</td><td>DESCRIPCION</td><td>IMPORTE</td><td>MONEDA</td></tr><tr><td>01/09/2026</td><td>COMPRA SUPERMERCADO</td><td>-1.234.56</td><td>UYU</td></tr><tr><td>02/09/2026</td><td>DEPOSITO SALARIO</td><td>50.000.00</td><td>UYU</td></tr><tr><td>03/09/2026</td><td>PAGO SERVICIO ELECTRICO</td><td>-3.208.15</td><td>UYU</td></tr><tr><td>04/09/2026</td><td>TRANSFERENCIA INTERNACIONAL</td><td>-125.70</td><td>USD</td></tr><tr><td>05/09/2026</td><td>DEVOLUCION COMPRAONLINE</td><td>12.50</td><td>USD</td></tr><tr><td>06/09/2026</td><td>COMISION MENSUAL</td><td>-15.00</td><td>UYU</td></tr><tr><td>RESUMEN DEL MES- NO ES MOVIMIENTO</td><td>4.442.71</td><td>UYU</td><td></td></tr></table>",
+              "block_bbox": [
+                67,
+                176,
+                1723,
+                759
+              ],
+              "block_id": 2,
+              "block_order": null,
+              "group_id": 2,
+              "block_polygon_points": [
+                [
+                  67.0,
+                  176.0
+                ],
+                [
+                  1723.0,
+                  176.0
+                ],
+                [
+                  1723.0,
+                  759.0
+                ],
+                [
+                  67.0,
+                  759.0
+                ]
+              ]
+            },
+            {
+              "block_label": "footer",
+              "block_content": "LOS TOTALES DE RESUMEN NO SON TRANSACCIONES",
+              "block_bbox": [
+                76,
+                812,
+                339,
+                826
+              ],
+              "block_id": 3,
+              "block_order": null,
+              "group_id": 3,
+              "block_polygon_points": [
+                [
+                  76.0,
+                  812.0
+                ],
+                [
+                  338.0,
+                  812.0
+                ],
+                [
+                  338.0,
+                  825.0
+                ],
+                [
+                  76.0,
+                  825.0
+                ]
+              ]
+            }
+          ],
+          "layout_det_res": {
+            "input_path": null,
+            "page_index": null,
+            "boxes": [
+              {
+                "cls_id": 12,
+                "label": "header",
+                "score": 0.8070990443229675,
+                "coordinate": [
+                  76,
+                  54,
+                  266,
+                  68
+                ],
+                "order": null,
+                "polygon_points": [
+                  [
+                    75.99998474121094,
+                    54.0
+                  ],
+                  [
+                    264.99993896484375,
+                    54.0
+                  ],
+                  [
+                    264.99993896484375,
+                    67.0
+                  ],
+                  [
+                    75.99998474121094,
+                    67.0
+                  ]
+                ]
+              },
+              {
+                "cls_id": 7,
+                "label": "figure_title",
+                "score": 0.4600410759449005,
+                "coordinate": [
+                  75,
+                  111,
+                  353,
+                  126
+                ],
+                "order": null,
+                "polygon_points": [
+                  [
+                    75.0,
+                    111.0
+                  ],
+                  [
+                    352.0,
+                    111.0
+                  ],
+                  [
+                    352.0,
+                    125.0
+                  ],
+                  [
+                    75.0,
+                    125.0
+                  ]
+                ]
+              },
+              {
+                "cls_id": 21,
+                "label": "table",
+                "score": 0.9410883188247681,
+                "coordinate": [
+                  67,
+                  176,
+                  1723,
+                  759
+                ],
+                "order": null,
+                "polygon_points": [
+                  [
+                    67.0,
+                    176.0
+                  ],
+                  [
+                    1723.0,
+                    176.0
+                  ],
+                  [
+                    1723.0,
+                    759.0
+                  ],
+                  [
+                    67.0,
+                    759.0
+                  ]
+                ]
+              },
+              {
+                "cls_id": 24,
+                "label": "vision_footnote",
+                "score": 0.41884660720825195,
+                "coordinate": [
+                  75,
+                  742,
+                  280,
+                  756
+                ],
+                "order": null,
+                "polygon_points": [
+                  [
+                    75.0,
+                    742.0
+                  ],
+                  [
+                    75.0,
+                    755.0
+                  ],
+                  [
+                    279.0,
+                    755.0
+                  ],
+                  [
+                    279.0,
+                    742.0
+                  ]
+                ]
+              },
+              {
+                "cls_id": 8,
+                "label": "footer",
+                "score": 0.6413487792015076,
+                "coordinate": [
+                  76,
+                  812,
+                  339,
+                  826
+                ],
+                "order": null,
+                "polygon_points": [
+                  [
+                    76.0,
+                    812.0
+                  ],
+                  [
+                    338.0,
+                    812.0
+                  ],
+                  [
+                    338.0,
+                    825.0
+                  ],
+                  [
+                    76.0,
+                    825.0
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "markdown": {
+        "markdown_texts": "<div style=\"text-align: center;\">CUENTA DEMO-0001 PERIODO: 01/09/2026 - 30/09/2026</div>\n\n\n\n<table border=1 style='margin: auto; word-wrap: break-word;'><tr><td style='text-align: center; word-wrap: break-word;'>FECHA</td><td style='text-align: center; word-wrap: break-word;'>DESCRIPCION</td><td style='text-align: center; word-wrap: break-word;'>IMPORTE</td><td style='text-align: center; word-wrap: break-word;'>MONEDA</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>01/09/2026</td><td style='text-align: center; word-wrap: break-word;'>COMPRA SUPERMERCADO</td><td style='text-align: center; word-wrap: break-word;'>-1.234.56</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>02/09/2026</td><td style='text-align: center; word-wrap: break-word;'>DEPOSITO SALARIO</td><td style='text-align: center; word-wrap: break-word;'>50.000.00</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>03/09/2026</td><td style='text-align: center; word-wrap: break-word;'>PAGO SERVICIO ELECTRICO</td><td style='text-align: center; word-wrap: break-word;'>-3.208.15</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>04/09/2026</td><td style='text-align: center; word-wrap: break-word;'>TRANSFERENCIA INTERNACIONAL</td><td style='text-align: center; word-wrap: break-word;'>-125.70</td><td style='text-align: center; word-wrap: break-word;'>USD</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>05/09/2026</td><td style='text-align: center; word-wrap: break-word;'>DEVOLUCION COMPRAONLINE</td><td style='text-align: center; word-wrap: break-word;'>12.50</td><td style='text-align: center; word-wrap: break-word;'>USD</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>06/09/2026</td><td style='text-align: center; word-wrap: break-word;'>COMISION MENSUAL</td><td style='text-align: center; word-wrap: break-word;'>-15.00</td><td style='text-align: center; word-wrap: break-word;'>UYU</td></tr><tr><td style='text-align: center; word-wrap: break-word;'>RESUMEN DEL MES- NO ES MOVIMIENTO</td><td style='text-align: center; word-wrap: break-word;'>4.442.71</td><td style='text-align: center; word-wrap: break-word;'>UYU</td><td style='text-align: center; word-wrap: break-word;'></td></tr></table>",
+        "markdown_images": {},
+        "page_index": null,
+        "input_path": "/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/experiments/document-parsing/corpus/statement.scan.png"
+      },
+      "html": {}
+    }
+  ]
+}

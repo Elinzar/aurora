@@ -1,0 +1,98 @@
+{
+  "tool": "camelot",
+  "status": "ok",
+  "version": "2.0.0",
+  "flavors": {
+    "stream": {
+      "tables_found": 2,
+      "tables": [
+        [
+          [
+            "ESTADO FICTICIO - CUENTA PERSONAL",
+            "",
+            "",
+            ""
+          ],
+          [
+            "CUENTA: DEMO-0001   PERIODO: 01/09/2026 - 30/09/2026",
+            "",
+            "",
+            ""
+          ],
+          [
+            "FECHA",
+            "DESCRIPCION",
+            "IMPORTE",
+            "MONEDA"
+          ],
+          [
+            "01/09/2026",
+            "COMPRA SUPERMERCADO",
+            "-1.234,56",
+            "UYU"
+          ],
+          [
+            "02/09/2026",
+            "DEPOSITO SALARIO",
+            "50.000,00",
+            "UYU"
+          ],
+          [
+            "03/09/2026",
+            "PAGO SERVICIO ELECTRICO",
+            "-3.208,15",
+            "UYU"
+          ]
+        ],
+        [
+          [
+            "ESTADO FICTICIO - CUENTA PERSONAL",
+            "",
+            "",
+            ""
+          ],
+          [
+            "CUENTA: DEMO-0001   PERIODO: 01/09/2026 - 30/09/2026",
+            "",
+            "",
+            ""
+          ],
+          [
+            "FECHA",
+            "DESCRIPCION",
+            "IMPORTE",
+            "MONEDA"
+          ],
+          [
+            "04/09/2026",
+            "TRANSFERENCIA INTERNACIONAL",
+            "-125,70",
+            "USD"
+          ],
+          [
+            "05/09/2026",
+            "DEVOLUCION COMPRA ONLINE",
+            "12,50",
+            "USD"
+          ],
+          [
+            "06/09/2026",
+            "COMISION MENSUAL",
+            "-15,00",
+            "UYU"
+          ],
+          [
+            "RESUMEN",
+            "RESUMEN DEL MES - NO ES MOVIMIENTO",
+            "4.442,71",
+            "UYU"
+          ]
+        ]
+      ]
+    },
+    "lattice": {
+      "tables_found": 0,
+      "tables": []
+    }
+  }
+}

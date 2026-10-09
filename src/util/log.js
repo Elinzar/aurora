@@ -38,7 +38,17 @@ function stamp(){
 }
 
 function push(k, m){
-  if(ring.length >= CAP) ring.shift();
+  /* Frame-level veil telemetry is still written to the console, but the
+     in-app ring keeps only its latest sample so it cannot evict the provider
+     and agent events needed to explain a long request. */
+  if(k==='veil'){
+    const previous=ring.findIndex(entry=>entry.k==='veil');
+    if(previous>=0)ring.splice(previous,1);
+  }
+  if(ring.length >= CAP){
+    const lowValue=ring.findIndex(entry=>entry.k==='veil');
+    ring.splice(lowValue>=0?lowValue:0,1);
+  }
   ring.push({ t: stamp(), k, m: String(m).slice(0, 1400) });
 }
 

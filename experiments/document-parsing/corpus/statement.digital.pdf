@@ -1,0 +1,81 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 808 >>
+stream
+BT /F1 15 Tf 36 802 Td (ESTADO FICTICIO - CUENTA PERSONAL) Tj ET
+BT /F1 9 Tf 36 780 Td (CUENTA: DEMO-0001   PERIODO: 01/09/2026 - 30/09/2026) Tj ET
+BT /F1 9 Tf 36 746 Td (FECHA) Tj ET
+BT /F1 9 Tf 135 746 Td (DESCRIPCION) Tj ET
+BT /F1 9 Tf 430 746 Td (IMPORTE) Tj ET
+BT /F1 9 Tf 520 746 Td (MONEDA) Tj ET
+BT /F1 9 Tf 36 720 Td (01/09/2026) Tj ET
+BT /F1 9 Tf 135 720 Td (COMPRA SUPERMERCADO) Tj ET
+BT /F1 9 Tf 430 720 Td (-1.234,56) Tj ET
+BT /F1 9 Tf 520 720 Td (UYU) Tj ET
+BT /F1 9 Tf 36 694 Td (02/09/2026) Tj ET
+BT /F1 9 Tf 135 694 Td (DEPOSITO SALARIO) Tj ET
+BT /F1 9 Tf 430 694 Td (50.000,00) Tj ET
+BT /F1 9 Tf 520 694 Td (UYU) Tj ET
+BT /F1 9 Tf 36 668 Td (03/09/2026) Tj ET
+BT /F1 9 Tf 135 668 Td (PAGO SERVICIO ELECTRICO) Tj ET
+BT /F1 9 Tf 430 668 Td (-3.208,15) Tj ET
+BT /F1 9 Tf 520 668 Td (UYU) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 987 >>
+stream
+BT /F1 15 Tf 36 802 Td (ESTADO FICTICIO - CUENTA PERSONAL) Tj ET
+BT /F1 9 Tf 36 780 Td (CUENTA: DEMO-0001   PERIODO: 01/09/2026 - 30/09/2026) Tj ET
+BT /F1 9 Tf 36 746 Td (FECHA) Tj ET
+BT /F1 9 Tf 135 746 Td (DESCRIPCION) Tj ET
+BT /F1 9 Tf 430 746 Td (IMPORTE) Tj ET
+BT /F1 9 Tf 520 746 Td (MONEDA) Tj ET
+BT /F1 9 Tf 36 720 Td (04/09/2026) Tj ET
+BT /F1 9 Tf 135 720 Td (TRANSFERENCIA INTERNACIONAL) Tj ET
+BT /F1 9 Tf 430 720 Td (-125,70) Tj ET
+BT /F1 9 Tf 520 720 Td (USD) Tj ET
+BT /F1 9 Tf 36 694 Td (05/09/2026) Tj ET
+BT /F1 9 Tf 135 694 Td (DEVOLUCION COMPRA ONLINE) Tj ET
+BT /F1 9 Tf 430 694 Td (12,50) Tj ET
+BT /F1 9 Tf 520 694 Td (USD) Tj ET
+BT /F1 9 Tf 36 668 Td (06/09/2026) Tj ET
+BT /F1 9 Tf 135 668 Td (COMISION MENSUAL) Tj ET
+BT /F1 9 Tf 430 668 Td (-15,00) Tj ET
+BT /F1 9 Tf 520 668 Td (UYU) Tj ET
+BT /F1 9 Tf 36 624 Td (RESUMEN) Tj ET
+BT /F1 9 Tf 135 624 Td (RESUMEN DEL MES - NO ES MOVIMIENTO) Tj ET
+BT /F1 9 Tf 430 624 Td (4.442,71) Tj ET
+BT /F1 9 Tf 520 624 Td (UYU) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000001077 00000 n 
+0000001203 00000 n 
+0000002241 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2367
+%%EOF

@@ -1,0 +1,5 @@
+{
+  "tool": "paddleocr-pp-structure-v3",
+  "status": "failed",
+  "reason": "(Unimplemented) ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]  (at /paddle/paddle/fluid/framework/new_executor/instruction/onednn/onednn_instruction.cc:116)\n"
+}

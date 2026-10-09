@@ -1,6 +1,6 @@
 import { mdToHtml } from './prose.js';
 import { get, write } from '../app/vault.js';
-import { memory, restore, clearMemory } from './sdk/agent.js';
+import { displayTranscriptRow, memory, restore, clearMemory } from './sdk/agent.js';
 import { push } from './places.js';
 import { esc, set } from '../dom/writer.js';
 const KEY = 'chats';
@@ -9,7 +9,8 @@ const log = document.getElementById('log');
 function save(rows){
   if(!rows.length) return;
   if(!active) active = crypto.randomUUID();
-  const entry = { id:active, title:rows.find(r => r.role === 'user')?.content.slice(0,90) || 'Conversación', at:Date.now(), rows };
+  const firstUser=rows.find(r => r.role === 'user');
+  const entry = { id:active, title:(firstUser?.displayContent || firstUser?.content || 'Conversación').slice(0,90), at:Date.now(), rows };
   chats = [entry, ...chats.filter(c => c.id !== active)].slice(0,30);
   write(KEY, JSON.stringify(chats));
 }
@@ -17,7 +18,14 @@ window.addEventListener('av:data-cleared', () => { chats = []; active = null; ne
 window.addEventListener('av:thread', event => save(/** @type {CustomEvent} */ (event).detail));
 export async function welcome(){
   const stored = await get(KEY);
-  try { chats = JSON.parse(stored.text || '[]').filter(c => c.id && Array.isArray(c.rows)).slice(0,30); } catch { chats = []; }
+  try {
+    chats = JSON.parse(stored.text || '[]').filter(c => c.id && Array.isArray(c.rows)).slice(0,30).map(chat => {
+      const rows=chat.rows.map(displayTranscriptRow);
+      const firstUser=rows.find(row=>row.role==='user');
+      const title=firstUser?.displayContent||firstUser?.content||chat.title||'Conversación';
+      return {...chat,title:title.slice(0,90),rows};
+    });
+  } catch { chats = []; }
   const rows = memory();
   if(rows.length){ active = chats.find(c => JSON.stringify(c.rows) === JSON.stringify(rows))?.id || null; save(rows); }
   showHistory();
@@ -35,7 +43,7 @@ export function showHistory(){
     const chat = chats.find(c => c.id === id); if(!chat) return;
     active = id; newPending = false; restore(chat.rows);
     dismissWelcome();
-    for(const row of chat.rows) push(row.role === 'user' ? 'msg--u' : 'msg--a', '', row.role === 'user' ? esc(row.content).replace(/\n/g, '<br>') : mdToHtml(row.content));
+    for(const row of chat.rows) push(row.role === 'user' ? 'msg--u' : 'msg--a', '', row.role === 'user' ? esc(row.displayContent || row.content).replace(/\n/g, '<br>') : mdToHtml(row.content));
   });
   log.appendChild(home);
 }

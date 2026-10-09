@@ -1,0 +1,21 @@
+{
+  "name": "pdfni",
+  "type": "module",
+  "description": "Extract tables and Markdown from text-embedded PDFs, with a built-in pure-Rust PDF reader adapted from Mozilla pdf.js.",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/honononta-2/pdfni"
+  },
+  "files": [
+    "pdfni_bg.wasm",
+    "pdfni.js",
+    "pdfni.d.ts"
+  ],
+  "main": "pdfni.js",
+  "types": "pdfni.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

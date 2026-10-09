@@ -94,6 +94,24 @@ function pdfjs(){
   return LOADING.pdfjs;
 }
 
+/** Load the optional table adapter only after a born-digital PDF is opened. */
+function pdfniExtractor(){
+  if(!LOADING.pdfniExtractor){
+    LOADING.pdfniExtractor = import(/* @vite-ignore */ new URL('./pdfni-extractor.js', import.meta.url).href)
+      .then(module => {
+        if(typeof module.extractPdfTables !== 'function') throw new Error('El adaptador pdfni no expone extractPdfTables.');
+        return module.extractPdfTables;
+      })
+      .catch(error => { LOADING.pdfniExtractor = null; throw error; });
+  }
+  return LOADING.pdfniExtractor;
+}
+/** @param {Uint8Array} bytes */
+async function pdfniTables(bytes){
+  const extract = await pdfniExtractor();
+  return await extract(bytes);
+}
+
 /** Report what is missing, in a sentence a person can act on. */
 async function decoderInventory(){
   const rows = [
@@ -119,6 +137,56 @@ async function openPdf(bytes){
   return lib.getDocument({ data: new Uint8Array(bytes.slice()), isEvalSupported: false }).promise;
 }
 
+/** Collect only long, axis-aligned PDF path segments. PDF.js exposes
+ *  normalized path operations through getOperatorList; unsupported curves are
+ *  skipped so logos and illustrations cannot manufacture table boundaries. */
+function pdfVectorRules(operatorList, OPS, pageNumber){
+  if(!operatorList||!OPS)return [];
+  const rules=[],stack=[];
+  let ctm=[1,0,0,1,0,0],lineWidth=1,current=null,subpath=null;
+  const multiply=(a,b)=>[
+    a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],
+    a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],
+    a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]
+  ];
+  const point=(x,y)=>({x:ctm[0]*x+ctm[2]*y+ctm[4],y:ctm[1]*x+ctm[3]*y+ctm[5]});
+  const add=(a,b)=>{
+    if(!a||!b)return;
+    const dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y),length=Math.max(dx,dy);
+    if(length<28||Math.min(dx,dy)>2.5)return;
+    rules.push({page:pageNumber,x1:a.x,y1:a.y,x2:b.x,y2:b.y,width:Math.max(0,lineWidth)});
+  };
+  const parsePath=(pathOps,pathArgs)=>{
+    let cursor=0,at=null,start=null;
+    const take=()=>Number(pathArgs?.[cursor++])||0;
+    for(const op of pathOps||[]){
+      if(op===OPS.moveTo){at=point(take(),take());start=at;}
+      else if(op===OPS.lineTo){const next=point(take(),take());add(at,next);at=next;}
+      else if(op===OPS.rectangle){
+        const x=take(),y=take(),w=take(),h=take(),a=point(x,y),b=point(x+w,y),c=point(x+w,y+h),d=point(x,y+h);
+        add(a,b);add(b,c);add(c,d);add(d,a);at=a;start=a;
+      }else if(op===OPS.closePath){add(at,start);at=start;}
+      else if(op===OPS.curveTo){const x1=take(),y1=take(),x2=take(),y2=take();at=point(take(),take());}
+      else if(op===OPS.curveTo2){take();take();at=point(take(),take());}
+      else if(op===OPS.curveTo3){take();take();at=point(take(),take());}
+    }
+  };
+  const fnArray=operatorList.fnArray||[],argsArray=operatorList.argsArray||[];
+  for(let i=0;i<fnArray.length;i++){
+    const fn=fnArray[i],args=argsArray[i]||[];
+    if(fn===OPS.save){stack.push({ctm:ctm.slice(),lineWidth});continue;}
+    if(fn===OPS.restore){const saved=stack.pop();if(saved){ctm=saved.ctm;lineWidth=saved.lineWidth;}continue;}
+    if(fn===OPS.transform&&args.length>=6){ctm=multiply(ctm,args.slice(0,6).map(Number));continue;}
+    if(fn===OPS.setLineWidth){lineWidth=Number(args[0])||lineWidth;continue;}
+    if(fn===OPS.constructPath){parsePath(args[0],args[1]);continue;}
+    if(fn===OPS.moveTo){current=point(args[0],args[1]);subpath=current;continue;}
+    if(fn===OPS.lineTo){const next=point(args[0],args[1]);add(current,next);current=next;continue;}
+    if(fn===OPS.rectangle){parsePath([OPS.rectangle],args);continue;}
+    if(fn===OPS.closePath){add(current,subpath);current=subpath;}
+  }
+  return rules;
+}
+
 /**
  * Glyph runs with their page coordinates, in PDF user space.
  * @param {Uint8Array} bytes
@@ -128,11 +196,15 @@ async function pdfItems(bytes){
   let doc;
   try { doc = await openPdf(bytes); }
   catch (e){ return { ok: false, reason: 'unreadable', detail: (e && e.message) || String(e) }; }
-  const items = [];
+  const items = [], rules=[];
   try {
+    const lib=await pdfjs();
     for(let p = 1; p <= doc.numPages; p++){
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
+      if(content.items?.some(item=>String(item.str||'').trim())){
+        try{rules.push(...pdfVectorRules(await page.getOperatorList(),lib.OPS,p));}catch{/* optional vector evidence */}
+      }
       for(const it of content.items){
         const str = String(it.str || '');
         if(!str.trim()) continue;
@@ -147,7 +219,7 @@ async function pdfItems(bytes){
         });
       }
     }
-    return { ok: true, pages: doc.numPages, items };
+    return { ok: true, pages: doc.numPages, items, rules };
   } finally {
     try { await doc.destroy(); } catch { /* already gone */ }
   }
@@ -227,6 +299,51 @@ function sniffImage(bytes){
    Workbooks
    --------------------------------------------------------------- */
 
+/* ================================================================
+   LAS FILAS QUE EL ARCHIVO ESCONDE NO SON MOVIMIENTOS
+   ------------------------------------------------------------
+   Un libro de Excel puede marcar filas con `hidden="1"`. SheetJS no lee
+   esa marca en la edición comunitaria, asi que se lee del propio XML del
+   libro, que ya viene descomprimido en `wb.files`. La fila escondida se
+   deja en su lugar con las celdas vacias: el numero de fila de origen no
+   se mueve y la fila no puede convertirse en un movimiento.
+   ================================================================ */
+/**
+ * Los números de fila que el libro marca como escondidos, leídos de su propio
+ * XML. Devuelve null cuando no hay ninguna o cuando la hoja no se puede
+ * identificar con certeza.
+ *
+ * @returns {Set<number>|null}
+ */
+function hiddenRowNumbers(wb,sheetIndex,ref){
+  const files=wb?.files;
+  if(!files)return null;
+  const xmlOf=name=>{
+    const entry=files[name];
+    if(!entry||!entry.content)return '';
+    try { return new TextDecoder().decode(Uint8Array.from(entry.content)); } catch { return ''; }
+  };
+  const names=Object.keys(files).filter(name=>/^xl\/worksheets\/[^/]+\.xml$/i.test(name)).sort();
+  if(!names.length)return null;
+  const dimensionOf=name=>String(xmlOf(name).match(/<dimension[^>]*ref="([^"]+)"/i)?.[1]||'').replace(/\$/g,'');
+  /* La hoja N y el archivo N coinciden en cualquier libro escrito por una
+     herramienta normal; la dimension desempata cuando no coinciden. */
+  let chosen=names[sheetIndex];
+  if((dimensionOf(chosen||'')||'')!==ref){
+    const matches=names.filter(name=>dimensionOf(name)===ref);
+    if(matches.length!==1)return null;
+    chosen=matches[0];
+  }
+  const xml=xmlOf(chosen);
+  const hidden=new Set();
+  for(const match of xml.matchAll(/<row\b[^>]*>/gi)){
+    if(!/\bhidden\s*=\s*"(?:1|true)"/i.test(match[0]))continue;
+    const number=Number(match[0].match(/\br="(\d+)"/i)?.[1]);
+    if(Number.isInteger(number))hidden.add(number);
+  }
+  return hidden.size?hidden:null;
+}
+
 /**
  * Every sheet, as a grid of strings. No sheet is chosen here — `pickSheet`
  * does that, in pure code, and reports its ranking so the agent can say which
@@ -241,25 +358,31 @@ async function workbook(bytes){
   catch (e){ return { ok: false, reason: 'unreadable', detail: (e && e.message) || String(e) }; }
   let wb;
   try {
-    wb = X.read(bytes.slice(), { type: 'array', cellDates: true, cellNF: false, cellText: false, raw: true });
+    wb = X.read(bytes.slice(), { type: 'array', cellDates: true, cellNF: false, cellText: false, raw: true, bookFiles: true });
   } catch (e){
     return { ok: false, reason: 'unreadable', detail: (e && e.message) || String(e) };
   }
   const sheets = [];
-  for(const name of wb.SheetNames || []){
+  for(const [sheetIndex, name] of (wb.SheetNames || []).entries()){
     const sh = wb.Sheets[name];
     if(!sh || !sh['!ref']) continue;
     /* Values are read through `format_cell`, not `!ref` plus a manual walk,
        because a workbook's cells are sparse and a cell-by-cell loop over a
        range produces a grid full of holes in exactly the columns that
-       matter. `sheet_to_json` collapses the holes. */
+       matter. `sheet_to_json` collapses the holes. `blankrows:true` keeps
+       the row numbers aligned with the file, including hidden rows. */
+    const range = X.utils.decode_range(sh['!ref']);
+    const hidden = hiddenRowNumbers(wb, sheetIndex, String(sh['!ref']).replace(/\$/g,''));
     const rows = X.utils.sheet_to_json(sh, {
-      header: 1, raw: true, defval: '', blankrows: false
+      header: 1, raw: true, defval: '', blankrows: true
     });
-    if(rows.length) sheets.push({ name, rows: rows.map(r => r.map(c => c instanceof Date ? [c.getFullYear(), String(c.getMonth()+1).padStart(2,'0'), String(c.getDate()).padStart(2,'0')].join('-') : String(c == null ? '' : c))) });
+    const grid = rows.map((row, offset) => hidden?.has((range.s.r || 0) + offset + 1)
+      ? row.map(() => '')
+      : row.map(c => c instanceof Date ? [c.getFullYear(), String(c.getMonth()+1).padStart(2,'0'), String(c.getDate()).padStart(2,'0')].join('-') : String(c == null ? '' : c)));
+    if(grid.length) sheets.push({ name, rows: grid });
   }
   if(!sheets.length) return { ok: false, reason: 'no-sheets', reason_es: 'El archivo se abrió pero no tiene hojas con datos.' };
   return { ok: true, sheets };
 }
 
-export { decoderInventory, sniffImage, pdfItems, pdfPng, scaleOf, workbook, xlsx as sheetjs };
+export { decoderInventory, sniffImage, pdfItems, pdfPng, pdfniTables, scaleOf, workbook, xlsx as sheetjs };

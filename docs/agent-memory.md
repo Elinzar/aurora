@@ -1,6 +1,6 @@
 # Aurora agent memory
 
-Aurora keeps a compact, durable profile so each conversation can pick up the client's preferences, useful categorization rules and statement layouts. The approach follows the Pi `pi-memory-cc` extension's core loop: inject an indexed memory into the system instructions, search it when relevant, and maintain it during ordinary work without a separate extraction model call.
+Aurora keeps a durable profile so each conversation can pick up the client's preferences, useful categorization rules and statement layouts. It follows Pi `pi-memory-cc`'s index-first flow: inject every note's short description into the system instructions, retrieve full notes when the current task needs their details, and maintain memory during ordinary work without a separate extraction model call. The index has no app-level total-character or item-count cap; only each description is capped at 128 characters. Stored content, note count, batch size, and search results have no small app-defined limit.
 
 ## What Aurora remembers
 
@@ -13,7 +13,9 @@ The model can store seven kinds of reusable notes through `manage_memory`:
 - `financial_pattern`: a cautious summary of repeated activity, with its observation count and time window.
 - `analysis_style`: preferences for the wording, grouping or presentation of financial analysis and exports.
 
-The agent searches this memory once per import task or batch, not once per file, and at the start of relevant financial tasks. It should save a confirmed user correction immediately, save a statement profile after a complete validated import, and save an inferred merchant rule or financial pattern only after the evidence thresholds in the system instructions are met. It can save up to 32 memories in one `manage_memory` call, with a single vault write for a batch of attachments. The memory API rejects statement profiles without `verified_document` basis, inferred merchant rules with fewer than three observations, and inferred financial patterns without three observations across two periods. The source document and current ledger always outrank memory. A remembered mapping is a useful starting point, never proof that a different statement uses the same columns. The client can explicitly ask Aurora to ignore memory for one task.
+The complete index is present before the first model response and contains every note's type, title and description. The description is a compact, searchable summary: it should identify the topic and distinctive rule or learning well enough for a future agent to recognize relevance and formulate a query for the full note. The agent has memory available and searches when it needs detail or wants to verify how a remembered rule applies; it does not need to search for every task. The memory tool remains available after every search result, with no special per-task search quota. It should save a confirmed user correction immediately, save a statement profile after a complete validated import, and save an inferred merchant rule or financial pattern only after the evidence thresholds in the system instructions are met. A `manage_memory` save can update any number of notes atomically; separate calls can be used when that is more practical. The memory API rejects statement profiles without `verified_document` basis, inferred merchant rules with fewer than three observations, and inferred financial patterns without three observations across two periods. The source document and current ledger always outrank memory. A remembered mapping is a useful starting point, never proof that a different statement uses the same columns. The client can explicitly ask Aurora to ignore memory for one task.
+
+Each saved memory includes a Spanish `description` written by the model. Aurora returns that description with the successful save and shows it in the animated chat confirmation card, so the client can see what was remembered. Descriptions are limited to 128 characters and pass through the same privacy redaction as memory content. They default to the title when loading older records that do not have this field. `content` holds the complete useful note—context, evidence, scope, exceptions and how to apply it—and has no small app-defined length cap. The model can rewrite a note's title, description and content by passing its existing `id` to `save`; the ID is returned by `search` and `list`.
 
 Memory is not the ledger. It must not contain transaction rows, full transaction descriptions, statement images/files, transaction IDs, account/card numbers, exact balances or exact amounts. Financial patterns are aggregates. A missing memory or a failed save must never block an import.
 
@@ -21,7 +23,7 @@ Memory is not the ledger. It must not contain transaction rows, full transaction
 
 The payload is one versioned `agent-memory` record in Aurora's existing vault. The native host seals it with the OS credential store; browser-only operation uses the non-exportable browser key in IndexedDB. If neither protected store is available, the vault reports failure and memory only lasts for the current session. The app does not write memory content as plain JSON to `localStorage`.
 
-When Aurora chats with ChatGPT, the compact memory block is sent as part of that request's system instructions so the model can use it. Memory does not create an extra model call. Its contents therefore count toward the request context and are subject to the connected ChatGPT service's handling of that request.
+When Aurora chats with ChatGPT, the complete index is sent as part of that request's system instructions. Full note content is sent when Aurora retrieves matching notes through `manage_memory search` or the client asks to inspect the complete memory. Memory does not create an extra model call. Anything sent to the model counts toward the request context and is subject to the connected ChatGPT service's handling of that request.
 
 ## Managing memory
 
@@ -41,6 +43,7 @@ The encrypted vault payload currently has this logical shape:
       "id": "mem-…",
       "type": "statement_format",
       "title": "Banco República · movimientos",
+      "description": "BROU separa débitos y créditos; el saldo final va aparte.",
       "content": "CSV con fecha ISO y débito/crédito separados; saldo final excluido del importe.",
       "confidence": "high",
       "evidenceCount": 1,

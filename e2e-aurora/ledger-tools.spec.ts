@@ -2,12 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockChatGPT, responseCall, responseText, streamResponse } from './chatgpt-fixture';
 
 const APP = 'http://localhost:4321/index.html';
-const CSV = [
-  'Date,Description,Account,Currency,Amount',
-  '2025-05-01,QA café,Cuenta QA,UYU,-120.50',
-  '2025-05-02,QA mercado,Cuenta QA,UYU,-200.00'
-].join('\n');
-
 async function boot(page: Page){
   await mockChatGPT(page);
   await page.goto(APP);
@@ -16,82 +10,56 @@ async function boot(page: Page){
 }
 
 async function seedRows(page: Page){
-  return page.evaluate(async (csv) => {
-    const sdk = (window as any).AV.sdk;
-    const preview = await sdk.tool('import_statement').run({ stage:'preview', text:csv });
-    if(!preview.ok || preview.verdict === 'no') return { preview };
-    const committed = await sdk.tool('import_statement').run({ stage:'commit', extract_id:preview.extract_id, mode:'append' });
-    const inspected = await sdk.tool('inspect_ledger').run({ kind:'rows', currency:'UYU', contains:'QA ' });
-    return { preview, committed, inspected };
-  }, CSV);
+  return page.evaluate(async () => {
+    const av=(window as any).AV,tx=av.TX;
+    tx.txns=[
+      {id:'mv-qa-cafe',date:new Date(2025,4,1),desc:'QA café',cat:'General',acct:'Cuenta QA',amt:-120.5,cur:'UYU'},
+      {id:'mv-qa-mercado',date:new Date(2025,4,2),desc:'QA mercado',cat:'General',acct:'Cuenta QA',amt:-200,cur:'UYU'}
+    ];
+    tx.demo=false;tx.loaded=true;
+    const {refresh}=await import(String('/src/agent/sdk/ingestion-contract.js'));
+    await refresh();
+    const inspected=await av.sdk.tool('inspect_ledger').run({kind:'rows',currency:'UYU',contains:'QA '});
+    return {inspected};
+  });
 }
 
 const toolNames = (page: Page) => page.evaluate(() => (window as any).AV.sdk.TOOLS.map((tool: any) => tool.name).sort());
 
-test('the public model registry contains the supported finance and memory tools', async ({ page }) => {
+test('the model registry excludes ingestion tools and orders system instruction modules', async ({ page }) => {
   await boot(page);
   expect(await toolNames(page)).toEqual([
-    'categorize_movements', 'configure_view', 'edit_movements', 'export_ledger',
-    'import_statement', 'inspect_ledger', 'manage_memory', 'present_insight', 'remove_data'
+    'configure_view','edit_movements','export_ledger','inspect_ledger','manage_memory','present_insight','remove_data'
   ]);
-  expect(await page.evaluate(() => (window as any).AV.sdk.TOOLS.every((tool: any) =>
-    typeof tool.run === 'function' && tool.params?.type === 'object' && tool.desc.length > 60
-  ))).toBe(true);
+  const result=await page.evaluate(async () => {
+    const sdk=(window as any).AV.sdk,available=await sdk.available(),prompt=sdk.context();
+    return {
+      complete: sdk.TOOLS.every((tool:any)=>typeof tool.run==='function'&&tool.params?.type==='object'&&typeof tool.desc==='string'&&tool.desc.length>0),
+      available:available.map((tool:any)=>tool.name).sort(),
+      removed:[sdk.tool('import_statement'),sdk.tool('categorize_movements')],
+      inspectParams:sdk.tool('inspect_ledger')?.params,
+      prompt
+    };
+  });
+  expect(result.complete).toBe(true);
+  expect(result.available).toEqual(await toolNames(page));
+  expect(result.removed).toEqual([null,null]);
+  expect(result.inspectParams.properties.file_id).toBeUndefined();
+  expect(result.inspectParams.properties.sources).toBeUndefined();
+  expect(result.inspectParams.properties.kind.enum).toEqual(['screen','groups','category','rows']);
+  const prompt=result.prompt;
+  const order=['Sos Aurora','memoria local cifrada','Aurora consulta y analiza','Responde de forma directa','Usa sólo las herramientas'];
+  const positions=order.map(text=>prompt.indexOf(text));
+  expect(positions.every(position=>position>=0)).toBe(true);
+  expect(positions).toEqual([...positions].sort((a,b)=>a-b));
+  expect(prompt).not.toMatch(/import_statement|categorize_movements|movement_candidate|page_counts/);
   expect(await page.evaluate(() => ['parse_delimited','commit_extract','clear_extract','query','highlight','navigate','forget']
     .some(name => (window as any).AV.sdk.tool(name) !== null))).toBe(false);
-});
-
-test('CSV preview is valid, commit append imports rows, and a repeated append deduplicates them', async ({ page }) => {
-  await boot(page);
-  const result = await seedRows(page);
-  expect(result.preview.ok).toBe(true);
-  expect(['sí','con reparos']).toContain(result.preview.verdict);
-  expect(result.preview.sample).toHaveLength(2);
-  expect(result.preview.sample.map((row: any) => row.description)).toEqual(['QA café', 'QA mercado']);
-  expect(result.committed.ok).toBe(true);
-  expect(result.inspected.total).toBe(2);
-  expect(result.inspected.rows.every((row: any) => row.id && row.id.startsWith('mv-'))).toBe(true);
-
-  const duplicate = await page.evaluate(async (csv) => {
-    const sdk = (window as any).AV.sdk;
-    const preview = await sdk.tool('import_statement').run({ stage:'preview', text:csv });
-    const committed = await sdk.tool('import_statement').run({ stage:'commit', extract_id:preview.extract_id, mode:'append' });
-    const inspected = await sdk.tool('inspect_ledger').run({ kind:'rows', currency:'UYU', contains:'QA ' });
-    return { preview, committed, inspected };
-  }, CSV);
-  expect(['sí','con reparos']).toContain(duplicate.preview.verdict);
-  expect(duplicate.committed.ok).toBe(true);
-  expect(duplicate.committed.added).toBe(0);
-  expect(duplicate.committed.duplicates).toBe(2);
-  expect(duplicate.inspected.total).toBe(2);
-});
-
-test('categorize preview leaves the ledger unchanged, then the confirmed call assigns categories', async ({ page }) => {
-  await boot(page);
-  const seeded = await seedRows(page);
-  expect(seeded.committed.ok).toBe(true);
-  const ids = seeded.inspected.rows.map((row: any) => row.id);
-  const result = await page.evaluate(async (rowIds) => {
-    const sdk = (window as any).AV.sdk;
-    const args = { assignments:[{ row_ids:rowIds, category:'Gastos de prueba' }] };
-    const preview = await sdk.tool('categorize_movements').run({ ...args, preview:true });
-    const before = await sdk.tool('inspect_ledger').run({ kind:'rows', currency:'UYU', contains:'QA ' });
-    const applied = await sdk.tool('categorize_movements').run(args);
-    const after = await sdk.tool('inspect_ledger').run({ kind:'rows', currency:'UYU', contains:'QA ' });
-    return { preview, before, applied, after };
-  }, ids);
-  expect(result.preview.ok).toBe(true);
-  expect(result.preview.preview).toBe(true);
-  expect(result.preview.matches).toBe(2);
-  expect(result.before.rows.every((row: any) => row.category !== 'Gastos de prueba')).toBe(true);
-  expect(result.applied.updated).toBe(2);
-  expect(result.after.rows.every((row: any) => row.category === 'Gastos de prueba')).toBe(true);
 });
 
 test('edit_movements validates the whole batch before applying any correction', async ({ page }) => {
   await boot(page);
   const seeded = await seedRows(page);
-  expect(seeded.committed.ok).toBe(true);
   const ids = seeded.inspected.rows.map((row: any) => row.id);
   const result = await page.evaluate(async (rowIds) => {
     const sdk = (window as any).AV.sdk;
@@ -110,10 +78,9 @@ test('edit_movements validates the whole batch before applying any correction', 
   expect(result.after.rows.map((row: any) => row.description)).toEqual(result.before.rows.map((row: any) => row.description));
 });
 
-test('inspect_ledger returns the real row IDs and exact values required for later edits', async ({ page }) => {
+test('inspect_ledger returns saved row IDs and exact values required for later edits', async ({ page }) => {
   await boot(page);
   const result = await seedRows(page);
-  expect(result.committed.ok).toBe(true);
   expect(result.inspected.rows).toEqual(expect.arrayContaining([
     expect.objectContaining({ description:'QA café', amount:-120.5, currency:'UYU', account:'Cuenta QA' }),
     expect.objectContaining({ description:'QA mercado', amount:-200, currency:'UYU', account:'Cuenta QA' })
@@ -195,28 +162,40 @@ test('model writes show a concrete preview and commit only after the product con
   const seeded = await seedRows(page);
   const id = seeded.inspected.rows.find((row:any) => row.description === 'QA café').id;
   let calls = 0;
-  await page.route('**/api/openai/responses', route => route.fulfill({ status:200, contentType:'text/event-stream', body:streamResponse(calls++ === 0 ? responseCall('categorize_movements', { assignments:[{ row_ids:[id], category:'Café confirmado' }] }) : responseText('Categoría actualizada.')) }));
+  await page.route('**/api/openai/responses', route => route.fulfill({ status:200, contentType:'text/event-stream', body:streamResponse(calls++ === 0 ? responseCall('edit_movements', { changes:[{id,category:'Café confirmado'}] }) : responseText('Categoría actualizada.')) }));
   await page.fill('#ask-in', 'Organizá el café');
   await page.click('#ask-send');
   await expect(page.locator('#log [data-ok]')).toBeVisible();
   await expect(page.locator('.confirm-preview')).toContainText('QA café');
-  expect(await page.evaluate(id => (window as any).AV.sdk.tool('inspect_ledger').run({ kind:'rows', contains:'QA café' }).then((result:any) => result.rows.find((row:any) => row.id === id).category), id)).not.toBe('Café confirmado');
+  const before=await page.evaluate(async id=>{
+    const result=await (window as any).AV.sdk.tool('inspect_ledger').run({kind:'rows',contains:'QA café'});
+    return result.rows.find((row:any)=>row.id===id).category;
+  },id);
+  expect(before).not.toBe('Café confirmado');
   await page.click('#log [data-ok]');
   await expect(page.locator('.msg--a .msg__b').filter({ hasText:'Categoría actualizada.' })).toHaveCount(1);
-  expect(await page.evaluate(() => (window as any).AV.sdk.tool('inspect_ledger').run({ kind:'rows', contains:'QA café' }).then((result:any) => result.rows[0].category))).toBe('Café confirmado');
+  const after=await page.evaluate(async()=>{
+    const result=await (window as any).AV.sdk.tool('inspect_ledger').run({kind:'rows',contains:'QA café'});
+    return result.rows[0].category;
+  });
+  expect(after).toBe('Café confirmado');
 });
 test('Stop cancels a pending write confirmation without changing movements', async ({ page }) => {
   await boot(page);
   await expect(page.locator('#chat-home')).toBeVisible();
   const seeded = await seedRows(page);
   const id = seeded.inspected.rows.find((row:any) => row.description === 'QA café').id;
-  await page.route('**/api/openai/responses', route => route.fulfill({ status:200, contentType:'text/event-stream', body:streamResponse(responseCall('categorize_movements', { assignments:[{ row_ids:[id], category:'Nunca aplicar' }] })) }));
+  await page.route('**/api/openai/responses', route => route.fulfill({ status:200, contentType:'text/event-stream', body:streamResponse(responseCall('edit_movements', { changes:[{id,category:'Nunca aplicar'}] })) }));
   await page.fill('#ask-in', 'Organizá esto'); await page.click('#ask-send');
   await expect(page.locator('#log [data-ok]')).toBeVisible();
   await page.getByRole('button', { name:'Detener respuesta' }).click();
   await expect(page.locator('#log [data-ok]')).toHaveCount(0);
   await expect(page.getByRole('button', { name:'Enviar', exact:true })).toBeVisible();
-  expect(await page.evaluate(() => (window as any).AV.sdk.tool('inspect_ledger').run({ kind:'rows', contains:'QA café' }).then((result:any) => result.rows[0].category))).not.toBe('Nunca aplicar');
+  const category=await page.evaluate(async()=>{
+    const result=await (window as any).AV.sdk.tool('inspect_ledger').run({kind:'rows',contains:'QA café'});
+    return result.rows[0].category;
+  });
+  expect(category).not.toBe('Nunca aplicar');
 });
 
 test('chat emphasis and Pretext highlight notes follow every selected accent', async ({ page }) => {

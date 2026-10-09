@@ -43,26 +43,31 @@ const kb = (/** @type {number} */ n) => (n < 1024 ? n + ' B' : Math.round(n / 10
  */
 async function attach(list){
   const files = Array.from(list || []);
+  log('attach', 'start count=' + files.length);
   const refused = [];
   let added = 0;
   for(const f of files){
     let bytes;
     try { bytes = new Uint8Array(await f.arrayBuffer()); }
     catch {
+      log('attach', 'read failed type=' + (f.type || 'unknown') + ' size=' + (f.size || 0));
       refused.push({ name: f.name, why: 'no se pudo abrir' });
       continue;
     }
     let s;
     try { s = stage(f.name, bytes); }
     catch(e){
+      log('attach', 'stage threw type=' + (f.type || 'unknown') + ' size=' + bytes.length + ' error=' + (e && e.name || 'Error'));
       refused.push({ name: f.name, why: e && e.message ? e.message : 'no se pudo adjuntar' });
       continue;
     }
     if(!s.ok){
+      log('attach', 'stage refused type=' + (f.type || 'unknown') + ' size=' + bytes.length + ' reason=' + (s.reason || 'unknown'));
       refused.push({ name: f.name, why: s.reason_es || 'no sé leer ese formato' });
       continue;
     }
     items.push({ file_id: s.file_id, name: s.name, size: s.size, kind: s.kind });
+    log('attach', 'staged kind=' + s.kind + ' bytes=' + bytes.length);
     added++;
   }
   render();
@@ -74,8 +79,7 @@ async function attach(list){
     push('msg--sys', 'Sistema', refused.map(r =>
       '<b>' + esc(r.name) + '</b>: ' + esc(r.why)).join('<br>'));
   }
-  if(added) log('attach', added + ' archivo(s) adjunto(s)');
-  if(refused.length) log('attach', refused.length + ' rechazo(s)');
+  log('attach', 'complete added=' + added + ' refused=' + refused.length);
   return { ok: added > 0, added, refused };
 }
 
@@ -172,10 +176,12 @@ function acceptSync(){
 
 /** A dropped file is an instruction to read it, sent through the composer. */
 async function drop(files){
+  log('attach', 'drop received');
   const result = await attach(files);
   if(result.added){
     const form = $('#ask');
-    if(form) form.requestSubmit();
+    if(form){ log('attach', 'drop submit'); form.requestSubmit(); }
+    else log('attach', 'drop submit failed: composer missing');
   }
   return result;
 }
@@ -194,7 +200,9 @@ function wire(){
   const panel = $('#console');
   if(clip && input) clip.addEventListener('click', () => input.click());
   if(input) input.addEventListener('change', e => {
-    if(e.target.files && e.target.files.length) attach(e.target.files);
+    const files = e.target.files;
+    log('attach', 'picker change count=' + (files?.length || 0));
+    if(files && files.length) void attach(files);
     e.target.value = '';
   });
 
@@ -225,6 +233,7 @@ function wire(){
     panel.dataset.drop = 'false';
     const files = e.dataTransfer && e.dataTransfer.files;
     if(!files || !files.length) return;
+    log('attach', 'chat drop count=' + files.length);
     /* A drop is an instruction, not an attachment.
      * ------------------------------------------------------------
      * This handler used to stop at `attach(files)`, which staged the

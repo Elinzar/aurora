@@ -55,9 +55,10 @@
       <div class="topbar__spacer"></div>
       <div class="seg" role="group" aria-label="Período" id="seg-period">
         <button type="button" data-days="7">7 D</button>
-        <button type="button" data-days="30" aria-pressed="true">30 D</button>
+        <button type="button" data-days="30">30 D</button>
         <button type="button" data-days="90">90 D</button>
-        <button type="button" data-days="150">5 M</button>
+        <button type="button" data-days="150" aria-pressed="true">5 M</button>
+        <button type="button" id="btn-period-custom" aria-pressed="false" aria-haspopup="dialog">Rango</button>
       </div>
       <div class="curtoggle" role="group" aria-label="Moneda" id="seg-cur">
         <button type="button" data-cur="UYU" aria-pressed="true">UYU</button>
@@ -78,7 +79,7 @@
     <section class="view" id="view-pulso" data-od-id="view-pulso" data-active="true" aria-label="Pulso">
       <div class="view__head">
         <span class="view__n">01 / PULSO</span><hr class="rule" style="flex:1">
-        <span class="micro" id="pulso-period-label">últimos 30 días</span>
+        <span class="micro" id="pulso-period-label">últimos cinco meses</span>
       </div>
 
       <!-- One object. The client opens this app once a day to find out how they
@@ -88,7 +89,7 @@
       <div class="answer" id="pulso-verdict" data-od-id="pulso-verdict" data-od-label="el veredicto · el número grande del período · cuánto gasté">
         <div class="answer__head" id="answer-head" data-od-id="answer-head" data-od-label="el encabezado del resultado · la fecha y la moneda">
         <div class="answer__top">
-          <span class="micro">Tu resultado · <span id="pulso-cur-label">pesos uruguayos</span> · <span id="pulso-days-label">30 días</span></span>
+          <span class="micro">Tu resultado · <span id="pulso-cur-label">pesos uruguayos</span> · <span id="pulso-days-label">cinco meses</span></span>
           <span class="answer__state" id="pulso-state" data-tone="neg">—</span>
         </div>
         <div class="verdict__fig"><span id="pulso-net">—</span><span class="verdict__cur" id="pulso-netcur">UYU</span></div>
@@ -211,7 +212,7 @@
       </div>
 
       <div class="stage" id="reg-density" data-od-id="reg-density" data-od-label="la densidad de gasto · el mapa de calor · en qué días gastaste">
-        <div class="stage__cap"><span class="micro">Densidad · 90 días</span><span class="stage__hint" id="reg-rangehint">arrastrá para acotar un rango</span></div>
+        <div class="stage__cap"><span class="micro" id="reg-density-label">Densidad · día · UYU</span><span class="stage__hint" id="reg-rangehint">arrastrá para acotar un rango</span></div>
         <canvas class="gl" id="stage-dens" role="img" aria-label="Histograma diario de movimientos"></canvas>
       </div>
 
@@ -292,6 +293,30 @@
   </aside>
 </div>
 
+<dialog class="period-dialog" id="period-dialog" aria-labelledby="period-title">
+  <form id="period-form">
+    <div class="period-dialog__head">
+      <div><span class="micro">AUDITORÍA</span><h2 id="period-title">Elegí un período</h2></div>
+      <button class="iconbtn" type="button" id="period-close" aria-label="Cerrar período">×</button>
+    </div>
+    <p class="period-dialog__intro">Podés revisar cualquier tramo del historial cargado.</p>
+    <div class="period-dialog__presets" aria-label="Períodos rápidos">
+      <button type="button" class="btn" data-period-preset="365">1 año</button>
+      <button type="button" class="btn" data-period-preset="1095">3 años</button>
+      <button type="button" class="btn" data-period-preset="all">Todo el historial</button>
+    </div>
+    <div class="period-dialog__dates">
+      <label class="field"><span>Desde</span><input id="period-from" type="date" required></label>
+      <label class="field"><span>Hasta</span><input id="period-to" type="date" required></label>
+    </div>
+    <p class="period-dialog__error" id="period-error" role="alert"></p>
+    <div class="period-dialog__actions">
+      <button class="link" type="button" id="period-cancel">Cancelar</button>
+      <button class="btn btn--primary" type="submit">Aplicar período</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="drawer__scrim" id="intake-scrim"></div>
 
 <!-- ============================ INGESTA ============================ -->
@@ -311,7 +336,7 @@
         <div class="drop" id="umbral-drop" data-od-id="umbral-drop" tabindex="0" role="button" aria-label="Elegir archivo de extracto" data-od-label="dónde cargo el archivo · elegir archivo · subir el extracto · reemplazar archivo">
           <span class="micro">Arrastrá tu archivo acá</span>
           <button class="btn btn--primary" type="button" id="btn-file">Elegir archivo</button>
-          <span class="note" style="text-align:center;max-width:34ch">CSV/TXT, Excel, PDF o imagen (JPG/PNG). Leo sus hojas y páginas.</span>
+        <span class="note" style="text-align:center;max-width:34ch">TXT/CSV, Excel, PDF o imagen (JPG/PNG). Podés elegir varios; los leo y cargo juntos.</span>
         </div>
         <div class="stack" style="margin-top:16px;align-items:flex-start">
           <button class="link" type="button" id="btn-demo">Cargar un extracto de demostración</button>
@@ -332,6 +357,11 @@
           <button class="link" type="button" id="btn-replace" data-od-id="umbral-replace" data-od-label="reemplazar el extracto · cambiar de archivo">Reemplazar</button>
         </div>
       </div>
+
+      <div class="readout" id="umbral-ingesta" hidden>
+        <dl><dt>Ingesta</dt><dd id="umbral-ingesta-estado">—</dd></dl>
+        <ul class="ingesta" id="umbral-ingesta-lista"></ul>
+      </div>
     </div>
 
     <div id="umbral-spec">
@@ -339,7 +369,7 @@
       <hr class="rule">
       <div style="padding:20px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:30px 1fr;gap:18px">
         <span class="num" style="font-size:11px;color:var(--muted)">01</span>
-        <p style="font-size:14px">Leo CSV, Excel, PDF o imagen tal como los entrega tu banco. Detecto columnas, hojas y páginas; no tenés que rearmarlos.</p>
+      <p style="font-size:14px">Leo TXT/CSV, Excel, PDF o imagen tal como los entrega tu banco. Detecto columnas, hojas y páginas; no tenés que rearmarlos.</p>
       </div>
       <div style="padding:20px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:30px 1fr;gap:18px">
         <span class="num" style="font-size:11px;color:var(--muted)">02</span>
@@ -372,7 +402,7 @@
      opened the dialog, saw nothing that looked like their statement, and
      concluded the file was missing. A hardcoded copy of a list that lives in
      a module is the same defect twice. -->
-<input type="file" id="file" hidden>
+<input type="file" id="file" multiple hidden>
 <!-- The agent's own door into the same pipeline `pick_statements` uses. -->
 <input type="file" id="ask-file" multiple hidden>
 <div class="settings" id="settings" data-od-id="settings" data-open="false" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -385,7 +415,7 @@
     </div>
     <div id="set-body"></div>
     <div class="settings__foot">
-      <p class="note">El extracto se procesa entero en tu navegador. Ning&uacute;n archivo sale de este dispositivo.</p>
+      <p class="note">Los archivos se leen en este dispositivo. Al usar ChatGPT, se envían los datos necesarios para leer, categorizar y analizar el extracto.</p>
     </div>
   </div>
 </div>

@@ -26,6 +26,12 @@ AV_PORT=4399 deno task app
 AV_LIVE_DOCUMENTS=1 AV_DOCUMENT_HOST=http://127.0.0.1:4399 npx playwright test --config playwright.aurora.config.ts e2e-aurora/document-vision-live.spec.ts -g "sent with no user text"
 ```
 
+The three-year first-pass matrix contains ten unrelated synthetic bank layouts and negative artifacts. Run all cases with parallel browser workers by setting `AV_DOCUMENT_WORKERS` (1–8; default 1), for example:
+
+```sh
+AV_DOCUMENT_WORKERS=4 deno task verify:first-pass --live
+```
+
 Development testing requires installed Playwright (`npm install` and its WebKit browser). If using a custom WebKit launcher, set `AV_WEBKIT_EXECUTABLE` to its absolute path. The harness starts and stops its own Deno host on an available loopback port, isolates ledger/history in an encrypted browser vault, and hashes all three input files before/after. Existing native credentials serve inference; tests never overwrite the user's saved ledger or history. The desktop runtime remains self-contained Deno; Playwright is development tooling only.
 
 Checks cover every date, amount, account currency, running balance and description against the canonical ledger; original UYU values; rejection of wrong sign inversion; encrypted reload; CSV export with cents; exact-row removal. Live checks send CSV, workbook and PDF fixtures through chat, verify every imported row, and test attachment-only sends across JPEG, CSV, workbook and PDF without a user prompt or visible approval step.

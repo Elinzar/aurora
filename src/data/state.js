@@ -5,7 +5,7 @@ import { day0 } from '../format.js';
 /* ================================================================
    7 · STATE
    ================================================================ */
-const TX = { txns:[], loaded:false, source:'', demo:false, cur:'UYU', days:30, view:'pulso' };
+const TX = { txns:[], loaded:false, source:'', demo:false, cur:'UYU', days:150, range:null, rangePreset:'150', view:'pulso' };
 TX.today = day0(new Date());
 TX.accounts = [];
 TX.currencies = [];

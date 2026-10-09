@@ -120,6 +120,10 @@ function hold(input){
 
 /** @param {string} id */
 function get(id){ return PENDING.get(id) || null; }
+function pendingForFile(file_id){
+  const pending=[...PENDING.values()].reverse().find(item=>item.file_id===file_id&&item.sourceCoverage?.requires_more_pages===true);
+  return pending||null;
+}
 /** @param {string} id */
 function take(id){
   const x = PENDING.get(id);
@@ -283,7 +287,7 @@ function factsOf(id){
   return { rows: 0, accounts: [], currencies: [], span: 0, duplicates: 0, incomeRows: 0, incomeTotal: 0, spendTotal: 0, issues };
 }
 
-export { MAPPINGS, PENDING, banks, committed, dataRows, drop, factsOf, forget, get, history, hold, mappingOf, remember, restoreHistory, restoreMaps, rowsOf, take };
+export { MAPPINGS, PENDING, banks, committed, dataRows, drop, factsOf, forget, get, history, hold, mappingOf, pendingForFile, remember, restoreHistory, restoreMaps, rowsOf, take };
 
 export function reconcile(staged){
   if(!staged?.rows?.length || staged.profile?.map.balance === undefined) return null;

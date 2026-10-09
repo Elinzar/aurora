@@ -3,7 +3,7 @@ import { score } from '../resolve.js';
 import { go } from '../../app/nav.js';
 import { intakeOpen } from '../../app/intake.js';
 import { open as settingsOpen, SCHEMA, set_ } from '../../app/settings.js';
-import { setCurrency, setRange } from '../../app/wire.js';
+import { setCurrency, setDateRange, setRange } from '../../app/wire.js';
 import { TX } from '../../data/state.js';
 import { windowStart } from '../../data/analytics.js';
 import { daySpan, isoDay, norm } from '../../format.js';
@@ -292,9 +292,18 @@ function navigate(args){
  */
 function set_range(args){
   const raw = String((args && (args.days || args.range)) || '').toLowerCase();
-  const map = { '7':7, '7d':7, '7 d':7, '30':30, '30d':30, '30 d':30, '90':90, '90d':90, '90 d':90, '150':150, '5m':150, '5 m':150, '5 meses':150, 'cinco meses':150, 'mes':30, 'month':30 };
+  if(args?.start_date || args?.end_date){
+    if(!args.start_date || !args.end_date) return { ok:false, reason:'incomplete-range', reason_es:'Indicá fecha inicial y fecha final.' };
+    const result=setDateRange(args.start_date,args.end_date,'custom');
+    return result.ok?{...result,label:'rango personalizado',window:'custom',spanDays:result.days}:result;
+  }
+  if(['all','todo','historial'].includes(raw)){
+    const result=setRange('all');
+    return result.ok?{...result,label:'todo el historial',window:'all',spanDays:result.days}:result;
+  }
+  const map = { '7':7, '7d':7, '7 d':7, '30':30, '30d':30, '30 d':30, '90':90, '90d':90, '90 d':90, '150':150, '5m':150, '5 m':150, '5 meses':150, 'cinco meses':150, 'mes':30, 'month':30, '1y':365, '1 año':365, '1 ano':365, '3y':1095, '3 años':1095, '3 anos':1095 };
   const d = map[raw];
-  if(d === undefined) return { ok:false, reason:'unknown-range', available:['7','30','90','5m'] };
+  if(d === undefined) return { ok:false, reason:'unknown-range', available:['7','30','90','5m','1y','3y','all','start_date + end_date'] };
   const res = setRange(d);
   if(!res.ok) return res;
   /* `150` is the internal handle, not the window. Five calendar months run
@@ -305,7 +314,7 @@ function set_range(args){
   const from = windowStart(d, TX.today);
   const to = TX.today;
   return Object.assign({}, res, {
-    label: d === 150 ? 'cinco meses' : d + ' días',
+    label: d === 150 ? 'cinco meses' : d === 365 ? 'un año' : d === 1095 ? 'tres años' : d + ' días',
     from: isoDay(from), to: isoDay(to),
     spanDays: daySpan(from, to) + 1,
     /* `days` is the LENGTH OF THE WINDOW, whatever the window is. It used to

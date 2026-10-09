@@ -37,8 +37,12 @@
 @media (max-width: 700px){
   :root{ --gut: 20px; }
   .verdict__fig{ font-size: clamp(40px, 13vw, 66px); }
-  .topbar{ gap: 10px; padding: 0 20px; }
+  /* Period, currency and source controls need to remain visible on a narrow
+     window. Let the currency row flow under the period instead of making the
+     main column scroll sideways to reach it. */
+  .topbar{ height:auto; min-height:54px; flex-wrap:wrap; align-content:center; gap:6px; padding:8px 12px; }
   .topbar__title{ display:none; }
+  .topbar__spacer{ display:none; }
   .ins__row{ grid-template-columns: 26px minmax(0,1fr); }
   .ins__act{ grid-column: 2; margin-top: 10px; }
   .answer__top{ gap: 10px; }

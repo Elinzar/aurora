@@ -4,6 +4,13 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const at = Deno.args.indexOf('--fixtures');
 const synthetic=Deno.args.includes('--synthetic');
 const firstPass=Deno.args.includes('--first-pass');
+const workerValue=Number(Deno.env.get('AV_DOCUMENT_WORKERS')||'1');
+const requestedWorkers=Number.isFinite(workerValue)?Math.max(1,Math.min(8,Math.floor(workerValue)||1)):1;
+// All pages talk to one host-side vault. Parallel browser workers would race
+// on persistent ledger state, so keep this process serial until workers get
+// isolated host/profile pairs of their own.
+const workers=1;
+if(requestedWorkers!==workers) console.log('Document verification uses one worker because all pages share one isolated host vault.');
 if(!synthetic && !firstPass && (at < 0 || !Deno.args[at + 1])) throw new Error('Usage: deno task verify:documents --fixtures /path/to/accounting-test-data [--live], deno task verify:documents --synthetic --live, or deno task verify:first-pass --live');
 const fixtures = firstPass?join(ROOT,'e2e-aurora/fixtures/agent-first-pass'):synthetic?'':resolve(Deno.args[at + 1]);
 const firstPassManifest=firstPass?JSON.parse(await Deno.readTextFile(join(fixtures,'manifest.json'))):null;
@@ -17,11 +24,20 @@ const port = listener.addr.port; listener.close();
 const origin = 'http://127.0.0.1:' + port;
 const temporary = await Deno.makeTempDir({ prefix:'aurora-documents-' });
 const artifacts = await Deno.makeTempDir({ prefix:'aurora-document-results-' });
+const profileId='verify-'+crypto.randomUUID();
+/* El libro y el perfil de datos quedan aislados por `AV_DATA_PROFILE`: la
+   verificación nunca toca los movimientos de la persona. La sesión, en
+   cambio, se comparte con la app a propósito. Copiada, el host aislado no
+   puede refrescar el token vencido (la clave del keyring no está disponible
+   en un proceso sin sesión de escritorio) y además arriesga consumir un
+   refresh token de un solo uso que la app necesita. Compartida, el bloqueo
+   de sesión coordina a los dos procesos y el refresco se escribe donde la
+   app lo lee. */
 const config = join(temporary,'playwright.config.ts');
 const browserName = Deno.env.get('AV_BROWSER') || 'webkit';
 const executablePath = Deno.env.get(browserName === 'chromium' ? 'AV_CHROMIUM_EXECUTABLE' : 'AV_WEBKIT_EXECUTABLE');
-await Deno.writeTextFile(config, `export default { testDir:${JSON.stringify(join(ROOT,'e2e-aurora'))}, outputDir:${JSON.stringify(artifacts)}, timeout:90000, expect:{timeout:15000}, workers:1, use:{browserName:${JSON.stringify(browserName)},${executablePath ? 'launchOptions:{executablePath:' + JSON.stringify(executablePath) + '},' : ''}} };`);
-const server = new Deno.Command(Deno.execPath(), { cwd:ROOT, args:['task','app'],env:{AV_PORT:String(port),AV_MODE:'development',AV_DEMO:'0'},stdout:'null',stderr:'null' }).spawn();
+await Deno.writeTextFile(config, `export default { testDir:${JSON.stringify(join(ROOT,'e2e-aurora'))}, outputDir:${JSON.stringify(artifacts)}, timeout:90000, expect:{timeout:15000}, fullyParallel:true, workers:${workers}, use:{browserName:${JSON.stringify(browserName)},${executablePath ? 'launchOptions:{executablePath:' + JSON.stringify(executablePath) + '},' : ''}} };`);
+const server = new Deno.Command(Deno.execPath(), { cwd:ROOT, args:['task','app'],env:{AV_PORT:String(port),AV_MODE:'development',AV_DEMO:'0',AV_DATA_PROFILE:profileId},stdout:'null',stderr:'null' }).spawn();
 let code = 1, exited = false;
 server.status.then(() => { exited = true; });
 try {
