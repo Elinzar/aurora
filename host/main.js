@@ -15,6 +15,7 @@
 import { bindAll } from "./bindings.js";
 import { handler } from "./lib/serve.js";
 import { openUrl } from "./lib/open-url.js";
+import { darkTitleBar } from "./lib/titlebar.js";
 
 /* `Deno.serve` with no port reads DENO_SERVE_ADDRESS, which the desktop
    runtime sets to the loopback address the window is already pointed at.
@@ -32,6 +33,10 @@ const addr = /** @type {{hostname?: string, port: number}} */ (
   /** @type {unknown} */ (server.addr)
 );
 const origin = `http://${addr.hostname || "127.0.0.1"}:${addr.port}`;
+
+/* One title, two readers: the window is constructed with it, and the dark
+   title bar finds the window by it. A second copy would be a second fact. */
+const WINDOW_TITLE = "Aurora Agente Personal Financiero";
 
 /* `Deno.BrowserWindow` exists only under `deno desktop`. Under plain
    `deno run` (which is what `deno task app` is) it is `undefined`, and
@@ -124,7 +129,7 @@ if (hasWindow) {
      and navigates it at our handler. Constructing a second one opens a new
      window, so this is written once and never in a loop. */
   const win = new Deno.BrowserWindow({
-    title: "Aurora Agente Personal Financiero",
+    title: WINDOW_TITLE,
     width: 1440,
     height: 940,
     /* No minimum is set because Deno 2.9.7's BrowserWindowOptions has no
@@ -135,6 +140,20 @@ if (hasWindow) {
   });
 
   bindAll(win);
+
+  /* Windows draws the caption light unless the app asks for dark, which on a
+     dark instrument is a white strip along the top of the window. Asking is a
+     foreign function call: no process, nothing to hide. */
+  if (Deno.build.os === "windows") {
+    const dark = () => darkTitleBar(WINDOW_TITLE);
+    const first = dark();
+    await bootLog(
+      `titlebar dark=${first.dark} chrome=${first.chrome}${first.reason ? " " + first.reason : ""}`,
+    );
+    /* The caption can keep the light paint until the window gets an event, and
+       its first load is that event. */
+    win.addEventListener("load", dark);
+  }
 
   /* ---------------------------------------------------- navigate ---
      ONCE. The previous version navigated from inside a `load` listener,

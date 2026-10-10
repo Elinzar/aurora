@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="840" viewBox="0 0 1600 840"><defs><filter id="grey"><feColorMatrix type="saturate" values="0"/></filter></defs><rect width="1600" height="840" fill="#f7f7f4"/><text x="60" y="78" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="40" font-weight="700" fill="#161616">Aurora Veil · conceptos de marca</text><text x="60" y="116" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" fill="#6b6b6b">Instrumento financiero personal. Negro sobre blanco, sin color todavía: el color debate el gusto antes de que la forma esté decidida.</text><rect x="60" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Halo con su punto" viewBox="0 0 256 256" x="90" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet">
+  <title>El halo que señala</title>
+  <!-- Anillo de peso 26 —exterior 93, interior 67— y un punto sobre el propio
+       anillo, abajo. Centro 128,126. El anillo va entero: una abertura lo
+       volvería un indicador de carga, y esto no carga nada, rodea. El punto
+       es el lugar al que rodea, que es la firma de la aplicación. -->
+  <path fill="#000" fill-rule="evenodd" d="M128 33 a93 93 0 1 0 0 186 a93 93 0 1 0 0 -186 Z
+           M128 59 a67 67 0 1 0 0 134 a67 67 0 1 0 0 -134 Z"/>
+  <circle cx="128" cy="206" r="18" fill="#000"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Halo con su punto" viewBox="0 0 256 256" x="90" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+  <title>El halo que señala</title>
+  <!-- Anillo de peso 26 —exterior 93, interior 67— y un punto sobre el propio
+       anillo, abajo. Centro 128,126. El anillo va entero: una abertura lo
+       volvería un indicador de carga, y esto no carga nada, rodea. El punto
+       es el lugar al que rodea, que es la firma de la aplicación. -->
+  <path fill="#000" fill-rule="evenodd" d="M128 33 a93 93 0 1 0 0 186 a93 93 0 1 0 0 -186 Z
+           M128 59 a67 67 0 1 0 0 134 a67 67 0 1 0 0 -134 Z"/>
+  <circle cx="128" cy="206" r="18" fill="#000"/>
+</svg>
+</g><text x="122" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Halo con su punto" viewBox="0 0 256 256" x="180" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+  <title>El halo que señala</title>
+  <!-- Anillo de peso 26 —exterior 93, interior 67— y un punto sobre el propio
+       anillo, abajo. Centro 128,126. El anillo va entero: una abertura lo
+       volvería un indicador de carga, y esto no carga nada, rodea. El punto
+       es el lugar al que rodea, que es la firma de la aplicación. -->
+  <path fill="#000" fill-rule="evenodd" d="M128 33 a93 93 0 1 0 0 186 a93 93 0 1 0 0 -186 Z
+           M128 59 a67 67 0 1 0 0 134 a67 67 0 1 0 0 -134 Z"/>
+  <circle cx="128" cy="206" r="18" fill="#000"/>
+</svg>
+</g><text x="196" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Halo con su punto" viewBox="0 0 256 256" x="238" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+  <title>El halo que señala</title>
+  <!-- Anillo de peso 26 —exterior 93, interior 67— y un punto sobre el propio
+       anillo, abajo. Centro 128,126. El anillo va entero: una abertura lo
+       volvería un indicador de carga, y esto no carga nada, rodea. El punto
+       es el lugar al que rodea, que es la firma de la aplicación. -->
+  <path fill="#000" fill-rule="evenodd" d="M128 33 a93 93 0 1 0 0 186 a93 93 0 1 0 0 -186 Z
+           M128 59 a67 67 0 1 0 0 134 a67 67 0 1 0 0 -134 Z"/>
+  <circle cx="128" cy="206" r="18" fill="#000"/>
+</svg>
+</g><text x="246" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="90.0" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">A · El halo</text><text x="90.0" y="670" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">El anillo que rodea y señala, con su punto</text><text x="90.0" y="696" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">sobre el borde.</text><rect x="562.667" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#161616" stroke-width="2"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La letra A con dos renglones" viewBox="0 0 256 256" x="592.667" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet">
+  <title>La A de dos renglones</title>
+  <!-- Construida con geometría, sin tipografía. Vértice cortado de (122,40) a
+       (134,40); pies en (40,216) y (216,216); patas de 22 unidades de espesor
+       horizontal. El contador es un trapecio de (111,4,110) a (172,6,170) y
+       está partido por una barra de 12, así que son dos aberturas apiladas:
+       dos renglones dentro de la letra. La barra inferior es el travesaño. -->
+  <path fill="#000" fill-rule="evenodd" d="M122 40 L40 216 L216 216 L134 40 Z
+           M111.4 110 L144.6 110 L158.6 140 L97.4 140 Z
+           M97.4 152 L158.6 152 L172.6 170 L83.4 170 Z"/>
+  <rect x="83.4" y="170" width="89.2" height="26" fill="#000"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La letra A con dos renglones" viewBox="0 0 256 256" x="592.667" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+  <title>La A de dos renglones</title>
+  <!-- Construida con geometría, sin tipografía. Vértice cortado de (122,40) a
+       (134,40); pies en (40,216) y (216,216); patas de 22 unidades de espesor
+       horizontal. El contador es un trapecio de (111,4,110) a (172,6,170) y
+       está partido por una barra de 12, así que son dos aberturas apiladas:
+       dos renglones dentro de la letra. La barra inferior es el travesaño. -->
+  <path fill="#000" fill-rule="evenodd" d="M122 40 L40 216 L216 216 L134 40 Z
+           M111.4 110 L144.6 110 L158.6 140 L97.4 140 Z
+           M97.4 152 L158.6 152 L172.6 170 L83.4 170 Z"/>
+  <rect x="83.4" y="170" width="89.2" height="26" fill="#000"/>
+</svg>
+</g><text x="624.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La letra A con dos renglones" viewBox="0 0 256 256" x="682.667" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+  <title>La A de dos renglones</title>
+  <!-- Construida con geometría, sin tipografía. Vértice cortado de (122,40) a
+       (134,40); pies en (40,216) y (216,216); patas de 22 unidades de espesor
+       horizontal. El contador es un trapecio de (111,4,110) a (172,6,170) y
+       está partido por una barra de 12, así que son dos aberturas apiladas:
+       dos renglones dentro de la letra. La barra inferior es el travesaño. -->
+  <path fill="#000" fill-rule="evenodd" d="M122 40 L40 216 L216 216 L134 40 Z
+           M111.4 110 L144.6 110 L158.6 140 L97.4 140 Z
+           M97.4 152 L158.6 152 L172.6 170 L83.4 170 Z"/>
+  <rect x="83.4" y="170" width="89.2" height="26" fill="#000"/>
+</svg>
+</g><text x="698.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La letra A con dos renglones" viewBox="0 0 256 256" x="740.667" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+  <title>La A de dos renglones</title>
+  <!-- Construida con geometría, sin tipografía. Vértice cortado de (122,40) a
+       (134,40); pies en (40,216) y (216,216); patas de 22 unidades de espesor
+       horizontal. El contador es un trapecio de (111,4,110) a (172,6,170) y
+       está partido por una barra de 12, así que son dos aberturas apiladas:
+       dos renglones dentro de la letra. La barra inferior es el travesaño. -->
+  <path fill="#000" fill-rule="evenodd" d="M122 40 L40 216 L216 216 L134 40 Z
+           M111.4 110 L144.6 110 L158.6 140 L97.4 140 Z
+           M97.4 152 L158.6 152 L172.6 170 L83.4 170 Z"/>
+  <rect x="83.4" y="170" width="89.2" height="26" fill="#000"/>
+</svg>
+</g><text x="748.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="592.6666666666667" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">B · La A de dos renglones</text><text x="592.6666666666667" y="664" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#161616" letter-spacing="1.5">RECOMMENDED</text><text x="592.6666666666667" y="698" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">La inicial construida, con el contador</text><text x="592.6666666666667" y="724" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">partido en dos renglones: el registro.</text><rect x="1065.33" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La cortina que se levanta" viewBox="0 0 256 256" x="1095.33" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet">
+  <title>La cortina que se levanta</title>
+  <!-- Un paño colgado de su barra. El paño va de x=36 a x=220, cuelga desde
+       y=68 y su borde inferior son tres ondas de 61,33 de ancho: cada curva
+       cuadrática lleva su control 48 abajo, así que baja unos 24. La barra es
+       más ancha que el paño (de 28 a 228), como una barra de verdad. -->
+  <rect x="28" y="58" width="200" height="10" rx="5" fill="#000"/>
+  <path fill="#000" d="M36 68 H220 V178 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 Z"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La cortina que se levanta" viewBox="0 0 256 256" x="1095.33" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+  <title>La cortina que se levanta</title>
+  <!-- Un paño colgado de su barra. El paño va de x=36 a x=220, cuelga desde
+       y=68 y su borde inferior son tres ondas de 61,33 de ancho: cada curva
+       cuadrática lleva su control 48 abajo, así que baja unos 24. La barra es
+       más ancha que el paño (de 28 a 228), como una barra de verdad. -->
+  <rect x="28" y="58" width="200" height="10" rx="5" fill="#000"/>
+  <path fill="#000" d="M36 68 H220 V178 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 Z"/>
+</svg>
+</g><text x="1127.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La cortina que se levanta" viewBox="0 0 256 256" x="1185.33" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+  <title>La cortina que se levanta</title>
+  <!-- Un paño colgado de su barra. El paño va de x=36 a x=220, cuelga desde
+       y=68 y su borde inferior son tres ondas de 61,33 de ancho: cada curva
+       cuadrática lleva su control 48 abajo, así que baja unos 24. La barra es
+       más ancha que el paño (de 28 a 228), como una barra de verdad. -->
+  <rect x="28" y="58" width="200" height="10" rx="5" fill="#000"/>
+  <path fill="#000" d="M36 68 H220 V178 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 Z"/>
+</svg>
+</g><text x="1201.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La cortina que se levanta" viewBox="0 0 256 256" x="1243.33" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+  <title>La cortina que se levanta</title>
+  <!-- Un paño colgado de su barra. El paño va de x=36 a x=220, cuelga desde
+       y=68 y su borde inferior son tres ondas de 61,33 de ancho: cada curva
+       cuadrática lleva su control 48 abajo, así que baja unos 24. La barra es
+       más ancha que el paño (de 28 a 228), como una barra de verdad. -->
+  <rect x="28" y="58" width="200" height="10" rx="5" fill="#000"/>
+  <path fill="#000" d="M36 68 H220 V178 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 q -30.67 48 -61.33 0 Z"/>
+</svg>
+</g><text x="1251.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="1095.3333333333335" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">C · La cortina</text><text x="1095.3333333333335" y="670" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">El velo colgado de su barra, con el borde</text><text x="1095.3333333333335" y="696" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">inferior en ondas de luz.</text></svg>
