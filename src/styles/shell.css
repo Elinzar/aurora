@@ -23,6 +23,11 @@
   clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
 }
 .rail__mark svg{ width: 22px; height: 22px; display: block; }
+
+/* El SVG que guarda el degradado de la marca es sólo un depósito: va fuera del
+   flujo. En línea, aunque mida 0×0, crea un renglón vacío del alto de la línea
+   y empuja la grilla entera hacia abajo. Medido: la grilla arrancaba en y=23. */
+svg.brand-defs{ display: block; width: 0; height: 0; }
 .rail__btn{
   width: 46px; height: 46px; display: grid; place-items: center; position: relative;
   background: none; border: 0; cursor: pointer; color: var(--muted);
