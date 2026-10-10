@@ -100,6 +100,11 @@ try {
     "vendor",
     "--include",
     "shared",
+    /* El icono del ejecutable. Windows lo muestra en el Explorador, en el menú
+       de inicio y en la barra de tareas, y lo lee del archivo, no de la
+       ventana: sin esto, el ejecutable sale sin icono propio. */
+    "--icon",
+    "assets/brand/app-icon.ico",
   ];
   if (target) args.push("--target", target);
   args.push("--output", stagedOutput, "host/main.js");
