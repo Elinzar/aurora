@@ -43,6 +43,7 @@ const fail = (msg, extra = {}) => ({ ok: false, reason: msg, ...extra });
    of them, two of them without chunking, which is the version that throws on a
    statement bigger than the test fixtures. */
 import { b64 } from "../shared/bytes.js";
+import { startWindowDrag } from "./lib/window-frame.js";
 
 /**
  * @param {any} bytes
@@ -334,6 +335,52 @@ export function bindAll(win) {
     if(PRIVATE.has(name)) continue;
     win.bind(name, (args) => fn(args || {}));
   }
+}
+
+/**
+ * The window's own controls, when there is a window to control.
+ *
+ * These are not in `HANDLERS`, because a headless `deno task app` has no
+ * window to move. The page asks `window_controls` before it draws a frame of
+ * its own, and over HTTP that question has no answer — which is the correct
+ * answer, and the reason this needs no flag anywhere: one question, two
+ * transports.
+ *
+ * `maximize` has no counterpart in Deno 2.9.7 — there is no `unmaximize` and
+ * no `isMaximized` — so the toggle is remembered here and the restore falls
+ * back to the size the window was opened with. A window dragged somewhere
+ * else comes back where it started, which is a wart worth naming.
+ *
+ * @param {any} win
+ * @param {string} title
+ */
+export function bindWindow(win, title) {
+  /** @param {(args:any)=>any} fn */
+  const safe = (fn) => (/** @type {any} */ args) => {
+    try {
+      return fn(args || {}) || { ok: true };
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  };
+  let maximized = false;
+  win.bind("window_controls", () => ({ ok: true, frameless: true, os: Deno.build.os }));
+  win.bind("window_minimize", safe(() => { win.minimize(); return { ok: true }; }));
+  win.bind("window_maximize", safe(() => {
+    if (!maximized) { win.maximize(); maximized = true; }
+    else { win.setSize(1440, 940); win.setPosition(60, 60); maximized = false; }
+    return { ok: true, maximized };
+  }));
+  win.bind("window_close", safe(() => {
+    win.close();
+    /* The runtime refuses to destroy a window that still holds a surface —
+       "hiding window instead of destroying it" — and a close button that
+       hides is not a close button. The session is already on disk, so leaving
+       the process is safe. */
+    setTimeout(() => Deno.exit(0), 400);
+    return { ok: true };
+  }));
+  win.bind("window_drag", safe(() => startWindowDrag(title)));
 }
 
 /**

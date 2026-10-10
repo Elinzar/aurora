@@ -12,10 +12,10 @@
  * distributable.
  */
 
-import { bindAll } from "./bindings.js";
+import { bindAll, bindWindow } from "./bindings.js";
 import { handler } from "./lib/serve.js";
 import { openUrl } from "./lib/open-url.js";
-import { darkTitleBar } from "./lib/titlebar.js";
+
 
 /* `Deno.serve` with no port reads DENO_SERVE_ADDRESS, which the desktop
    runtime sets to the loopback address the window is already pointed at.
@@ -132,6 +132,10 @@ if (hasWindow) {
     title: WINDOW_TITLE,
     width: 1440,
     height: 940,
+    /* The app draws its own window bar, so the platform must not draw one
+       too: two title bars is a worse defect than a white one. macOS keeps
+       its frame — the traffic lights are better than a copy of them. */
+    frameless: Deno.build.os !== "darwin",
     /* No minimum is set because Deno 2.9.7's BrowserWindowOptions has no
        minimum-size field — every candidate name (minWidth, minInnerWidth,
        minSize, minimumSize, minWindowWidth) is rejected by `deno check`. The
@@ -140,29 +144,10 @@ if (hasWindow) {
   });
 
   bindAll(win);
-
-  /* Windows draws the caption light unless the app asks for dark, which on a
-     dark instrument is a white strip along the top of the window. Asking is a
-     foreign function call: no process, nothing to hide. */
-  if (Deno.build.os === "windows") {
-    /* The window's title reaches Windows a moment after the object exists,
-       and `FindWindowW` answers an empty handle until it does. Measured: 1.2.6
-       logged `dark=true` on its first attempt, and the same code logged
-       `ninguna ventana lleva ese título` in 1.2.7. Asking once is a race, so
-       ask again, and take the first answer that lands. */
-    const dark = () => darkTitleBar(WINDOW_TITLE);
-    let result = dark();
-    for (let attempt = 0; attempt < 6 && !result.dark; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      result = dark();
-    }
-    await bootLog(
-      `titlebar dark=${result.dark} chrome=${result.chrome}${result.reason ? " " + result.reason : ""}`,
-    );
-    /* The caption can keep the light paint until the window gets an event, and
-       its first load is that event. */
-    win.addEventListener("load", dark);
-  }
+  /* The window's own controls, and the drag that Windows runs for us. The
+     page asks `window_controls` before it draws a bar; over HTTP that name
+     does not exist, which is how the browser keeps the platform's frame. */
+  bindWindow(win, WINDOW_TITLE);
 
   /* ---------------------------------------------------- navigate ---
      ONCE. The previous version navigated from inside a `load` listener,

@@ -1,0 +1,50 @@
+/* ================================================================
+   LA BARRA DE LA VENTANA
+   ------------------------------------------------------------
+   Cuando el host no dibuja marco, el marco lo dibuja la página: una
+   franja de 34 px con la marca, el nombre y los tres controles, del
+   mismo color que el resto del instrumento.
+
+   `--wbar` es la única medida que cambia. En cero, la barra no ocupa
+   lugar y la grilla mide el alto completo: así el mismo archivo sirve
+   para la ventana con marco propio y para el navegador, sin una clase
+   distinta ni un caso aparte.
+   ================================================================ */
+
+:root{ --wbar: 0px; }
+body[data-frame="own"]{ --wbar: 34px; }
+
+.shell{ height: calc(100vh - var(--wbar)); margin-top: var(--wbar); }
+
+.wbar{
+  position: fixed; inset: 0 0 auto 0; z-index: 60;
+  height: var(--wbar); display: none; align-items: center; gap: 10px;
+  padding: 0 6px 0 12px;
+  background: var(--bg); border-bottom: var(--hair) solid var(--border);
+  color: var(--muted);
+  user-select: none;
+}
+body[data-frame="own"] .wbar{ display: flex; }
+
+.wbar__mark{ width: 19px; height: 19px; display: block; }
+.wbar__name{
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .18em;
+  color: var(--muted); text-transform: uppercase;
+}
+.wbar__spacer{ flex: 1; align-self: stretch; }
+
+.wbar__btn{
+  width: 36px; height: 26px; display: grid; place-items: center;
+  background: none; border: 0; cursor: pointer; color: var(--muted);
+}
+.wbar__btn:hover{ color: var(--fg); background: var(--surface); }
+.wbar__btn:focus-visible{ outline: var(--hair) solid var(--accent); outline-offset: -2px; }
+.wbar__btn svg{ width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.wbar__btn--close:hover{ color: var(--bg); background: #c8503f; }
+
+/* El gesto de arrastre es de Windows, por FFI. Esta regla es el intento
+   barato para los motores que sí entienden la propiedad: donde no se
+   entiende, no pasa nada. En Linux la ventana se mueve con Super y el
+   mouse, que es el gesto del propio gestor de ventanas. */
+.wbar{ -webkit-app-region: drag; }
+.wbar__btn{ -webkit-app-region: no-drag; }
