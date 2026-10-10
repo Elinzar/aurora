@@ -14,6 +14,7 @@
 
 import { bindAll } from "./bindings.js";
 import { handler } from "./lib/serve.js";
+import { openUrl } from "./lib/open-url.js";
 
 /* `Deno.serve` with no port reads DENO_SERVE_ADDRESS, which the desktop
    runtime sets to the loopback address the window is already pointed at.
@@ -37,7 +38,86 @@ const origin = `http://${addr.hostname || "127.0.0.1"}:${addr.port}`;
    constructing it unconditionally threw an uncaught TypeError that killed
    the process one tick after it had started listening — so the headless
    server served nothing. Feature-detect instead of branching on a flag. */
-const hasWindow = typeof Deno.BrowserWindow === "function";
+let hasWindow = typeof Deno.BrowserWindow === "function";
+
+/* ------------------------------------------------------------ boot log ---
+   One line per launch, in the same configuration directory the rest of the
+   app uses. A packaged app that fails on somebody else's machine cannot be
+   debugged from this side of the world; this file is what the person can
+   send. Writing it never stops the app, and it never contains a secret. */
+const CONFIG_BASE = Deno.env.get("XDG_CONFIG_HOME") ||
+  (Deno.env.get("HOME") || Deno.env.get("USERPROFILE") || ".") + "/.config";
+const PROFILE_DIR = CONFIG_BASE + "/aurora-veil";
+const BOOT_LOG = PROFILE_DIR + "/aurora-boot.log";
+
+/** @param {string} line */
+async function bootLog(line) {
+  try {
+    await Deno.mkdir(PROFILE_DIR, { recursive: true, mode: 0o700 });
+    await Deno.writeTextFile(BOOT_LOG, new Date().toISOString() + " " + line + "\n", {
+      append: true,
+      mode: 0o600,
+    });
+  } catch {
+    /* A log that cannot be written must never be the reason the app stops. */
+  }
+}
+
+/* ----------------------------------------------------------- WebView2 ---
+   Windows installs the rendering runtime separately, and the desktop runtime
+   fails on it silently: it writes one line to its own stderr, the process
+   stays alive, loopback keeps serving the app, and the window stays blank.
+   Nothing on screen says why. A person sees an app that does not work.
+
+   So the runtime is looked for here, before the window is constructed. When
+   it is absent the app opens the same origin in the system browser instead,
+   and says so on the console and in the boot log.
+
+   The registry holds the same fact, and reading it needs `reg.exe`, which is
+   a console program: launching a console program from a graphical app opens
+   a console window, and that window appears and disappears on screen. A
+   person watching their own machine reads that as malware. So the folders
+   Microsoft documents for the Evergreen runtime are read instead, and
+   nothing is started. */
+
+/** The documented locations of the Evergreen runtime, per Microsoft. */
+function webView2Folders() {
+  const roots = [];
+  for (const name of ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"]) {
+    const base = Deno.env.get(name);
+    if (base) roots.push(base + "\\Microsoft\\EdgeWebView\\Application");
+  }
+  return roots;
+}
+
+/** @returns {Promise<boolean>} */
+async function webView2Installed() {
+  for (const folder of webView2Folders()) {
+    try {
+      for await (const version of Deno.readDir(folder)) {
+        if (!version.isDirectory) continue;
+        const inside = folder + "\\" + version.name + "\\msedgewebview2.exe";
+        try {
+          if ((await Deno.stat(inside)).isFile) return true;
+        } catch { /* this version folder carries no runtime */ }
+      }
+    } catch { /* the runtime is not installed in this folder */ }
+  }
+  return false;
+}
+
+let webViewNote = "";
+if (hasWindow && Deno.build.os === "windows") {
+  if (!await webView2Installed()) {
+    hasWindow = false;
+    webViewNote = "Microsoft Edge WebView2 no está instalado";
+    /* Same opener as the sign-in page, for the same reasons. `cmd /c start`
+       used to be here: cmd is a console program, and it re-parses its command
+       line, so the address would have lost every parameter after the first
+       `&`. */
+    openUrl(`${origin}/index.html`);
+  }
+}
 
 if (hasWindow) {
   /* The first BrowserWindow constructed adopts the window the runtime opened
@@ -117,5 +197,10 @@ if (hasWindow) {
 }
 
 if (import.meta.main) {
-  console.log(`Aurora Agente Personal Financiero en ${origin}${hasWindow ? "" : "  (headless)"}`);
+  const where = hasWindow ? "" : "  (sin ventana)";
+  console.log(`Aurora Agente Personal Financiero en ${origin}${where}${webViewNote ? "  — " + webViewNote : ""}`);
+  await bootLog(
+    `start origin=${origin} window=${hasWindow} platform=${Deno.build.os}` +
+      (webViewNote ? ` note="${webViewNote}"` : ""),
+  );
 }

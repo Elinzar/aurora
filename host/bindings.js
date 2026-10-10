@@ -286,8 +286,14 @@ const HANDLERS = {
       scope: parsed.searchParams.get('scope'),
     }));
     const { openExternal } = await import("./lib/auth.js");
-    await openExternal(url);
-    return { ok: true };
+    const opened = await openExternal(url);
+    /* Whether a browser actually started is the difference between a sign-in
+       that waits and a sign-in that can never finish. Say which one it was. */
+    console.error(
+      "[oauth open] started=" + opened.started +
+        (opened.command ? " via " + opened.command : " refused=" + String(opened.refused)),
+    );
+    return { ok: true, started: opened.started };
   },
 
   oauth_await: async (args) => {

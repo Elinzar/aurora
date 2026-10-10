@@ -35,13 +35,6 @@ const SHEETS = ['xlsx', 'xls', 'ods'];
  *  minúsculas, así que `*.csv` solamente esconde la mitad de los archivos. */
 const glob = (ext) => '*.' + ext.split('').map((c) => `[${c}${c.toUpperCase()}]`).join('');
 
-/** El patrón equivalente para WinForms, que no entiende clases de carácter.
- *  `*.csv` basta ahí: la comparación de Windows ya es insensible a
- *  mayúsculas. Cada plataforma recibe la sintaxis que entiende, desde la
- *  misma lista. */
-const windowsFilter = () =>
-  FORMAT_FILTERS.map((f) => `${f.label}|${f.patterns.map((p) => p.replace(/\[[a-z]\]/g, '*')).join(';')}`).join('|');
-
 /** Los filtros del diálogo, en el orden en que se ofrecen. El primero es el
  *  que GTK selecciona al abrir, así que es el que tiene que ser "todo lo que
  *  el producto lee" y no un formato suelto. "Todos los archivos" va último a
@@ -53,4 +46,4 @@ const FORMAT_FILTERS = [
   { label: 'Todos los archivos', patterns: ['*.*'] },
 ];
 
-export { EXTENSIONS, FORMAT_FILTERS, IMAGES, SHEETS, TEXT, glob, windowsFilter };
+export { EXTENSIONS, FORMAT_FILTERS, IMAGES, SHEETS, TEXT, glob };

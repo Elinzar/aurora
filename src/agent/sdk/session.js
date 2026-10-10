@@ -77,9 +77,19 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
           request_consent:!first && usePlan && !planGranted(previous.scope) };
         const ready = preflight(cfg);
         if(!ready.ok) throw new OAuthError(ready.reason, ready.reason_es);
-        await call('oauth_open', { url:authorizeUrl(cfg, attempt) });
+        const authorize = authorizeUrl(cfg, attempt);
+        const opened = await call('oauth_open', { url:authorize });
         stage = 'callback';
         const got = await call('oauth_await', { state });
+        /* Un timeout no es un desajuste de state: son dos fallas distintas y
+           el mensaje tiene que decir cuál pasó. Si además el navegador no
+           llegó a abrirse, la persona necesita la dirección para abrirla a
+           mano; sin eso el intento no tiene salida. */
+        if(!got?.ok && got?.reason === 'timeout'){
+          throw new OAuthError('browser-timeout', opened?.started === false
+            ? 'No pude abrir el navegador. Abrí esta dirección y volvé a intentar:\n' + authorize
+            : 'No volví a recibir el enlace. Podés intentar de nuevo.');
+        }
         if(got.state !== state) throw new OAuthError('state-mismatch', 'El retorno no coincide con el inicio de sesión.');
         const issued = issuedFrom(got);
         if(first && !issued.startsWith('oaiapp_')) throw new OAuthError('registration-incomplete', 'OpenAI no devolvió el identificador emitido de la aplicación.');

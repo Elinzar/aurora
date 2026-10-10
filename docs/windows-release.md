@@ -65,6 +65,6 @@ Automatic updates are a future feature. Before adding one, choose an HTTPS endpo
 
 ## Verification for this artifact
 
-The Windows package and setup EXE were cross-built on Linux using Deno 2.9.7 and NSIS 3.12. The production snapshot audit passed. Native tests include key reuse across restarts and refusal to overwrite lost/corrupt keys. Installer extraction and Wine lifecycle checks are recorded in `execution/windows-release.md`.
+The Windows package and setup EXE were cross-built on Linux using Deno 2.9.7 and NSIS 3.10. The production snapshot audit passed. Native tests include key reuse across restarts and refusal to overwrite lost/corrupt keys. Installer extraction and Wine lifecycle checks are recorded in `execution/windows-release.md`.
 
 Wine checks are packaging checks, not certification of WebView2 or the Windows Credential Locker. Real Windows sign-in, native rendering and absent-runtime installation still require a Windows machine before a public release. No Windows VM or signing certificate was available in this workspace.

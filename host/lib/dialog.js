@@ -2,9 +2,9 @@
  * The native file picker.
  *
  * `deno desktop` does not ship an open-dialog binding, so the dialog is the
- * platform's own: AppleScript on macOS, zenity or kdialog on Linux, and the
- * WinForms dialog on Windows. Each is the dialog the user already knows,
- * with their own file-type filters and their own recent folders.
+ * platform's own: AppleScript on macOS, zenity or kdialog on Linux. On
+ * Windows the app's own window asks instead — see the `windows` branch —
+ * which opens the same Windows dialog with no helper program behind it.
  *
  * When no helper exists — a minimal Linux box with no zenity — this returns
  * `ok: false` with a reason rather than pretending. The caller then falls
@@ -20,7 +20,7 @@
  * the agent told the person "cerraste el diálogo sin elegir nada" about a dialog
  * that was never on screen. Headless is the normal case for `deno task app`.
  */
-import { FORMAT_FILTERS, windowsFilter } from '../../shared/formats.js';
+import { FORMAT_FILTERS } from '../../shared/formats.js';
 
 const os = () => Deno.build.os;
 
@@ -70,7 +70,7 @@ const NO_DISPLAY = /failed to open display|cannot open display|no display|gtk-wa
  * @returns {Promise<{paths: string[], noDisplay: boolean}>}
  */
 async function run(cmd, args) {
-  const p = new Deno.Command(cmd, { args, stdout: "piped", stderr: "piped" });
+  const p = new Deno.Command(cmd, { args, stdin: "null", stdout: "piped", stderr: "piped" });
   const out = await p.output();
   const stderr = new TextDecoder().decode(out.stderr || new Uint8Array());
   // A user who cancels is a normal outcome, not a failure: zenity and
@@ -110,15 +110,20 @@ export async function openStatements() {
       return { ok: true, paths };
     }
     if (os() === "windows") {
-      const ps = [
-        "Add-Type -AssemblyName System.Windows.Forms;",
-        "$d = New-Object System.Windows.Forms.OpenFileDialog;",
-        "$d.Multiselect = $true;",
-        `$d.Filter = '${windowsFilter()}';`,
-        "if ($d.ShowDialog() -eq 'OK') { $d.FileNames -join \"`n\" }",
-      ].join(" ");
-      const { paths } = await run("powershell", ["-NoProfile", "-Command", ps]);
-      return { ok: true, paths };
+      /* Windows had a PowerShell script that opened a WinForms dialog.
+         PowerShell is a console program: launching it from a graphical app
+         gives it a console window, and that window appears and disappears on
+         screen. A person watching their own computer reads that as malware,
+         and hiding the window does not answer the suspicion — not launching
+         a program at all does. Windows has no chooser to call without a
+         helper, so the app's own `<input type="file">` opens the same
+         Windows dialog, from the window that is already on screen. */
+      return {
+        ok: false,
+        paths: [],
+        reason: "windows-web-input",
+        reason_es: "Te abro el selector de archivos acá en la ventana: es el mismo diálogo de Windows.",
+      };
     }
     // Linux: zenity first, then kdialog.
     const zenity = await run("zenity", [
@@ -135,6 +140,7 @@ export async function openStatements() {
        dialog. */
     const probe = await new Deno.Command("zenity", {
       args: ["--version"],
+      stdin: "null",
       stdout: "null",
       stderr: "null",
     }).output().catch(() => ({ success: false }));
@@ -186,4 +192,4 @@ function basename(p) {
   return parts[parts.length - 1] || p;
 }
 
-export { basename, FORMAT_FILTERS, windowsFilter };
+export { basename, FORMAT_FILTERS };

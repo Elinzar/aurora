@@ -16,17 +16,19 @@
  * The supported stores are:
  *
  *   macOS    Keychain, via `/usr/bin/security`
- *   Windows  Credential Manager, via the `PasswordVault` WinRT API
+ *   Windows  the Data Protection API, called as a foreign function
  *   Linux    the Secret Service (GNOME Keyring, KWallet), via
  *            `secret-tool` from libsecret
  *
- * Linux and Windows receive secret values over stdin rather than in process
- * arguments. This module reports honestly when no OS store works.
+ * Linux receives secret values over stdin rather than in process arguments.
+ * Windows starts no process at all: it asks `crypt32.dll` inside this one.
+ * This module reports honestly when no OS store works.
  */
 
 const SERVICE = "aurora-veil";
 
-import { b64 } from "../../shared/bytes.js";
+import { configDirectory } from "./config-dir.js";
+import { seal, unseal } from "./dpapi.js";
 
 /**
  * @param {string[]} cmd
@@ -36,6 +38,10 @@ import { b64 } from "../../shared/bytes.js";
 async function run(cmd, env) {
   const p = new Deno.Command(cmd[0], {
     args: cmd.slice(1),
+    /* Nothing is inherited: the value never goes in an argument, and an
+       inherited handle would tie this call to whatever shell started the
+       app. */
+    stdin: "null",
     stdout: "piped",
     stderr: "piped",
     env: env || undefined,
@@ -115,60 +121,58 @@ async function delLinux(name) {
 }
 
 /* ---------------------------------------------------------------
-   Windows — Credential Manager through the WinRT password vault
+   Windows — a file sealed by the Data Protection API
    --------------------------------------------------------------- */
 
 /**
- * PowerShell is used rather than a native binding so the host stays a
- * single-file program with no build step, which is the whole reason it
- * runs under `deno desktop`.
+ * The name of a key is not secret; the value is. A key name is turned into a
+ * file name, so anything a Windows file name cannot carry becomes a dash.
  *
- * The value is sent over stdin, never put in the process arguments or script
- * text, so PowerShell cannot parse credential characters as code.
- *
- * @param {string} script
+ * @param {string} name
  */
-function ps(script) {
-  const types = '$ErrorActionPreference = "Stop"; [void][Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime]; [void][Windows.Security.Credentials.PasswordCredential,Windows.Security.Credentials,ContentType=WindowsRuntime]; ';
-  return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", types + script];
+function secretFile(name) {
+  return name.replace(/[^A-Za-z0-9._-]/g, "-") + ".bin";
+}
+
+/**
+ * The encryption is the protection, not the permission bits: Windows ignores
+ * `mode`, and DPAPI is what makes these bytes useless to another account and
+ * to another machine.
+ *
+ * @param {string} name
+ */
+async function secretPath(name) {
+  const dir = (await configDirectory()) + "/secrets";
+  await Deno.mkdir(dir, { recursive: true, mode: 0o700 });
+  return dir + "/" + secretFile(name);
 }
 
 /** @param {string} name @param {string} value */
 async function putWindows(name, value) {
-  const script = [
-    '$ErrorActionPreference = "Stop"',
-    '$value = [Console]::In.ReadToEnd()',
-    '$v = New-Object Windows.Security.Credentials.PasswordVault',
-    `$c = New-Object -TypeName Windows.Security.Credentials.PasswordCredential -ArgumentList @("${SERVICE}", "${SERVICE}/${name}", $value)`,
-    '$v.Add($c)',
-  ].join('; ');
-  const command = ps(script);
-  const child = new Deno.Command(command[0], { args:command.slice(1), stdin:'piped', stdout:'null', stderr:'null' }).spawn();
-  const writer = child.stdin.getWriter();
-  await writer.write(new TextEncoder().encode(value)); await writer.close();
-  return (await child.output()).success;
+  try {
+    await Deno.writeFile(await secretPath(name), seal(new TextEncoder().encode(value)), { mode: 0o600 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** @param {string} name */
 async function getWindows(name) {
-  const script = [
-    '$v = New-Object Windows.Security.Credentials.PasswordVault',
-    `$c = $v.Retrieve("${SERVICE}", "${SERVICE}/${name}")`,
-    '$c.RetrievePassword()',
-    '[Console]::Out.Write($c.Password)',
-  ].join("; ");
-  const r = await run(ps(script));
-  return r.code === 0 && r.out ? r.out : null;
+  try {
+    return new TextDecoder().decode(unseal(await Deno.readFile(await secretPath(name))));
+    /* No file yet, or a file sealed for another Windows account: the caller's
+       answer to both is the same, and it is to sign in again. */
+  } catch {
+    return null;
+  }
 }
 
 /** @param {string} name */
 async function delWindows(name) {
-  const script = [
-    '$v = New-Object Windows.Security.Credentials.PasswordVault',
-    `$c = $v.Retrieve("${SERVICE}", "${SERVICE}/${name}")`,
-    '$v.Remove($c)',
-  ].join("; ");
-  await run(ps(script));
+  try {
+    await Deno.remove(await secretPath(name));
+  } catch { /* it was not there */ }
   return true;
 }
 

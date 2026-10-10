@@ -85,6 +85,10 @@ try {
     "--allow-env",
     "--allow-run",
     "--allow-sys",
+    /* The Windows credential store calls the Data Protection API in
+       crypt32.dll instead of launching PowerShell. That is a foreign
+       function call, and Deno gates it. */
+    "--allow-ffi",
     "--exclude-unused-npm",
     "--include",
     "index.html",

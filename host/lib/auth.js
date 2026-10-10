@@ -1,5 +1,7 @@
 import { encryptCredentials, decryptCredentials } from '../../shared/credential-envelope.js';
 import { b64, unb64, randomBytes } from '../../shared/bytes.js';
+import { openUrl } from './open-url.js';
+import { configDir } from './config-dir.js';
 import { platform, secretGet, secretPut, secretDelete } from './keystore.js';
 
 export const NAME = 'Aurora Agente Personal Financiero';
@@ -11,10 +13,9 @@ const TOKEN_FIELDS = ['access_token', 'refresh_token', 'id_token'];
 let writes = Promise.resolve();
 let volatileCredentials = null;
 const ENCRYPTION_KEY = 'chatgpt.encryption-key';
-export function configDir(){
-  const base = Deno.env.get('XDG_CONFIG_HOME') || (Deno.env.get('HOME') || Deno.env.get('USERPROFILE') || '.') + '/.config';
-  return base + '/aurora-veil';
-}
+/* The path has one owner, `config-dir.js`, so the credential store can find
+   this directory without importing this module, which imports the store. */
+export { configDir };
 export function authPath(){ return configDir() + '/auth.json'; }
 async function directory(){ await Deno.mkdir(configDir(), { recursive:true, mode:0o700 }); }
 async function atomic(path, value){
@@ -102,7 +103,11 @@ export async function readAuth(){
   } else if(value.credential_key){
     const raw = await secretGet(value.credential_key);
     if(raw){
-      const credentials = JSON.parse(raw);
+      /* A damaged store is reported as a damaged store. Parsing it raw would
+         surface a SyntaxError from inside the credential path. */
+      let credentials;
+      try { credentials = JSON.parse(raw); }
+      catch { throw new Error('Las credenciales guardadas están dañadas y no se pueden usar.'); }
       if(credentials.client_id !== value.client_id) throw new Error('Las credenciales no corresponden a esta cuenta.');
       for(const field of TOKEN_FIELDS) if(credentials[field]) value[field] = credentials[field];
     }
@@ -205,7 +210,9 @@ export async function armLoopback(state){
   const arrived = new Promise(resolve => { settle = resolve; });
   let done = false;
   const handle = request => {
-    const url = new URL(request.url);
+    let url;
+    try { url = new URL(request.url); }
+    catch { return page('La dirección del enlace no es válida.', 400); }
     if(url.pathname !== REDIRECT_PATH) return page('Ese enlace no es para esta aplicación.', 404);
     if(request.method !== 'GET') return page('Método no permitido.', 405);
     if(url.searchParams.get('state') !== state) return page('Este enlace no coincide con el inicio de sesión.', 400);
@@ -234,11 +241,15 @@ export async function awaitCallback(state, timeoutMs = 180_000){
   try { return await active.arrived; }
   finally { clearTimeout(timer); await stopLoopback(state); }
 }
+/* Open the authorization page in the system browser.
+
+   Only OpenAI's authorization endpoint is accepted here: this function hands
+   a URL to somebody else's desktop, and an unrestricted one would open
+   anything. The command chain itself belongs to `open-url.js`. */
 export async function openExternal(url){
-  const target = new URL(url);
+  let target;
+  try { target = new URL(url); }
+  catch { throw new Error('La dirección de autorización no es válida.'); }
   if(target.origin !== 'https://auth.openai.com' || target.pathname !== '/api/accounts/authorize') throw new Error('La dirección de autorización no es válida.');
-  const command = Deno.build.os === 'darwin' ? 'open' : Deno.build.os === 'windows' ? 'explorer' : 'xdg-open';
-  const process = new Deno.Command(command, { args:[url], stdout:'null', stderr:'null' }).spawn();
-  // Do not wait for a browser process that can remain alive until its window closes.
-  void process.status.catch(() => {});
+  return openUrl(url);
 }
