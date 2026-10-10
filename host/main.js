@@ -12,10 +12,11 @@
  * distributable.
  */
 
-import { bindAll, bindWindow } from "./bindings.js";
+import { bindAll } from "./bindings.js";
 import { handler } from "./lib/serve.js";
 import { openUrl } from "./lib/open-url.js";
-
+import { darkTitleBar } from "./lib/titlebar.js";
+import { setWindowIcon } from "./lib/icon.js";
 
 /* `Deno.serve` with no port reads DENO_SERVE_ADDRESS, which the desktop
    runtime sets to the loopback address the window is already pointed at.
@@ -132,10 +133,6 @@ if (hasWindow) {
     title: WINDOW_TITLE,
     width: 1440,
     height: 940,
-    /* The app draws its own window bar, so the platform must not draw one
-       too: two title bars is a worse defect than a white one. macOS keeps
-       its frame — the traffic lights are better than a copy of them. */
-    frameless: Deno.build.os !== "darwin",
     /* No minimum is set because Deno 2.9.7's BrowserWindowOptions has no
        minimum-size field — every candidate name (minWidth, minInnerWidth,
        minSize, minimumSize, minWindowWidth) is rejected by `deno check`. The
@@ -144,10 +141,41 @@ if (hasWindow) {
   });
 
   bindAll(win);
-  /* The window's own controls, and the drag that Windows runs for us. The
-     page asks `window_controls` before it draws a bar; over HTTP that name
-     does not exist, which is how the browser keeps the platform's frame. */
-  bindWindow(win, WINDOW_TITLE);
+
+  /* Windows draws the caption light unless the app asks for dark, which on a
+     dark instrument is a white strip along the top of the window. Asking is a
+     foreign function call: no process, nothing to hide. */
+  if (Deno.build.os === "windows") {
+    const dark = () => darkTitleBar(WINDOW_TITLE);
+    /* El título llega a Windows después de que la ventana existe, así que la
+       primera mirada puede volver vacía. */
+    let first = dark();
+    for (let i = 0; i < 6 && !first.dark; i++) {
+      await new Promise((s) => setTimeout(s, 250));
+      first = dark();
+    }
+    await bootLog(
+      `titlebar dark=${first.dark} chrome=${first.chrome}${first.reason ? " " + first.reason : ""}`,
+    );
+    /* The caption can keep the light paint until the window gets an event, and
+       its first load is that event. */
+    win.addEventListener("load", dark);
+
+    /* La barra de tareas no lee el nombre del archivo: lee la ventana. Windows
+       toma el icono de la ventana por mensaje, y el título llega un rato
+       después, así que se insiste. */
+    (async () => {
+      for (let i = 0; i < 10; i++) {
+        const r = setWindowIcon(WINDOW_TITLE);
+        if (r.ok) {
+          await bootLog("icono windows ok");
+          break;
+        }
+        if (i === 9) await bootLog(`icono windows fallo ${r.reason || ""}`);
+        await new Promise((s) => setTimeout(s, 300));
+      }
+    })();
+  }
 
   /* ---------------------------------------------------- navigate ---
      ONCE. The previous version navigated from inside a `load` listener,

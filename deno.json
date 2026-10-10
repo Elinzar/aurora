@@ -1,6 +1,6 @@
 {
   "name": "aurora-veil",
-  "version": "1.3.1",
+  "version": "1.3.5",
   "exports": "./host/main.js",
   "tasks": {
     "verify:documents": "deno run -A scripts/verify-documents.js",
@@ -9,7 +9,7 @@
     "app:dev": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --allow-ffi --check scripts/run-app.js development",
     "app:prod": "deno run --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --allow-ffi --check scripts/run-app.js production",
     "build:prod": "deno run --allow-read --allow-write --allow-run --allow-env scripts/build-production.js",
-    "build": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --allow-ffi --include index.html --include src --include vendor --include shared -o aurora-veil host/main.js",
+    "build": "deno desktop --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --allow-ffi --include index.html --include src --include vendor --include shared --include assets -o aurora-veil host/main.js",
     "pack": "deno compile --allow-read --allow-write --allow-net --allow-env --allow-run --allow-sys --allow-ffi --include index.html --include src --include vendor --include shared -o /tmp/av-packed host/main.js",
     "desktop": "deno task build && ./aurora-veil/aurora-veil",
     "run": "./aurora-veil/aurora-veil",

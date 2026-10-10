@@ -58,7 +58,7 @@ const stage = await Deno.makeTempDir({ dir: OUTPUT_DIR, prefix: ".production-" }
 const source = join(stage, "source");
 const stagedOutput = join(stage, basename(output));
 try {
-  for (const directory of ["host", "src", "vendor", "shared"]) {
+  for (const directory of ["host", "src", "vendor", "shared", "assets"]) {
     await copyTree(join(ROOT, directory), join(source, directory));
   }
   for (const file of ["index.html", "deno.json", "deno.lock"]) await copyFile(file, source);
