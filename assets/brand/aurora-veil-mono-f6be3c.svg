@@ -1,0 +1,17 @@
+<svg fill="#f6be3c" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img"><defs><linearGradient id="gb" gradientUnits="userSpaceOnUse" x1="0" y1="214" x2="0" y2="104"><stop offset="0" stop-color="#f6be3c" stop-opacity="0.95"/><stop offset="0.22" stop-color="#f6be3c" stop-opacity="0.60"/><stop offset="0.48" stop-color="#f6be3c" stop-opacity="0.34"/><stop offset="0.72" stop-color="#f6be3c" stop-opacity="0.14"/><stop offset="0.92" stop-color="#f6be3c" stop-opacity="0.0"/></linearGradient><linearGradient id="gf" gradientUnits="userSpaceOnUse" x1="0" y1="218" x2="0" y2="100"><stop offset="0" stop-color="#f6be3c" stop-opacity="0.68"/><stop offset="0.35" stop-color="#f6be3c" stop-opacity="0.28"/><stop offset="0.75" stop-color="#f6be3c" stop-opacity="0.07"/><stop offset="1" stop-color="#f6be3c" stop-opacity="0.0"/></linearGradient><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" y1="200" x2="0" y2="84"><stop offset="0" stop-color="#f6be3c" stop-opacity="0.42"/><stop offset="0.5" stop-color="#f6be3c" stop-opacity="0.16"/><stop offset="0.9" stop-color="#f6be3c" stop-opacity="0.0"/></linearGradient><clipPath id="cb"><path d="M58 196 C88 180 110 202 144 184 C178 166 206 190 232 170 L232 40 C206 50 180 36 152 48 C124 60 96 46 68 56 C58 66 54 82 58 144 Z"/></clipPath><clipPath id="ca"><path d="M24 206 C60 186 88 214 124 194 C160 174 196 202 232 178 L232 30 C200 40 168 26 136 38 C104 50 72 36 40 46 C30 56 26 74 30 148 C32 172 22 186 24 206 Z"/></clipPath></defs><title>Aurora Veil</title><defs><clipPath id="sq"><rect width="256" height="256" rx="56"/></clipPath></defs><g clip-path="url(#sq)"><rect width="256" height="256" fill="#f6be3c"/><g clip-path="url(#cb)"><path d="M58 196 C88 180 110 202 144 184 C178 166 206 190 232 170 L232 40 C206 50 180 36 152 48 C124 60 96 46 68 56 C58 66 54 82 58 144 Z" fill="url(#gd)"/></g><g clip-path="url(#ca)"><path d="M24 206 C60 186 88 214 124 194 C160 174 196 202 232 178 L232 30 C200 40 168 26 136 38 C104 50 72 36 40 46 C30 56 26 74 30 148 C32 172 22 186 24 206 Z" fill="url(#gb)"/><rect x="34" y="118" width="2.8" height="100" fill="url(#gf)" opacity="0.42"/>
+    <rect x="47" y="60" width="4.8" height="158" fill="url(#gf)" opacity="0.61"/>
+    <rect x="67" y="144" width="2.2" height="74" fill="url(#gf)" opacity="0.80"/>
+    <rect x="79" y="78" width="5.4" height="140" fill="url(#gf)" opacity="0.99"/>
+    <rect x="101" y="112" width="3.4" height="106" fill="url(#gf)" opacity="0.42"/>
+    <rect x="116" y="52" width="2.0" height="166" fill="url(#gf)" opacity="0.61"/>
+    <rect x="124" y="136" width="4.6" height="82" fill="url(#gf)" opacity="0.80"/>
+    <rect x="147" y="86" width="2.6" height="132" fill="url(#gf)" opacity="0.99"/>
+    <rect x="166" y="64" width="5.2" height="154" fill="url(#gf)" opacity="0.42"/>
+    <rect x="178" y="128" width="3.0" height="90" fill="url(#gf)" opacity="0.61"/>
+    <rect x="199" y="74" width="2.4" height="144" fill="url(#gf)" opacity="0.80"/>
+    <rect x="213" y="104" width="4.4" height="114" fill="url(#gf)" opacity="0.99"/>
+    <rect x="228" y="58" width="2.8" height="160" fill="url(#gf)" opacity="0.42"/>
+    <rect x="30" y="200" width="34" height="18" fill="#f6be3c" opacity="0.55"/>
+    <rect x="86" y="200" width="22" height="18" fill="#f6be3c" opacity="0.85"/>
+    <rect x="150" y="200" width="40" height="18" fill="#f6be3c" opacity="0.45"/>
+    <rect x="206" y="200" width="28" height="18" fill="#f6be3c" opacity="0.70"/></g></g></svg>

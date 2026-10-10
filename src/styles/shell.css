@@ -22,6 +22,7 @@
   font-family: var(--font-mono); font-size: 12px; letter-spacing:.04em;
   clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
 }
+.rail__mark svg{ width: 22px; height: 22px; display: block; }
 .rail__btn{
   width: 46px; height: 46px; display: grid; place-items: center; position: relative;
   background: none; border: 0; cursor: pointer; color: var(--muted);

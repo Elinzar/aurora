@@ -145,10 +145,19 @@ if (hasWindow) {
      dark instrument is a white strip along the top of the window. Asking is a
      foreign function call: no process, nothing to hide. */
   if (Deno.build.os === "windows") {
+    /* The window's title reaches Windows a moment after the object exists,
+       and `FindWindowW` answers an empty handle until it does. Measured: 1.2.6
+       logged `dark=true` on its first attempt, and the same code logged
+       `ninguna ventana lleva ese título` in 1.2.7. Asking once is a race, so
+       ask again, and take the first answer that lands. */
     const dark = () => darkTitleBar(WINDOW_TITLE);
-    const first = dark();
+    let result = dark();
+    for (let attempt = 0; attempt < 6 && !result.dark; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      result = dark();
+    }
     await bootLog(
-      `titlebar dark=${first.dark} chrome=${first.chrome}${first.reason ? " " + first.reason : ""}`,
+      `titlebar dark=${result.dark} chrome=${result.chrome}${result.reason ? " " + result.reason : ""}`,
     );
     /* The caption can keep the light paint until the window gets an event, and
        its first load is that event. */

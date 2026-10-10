@@ -26,6 +26,8 @@ VIAddVersionKey "FileDescription" "Aurora production installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Aurora contributors"
 !define MUI_ABORTWARNING
+!define MUI_ICON "..\..\assets\brand\favicon.ico"
+!define MUI_UNICON "..\..\assets\brand\favicon.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -100,6 +102,7 @@ Section "Aurora" SEC_APP
   ClearErrors
   File "${PAYLOAD}/aurora-veil-x86_64-pc-windows-msvc.exe"
   File "${PAYLOAD}/aurora-veil-x86_64-pc-windows-msvc.dll"
+  File /oname=aurora-veil.ico "..\..\assets\brand\favicon.ico"
   ${If} ${Errors}
     MessageBox MB_ICONSTOP "The application files could not be installed. Existing shortcuts and user data have been preserved."
     SetErrorLevel 1
@@ -107,7 +110,7 @@ Section "Aurora" SEC_APP
   ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Aurora"
-  CreateShortCut "$SMPROGRAMS\Aurora\Aurora.lnk" "$INSTDIR\versions\${VERSION}\aurora-veil-x86_64-pc-windows-msvc.exe"
+  CreateShortCut "$SMPROGRAMS\Aurora\Aurora.lnk" "$INSTDIR\versions\${VERSION}\aurora-veil-x86_64-pc-windows-msvc.exe" "" "$INSTDIR\aurora-veil.ico" 0
   CreateShortCut "$SMPROGRAMS\Aurora\Uninstall Aurora.lnk" "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Aurora" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Aurora" "Version" "${VERSION}"
