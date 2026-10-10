@@ -1,6 +1,6 @@
 {
   "name": "aurora-veil",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "exports": "./host/main.js",
   "tasks": {
     "verify:documents": "deno run -A scripts/verify-documents.js",

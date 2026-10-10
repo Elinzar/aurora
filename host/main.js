@@ -176,6 +176,9 @@ if (hasWindow) {
         if (i === 9) await bootLog(`icono windows fallo ${r.reason || ""}`);
         await new Promise((s) => setTimeout(s, 300));
       }
+      /* El icono no se sostiene solo: el motor vuelve a pintar el marco cuando
+         la página carga y lo pierde. Se pide otra vez en cada carga. */
+      win.addEventListener("load", () => setWindowIcon(WINDOW_TITLE));
     })();
   }
 
