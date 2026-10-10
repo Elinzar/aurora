@@ -41,3 +41,14 @@ test('sin host que pida marco, no hay barra y el marco del sistema se queda', as
   await expect(page.locator('body')).not.toHaveAttribute('data-frame', 'own');
   await expect(page.locator('#wbar')).toBeHidden();
 });
+
+test('en Linux el marco del compositor manda: no dibujamos una barra encima', async ({ page }) => {
+  /* El pedido de ventana sin marco no saca el marco del compositor en Linux.
+     Con dos barras la aplicacion se ve rota, asi que ahi usa la del sistema. */
+  await page.route('**/api/bridge/window_controls', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, frameless: true, os: 'linux' }) }),
+  );
+  await page.goto(ORIGIN + '/index.html');
+  await expect(page.locator('body')).not.toHaveAttribute('data-frame', 'own');
+  await expect(page.locator('#wbar')).toBeHidden();
+});

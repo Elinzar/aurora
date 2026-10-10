@@ -44,6 +44,10 @@ export async function wireWindowBar(){
 
   const answer = await ask('window_controls', {});
   if(!answer || !answer.ok || !answer.frameless) return false;
+  /* En Linux el marco del compositor sigue estando: pedir la ventana sin marco
+     no lo saca. Dibujar la nuestra igual dejaría dos barras. Linux usa la del
+     sistema hasta que eso se arregle. */
+  if(answer.os !== 'windows') return false;
 
   document.body.dataset.frame = 'own';
 

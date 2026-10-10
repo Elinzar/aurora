@@ -133,7 +133,6 @@ function wire(){
     setCurrency(b.dataset.cur);
   });
   $('#btn-console').addEventListener('click', () => toggleConsole());
-  $('#btn-close-console').addEventListener('click', () => toggleConsole(false));
   /* "Empezar de nuevo" wipes the transcript in BOTH places — the loop's
      memory and the log on screen — because a cleared conversation that is
      still on screen is the thing that makes an agent look like it forgot

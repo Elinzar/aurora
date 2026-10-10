@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Aurora Veil
+GenericName=Agente financiero personal
+Comment=Lee extractos bancarios y explica tus números
+Exec=deno task app:prod
+Path=/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f
+Icon=/home/elinzar/.config/Open Design/namespaces/default/data/projects/580a2947-a505-488a-9e24-e9a442dd253f/assets/brand/icon-512.png
+StartupWMClass=Aurora Agente Personal Financiero
+Terminal=false
+Categories=Office;Finance;

@@ -1623,7 +1623,7 @@ test.describe('10 · la anotación no tapa lo que señala', () => {
 
   test('10.3 dejar el console abierto y cerrado no rompe el señalamiento', async ({ page }) => {
     await boot(page);
-    await page.locator('#btn-close-console').click();
+    await page.locator('#btn-console').click();
     await page.waitForTimeout(500);
     await page.evaluate(() => (window as any).AV.answer('señalamé la palanca'));
     await page.waitForTimeout(700);
@@ -1910,7 +1910,7 @@ test.describe('14 · consola', () => {
 
   test('14.1 abrir, cerrar, reabrir: el halo sobrevive y el agente se lee siempre', async ({ page }) => {
     const errors = await boot(page);
-    await page.locator('#btn-close-console').click();
+    await page.locator('#btn-console').click();
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => document.getElementById('shell')!.getAttribute('data-console'))).toBe('closed');
     // con el agente cerrado la lectura tiene que ocupar el ancho
@@ -1930,7 +1930,7 @@ test.describe('14 · consola', () => {
 
   test('14.2 el atajo de teclado abre el agente y enfoca la caja', async ({ page }) => {
     await boot(page);
-    await page.locator('#btn-close-console').click();
+    await page.locator('#btn-console').click();
     await page.waitForTimeout(300);
     await page.keyboard.press('Control+k');
     await page.waitForTimeout(300);
