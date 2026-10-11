@@ -2,7 +2,7 @@ import { TX } from '../../data/state.js';
 import { rowId } from '../../format.js';
 import { P } from '../../app/prefs.js';
 import { analyze, query, explain_category } from './analysis.js';
-import { describe_settings, find_targets, set_currency, set_range } from './screen.js';
+import { describe_region, describe_settings, find_targets, set_currency, set_range } from './screen.js';
 import { present, configureView } from './presentation.js';
 import { removeRows, eraseLedger, exportLedger } from './statement-pipeline.js';
 import { refresh, inspectSource, inspectBatch, computeTotals, ingestDeterministic, appendMovements, categorizeMovements } from './ingestion-contract.js';
@@ -33,10 +33,10 @@ const fileArgs = {
 };
 const inspect_ledger = {
   name:'inspect_ledger', group:'ledger',
-  desc:'Consultar movimientos guardados, resumir categorías o encontrar elementos visibles. Con kind file lee el documento adjunto que le pasás en file_id: devuelve sus renglones con su fila de origen, los totales impresos que encontró y, en una imagen o una página escaneada, la imagen de la página para que la leas. Lee una página por vez. No agrega datos al libro.',
+  desc:'Consultar movimientos guardados, resumir categorías o encontrar y describir elementos visibles. Con kind screen buscás regiones por palabra (devuelve su id, su estado y qué hay que abrir para llegar). Con kind region y un id devolvés lo que esa región está MOSTRANDO ahora —los números que el renderizador dibujó, no el texto del marcado—, que es lo que hace falta para hablar de un gráfico. Con kind file lee el documento adjunto que le pasás en file_id: devuelve sus renglones con su fila de origen, los totales impresos que encontró y, en una imagen o una página escaneada, la imagen de la página para que la leas. Lee una página por vez. No agrega datos al libro.',
   params:object({
-    kind:{type:'string',enum:['screen','groups','category','rows','file']},
-    query:string, view:string, limit:{type:'integer',minimum:1,maximum:300},
+    kind:{type:'string',enum:['screen','region','groups','category','rows','file']},
+    query:string, view:string, limit:{type:'integer',minimum:1,maximum:300}, id:string,
     by:string, currency:string, days:string, category:string, contains:string,
     offset:{type:'integer',minimum:0},
     file_id:string, sheet:{type:'integer',minimum:1}, page:{type:'integer',minimum:1}, retry:{type:'boolean'},
@@ -46,8 +46,12 @@ const inspect_ledger = {
     if(Array.isArray(args.sources)&&args.sources.length) return inspectBatch(args);
     if(args.kind === 'file' || args.file_id) return inspectSource({ ...args, kind:'file' });
     const limit = Math.min(100, Math.max(1, Number(args.limit) || 30));
-    if(args.kind&&!['screen','groups','category','rows'].includes(args.kind)) return {ok:false,reason:'unsupported-inspection'};
+    if(args.kind&&!['screen','region','groups','category','rows'].includes(args.kind)) return {ok:false,reason:'unsupported-inspection'};
     if(args.kind === 'screen') return find_targets({ query:args.query, view:args.view, limit });
+    if(args.kind === 'region'){
+      if(!args.id) return { ok:false, reason:'bad-value', reason_es:'Indicá el id de la región. Los ids salen de kind screen.' };
+      return describe_region(String(args.id));
+    }
     if(args.kind === 'groups') return query.run({ ...args, limit, by:args.by || 'cat' });
     if(args.kind === 'category') return explain_category.run({ cat:args.category, currency:args.currency });
     if(args.kind === 'rows'){

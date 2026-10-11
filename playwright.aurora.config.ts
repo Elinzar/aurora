@@ -23,7 +23,12 @@ export default defineConfig({
      el del motor que se envía — y corren en su propio puerto, en
      `playwright.webkit.config.ts`. Correrlos acá sólo podría fallar por la
      aserción de que no están en Chromium. */
-  testIgnore: ['**/probe*.spec.ts', '**/engine*.spec.ts'],
+  testIgnore: ['**/probe*.spec.ts', '**/engine*.spec.ts',
+    /* Las tres que miden el host instalado —la bienvenida, la página de vuelta
+       y el catálogo de superficie— viven en `playwright.host.config.ts`, que
+       levanta `deno task app` en un perfil aislado. Correrlas acá mediría un
+       navegador sin host, que no tiene inicio de sesión ni página de retorno. */
+    '**/splash.spec.ts', '**/oauth-page.spec.ts', '**/surface.spec.ts'],
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

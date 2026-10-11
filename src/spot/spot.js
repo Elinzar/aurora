@@ -3,6 +3,7 @@ import { openIntake } from '../app/intake.js';
 import { go } from '../app/nav.js';
 import { P } from '../app/prefs.js';
 import { redrawAll } from '../app/redraw.js';
+import { elementOf, find as surfaceFind, gatesFor, reveal } from '../agent/sdk/surface.js';
 
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
@@ -16,13 +17,13 @@ import { AN } from '../views/pulso.js';
    ================================================================ */
 const Spot = (function(){
   const pin = $('#pin'), bar = $('#spotbar'), main = $('#main');
-  let steps = [], idx = 0, raf = 0, live = false, waited = 0;
+  let steps = [], idx = 0, raf = 0, live = false, waited = 0, revealing = false;
   const built = { sig: null };
 
   /* A target counts only when it is genuinely on screen: rendered, sized, and
      inside the reading area. Anything else would halo empty space. */
   function boxOf(sel){
-    const el = typeof sel === 'string' ? document.getElementById(sel) : sel;
+    const el = typeof sel === 'string' ? elementOf(sel) : sel;
     if(!el) return null;
     const r = el.getBoundingClientRect();
     if(r.width < 2 || r.height < 2) return null;
@@ -37,7 +38,7 @@ const Spot = (function(){
      target is a normal thing to point at. */
   const EDGE_T = 44, EDGE_B = 44, MIN_VIS = 34;
   function rectOf(sel){
-    const el = typeof sel === 'string' ? document.getElementById(sel) : sel;
+    const el = typeof sel === 'string' ? elementOf(sel) : sel;
     const r = boxOf(el);
     if(!r) return null;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -47,8 +48,13 @@ const Spot = (function(){
        de borde a borde, y el inferior —agente y ajustes— queda pegado al
        borde de abajo por diseño. Con la guarda general, "señalamé los ajustes"
        recortaba 18 de sus 46 píxeles, daba menos del mínimo, y el halo se
-       negaba a encender: el objetivo era una región de la propia pantalla. */
-    const chrome = el.closest && el.closest('#topbar, .rail, .console');
+       negaba a encender: el objetivo era una región de la propia pantalla.
+
+       El cajón y el diálogo van en la misma lista: son superficies que ocupan
+       su propio espacio y llegan hasta el borde de arriba. El botón de cerrar
+       de la ingesta vive ahí, y con el margen de la columna el halo lo daba
+       por tapado. */
+    const chrome = el.closest && el.closest('#topbar, .rail, .console, #intake, #settings');
     const edgeT = chrome ? 2 : EDGE_T;
     const edgeB = chrome ? 2 : EDGE_B;
     const visH = Math.min(r.bottom, vh - edgeB) - Math.max(r.top, edgeT);
@@ -68,7 +74,7 @@ const Spot = (function(){
 
   /* Scroll the reading column by hand — scrollIntoView breaks embedded previews. */
   function ensureVisible(sel){
-    const el = typeof sel === 'string' ? document.getElementById(sel) : sel;
+    const el = typeof sel === 'string' ? elementOf(sel) : sel;
     if(!el) return;
     const r = el.getBoundingClientRect(), mr = main.getBoundingClientRect();
     const head = 54;
@@ -197,6 +203,19 @@ const Spot = (function(){
   function resolve(o){
     const onScreen = list => (list || []).filter(id => !!rectOf(id));
     const has = list => (list || []).filter(id => !!boxOf(id));
+    /* Existe y hay una puerta que lo trae: es lo que permite señalar algo que
+       está detrás de un cajón, de un diálogo o de otra vista. La caja llega
+       cuando el halo abre la puerta, unos fotogramas después.
+
+       Sólo con puerta. Una región que existe y no tiene forma de aparecer
+       —un detalle que depende de tocar una fila— no se incluye: encender un
+       halo que se apaga solo 1,8 s más tarde es la falla silenciosa que este
+       producto no se permite. */
+    const gated = list => (list || []).filter(id => {
+      if(!elementOf(id)) return false;
+      const entry = surfaceFind(id);
+      return gatesFor(id).length > 0 && (!entry || entry.state !== 'conditional');
+    });
     const step = (list, label, note) => list.length ? [{ targets: list, label: label || '', note: note || '' }] : null;
     if(o.steps){
       /* Un paso cuya vista todavía no se visitation no puede medirse: sus
@@ -204,11 +223,11 @@ const Spot = (function(){
          visibilidad dejaba el recorrido entero dentro de la primera pantalla,
          porque los pasos que iban a otra vista desaparecían antes de poder
          navegar hasta ella. Sólo se exige que existan. */
-      return o.steps.filter(s => (s.targets || []).some(id => document.getElementById(id)))
+      return o.steps.filter(s => (s.targets || []).some(id => !!elementOf(id)))
                     .map(s => {
                       const t = has(s.targets), alt = has(s.alt);
                       const targets = t.length ? t : (alt.length ? alt
-                        : (s.targets || []).filter(id => document.getElementById(id)));
+                        : (s.targets || []).filter(id => !!elementOf(id)));
                       return Object.assign({}, s, { targets: targets });
                     })
                     .filter(s => s.targets && s.targets.length);
@@ -221,7 +240,33 @@ const Spot = (function(){
         || step(onScreen(o.alt), o.label, o.note)
         || step(has(o.targets), o.label, o.note)
         || step(has(o.alt), o.label, o.note)
+        || step(gated(o.targets), o.label, o.note)
+        || step(gated(o.alt), o.label, o.note)
         || [];
+  }
+
+  /**
+   * Llegar al paso, aunque el paso esté detrás de algo.
+   *
+   * El catálogo sabe en qué superficie vive cada región y qué hay que abrir
+   * para verla. Se le pregunta a él y no a una lista escrita acá: una región
+   * nueva, o un cajón nuevo, quedan alcanzables sin tocar el halo.
+   */
+  async function arrive(){
+    const wanted = shown();
+    /** @type {any[]} */
+    const gates = [];
+    for(const id of wanted){
+      for(const gate of gatesFor(id)){
+        if(!gates.some(known => known.surface === gate.surface && known.kind === gate.kind)) gates.push(gate);
+      }
+    }
+    if(!gates.length) return;
+    revealing = true;
+    try {
+      for(const id of wanted) await reveal(id);
+    } finally { revealing = false; }
+    API.sync();
   }
 
   const API = {
@@ -243,6 +288,10 @@ const Spot = (function(){
       litAt = performance.now();
       if(!live){ live = true; loop(); }
       paint();
+      /* Y si el objetivo está detrás de algo —el cajón de la ingesta, los
+         ajustes, otra vista—, se abre: el agente señala en cualquier pantalla
+         sin pedirle a la persona que navegue primero. */
+      void arrive();
       return true;
     },
     goStep(n){
@@ -253,6 +302,8 @@ const Spot = (function(){
       if(s.view && TX.view !== s.view) go(s.view, { silent: true });
       if(s.targets[0]) ensureVisible(s.targets[0]);
       paint();
+      /* Cada paso puede vivir en otra pantalla o detrás de otro cajón. */
+      void arrive();
     },
     next(){ API.goStep(idx + 1); },
     prev(){ API.goStep(idx - 1); },
@@ -260,10 +311,14 @@ const Spot = (function(){
     sync(){ if(live) paint(); },
     /* is at least one thing the halo currently owns still on screen? */
     anyVisible(){ return shown().some(id => !!rectOf(id)); },
-    hits(el){ return shown().some(id => { const t = document.getElementById(id); return t && (t === el || t.contains(el) || el.contains(t)); }); },
+    hits(el){ return shown().some(id => { const t = elementOf(id); return t && (t === el || t.contains(el) || el.contains(t)); }); },
     get live(){ return live; },
     get steps(){ return steps; },
-    get index(){ return idx; }
+    get index(){ return idx; },
+    /* Un halo que todavía está llegando a su destino no está apuntando al
+       vacío. Sin esta marca, abrir el cajón o viajar de vista para llegar al
+       objetivo apagaba el halo que se acababa de encender. */
+    get revealing(){ return revealing; }
   };
 
   pin.addEventListener('click', e => {

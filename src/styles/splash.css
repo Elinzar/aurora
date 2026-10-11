@@ -1,0 +1,108 @@
+/* ============================================================
+   SPLASH — the first install's front door
+   ------------------------------------------------------------
+   A new installation has no OpenAI account, and without one the
+   agent cannot read a single document. That is the product's
+   strongest requirement, so it is the first thing the app says,
+   on its own screen, instead of a composer that quietly does
+   nothing.
+
+   It is not a modal box: it is the instrument's own opening
+   frame. The veil keeps drawing behind a light scrim, the mark
+   is the same path the rail uses, and the panel is built from
+   the same chamfer, hairlines and mono micro-labels as Ajustes.
+   ============================================================ */
+.splash{
+  position: fixed; inset: 0; z-index: 300; display: none;
+  align-items: center; justify-content: center; padding: clamp(20px, 4vw, 56px);
+}
+.splash[data-open="true"]{ display: flex; }
+
+/* Lighter than the settings scrim on purpose: the aurora is the
+   subject of this screen, not the thing being hidden. */
+.splash__scrim{
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 78% 8%, color-mix(in oklch, var(--accent) 16%, transparent) 0%, transparent 58%),
+    radial-gradient(90% 80% at 12% 100%, color-mix(in oklch, var(--veil-cool, var(--accent)) 22%, transparent) 0%, transparent 60%),
+    oklch(6% 0.012 258 / .74);
+  animation: fadeIn .3s var(--ease) both;
+}
+.splash__panel{
+  position: relative;
+  width: min(940px, 100%);
+  max-height: min(92dvh, 880px);
+  overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 52px);
+  background: color-mix(in oklch, var(--surface) 92%, transparent);
+  border: var(--hair) solid var(--edge);
+  box-shadow: var(--shadow);
+  padding: clamp(26px, 3.4vw, 46px);
+  --chamfer: 18px;
+  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
+  animation: panelIn .32s var(--ease) both;
+}
+
+/* ---- the identity column ---- */
+.splash__id{ display: flex; flex-direction: column; gap: 14px; }
+.splash__glyph{ width: 84px; height: 84px; display: block; }
+.splash__wordmark{ font-size: clamp(34px, 4vw, 46px); font-weight: 400; letter-spacing: -.035em; line-height: 1; }
+.splash__kicker{ color: var(--muted); }
+.splash__id .rule{ margin-top: 6px; }
+.splash__facts{ margin-top: auto; display: grid; gap: 10px; }
+.splash__fact{ display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.splash__fact b{ font-weight: 400; font-size: 12.5px; color: var(--fg); }
+.splash__fact span.micro{ color: var(--accent); }
+
+/* ---- the decision column ---- */
+.splash__body{ display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.splash__lede{ font-size: clamp(17px, 1.5vw, 20.5px); line-height: 1.5; max-width: 46ch; color: var(--fg); }
+.splash__lede em{ font-style: normal; color: var(--accent); }
+.splash__need{ display: grid; gap: 0; border-top: var(--hair) solid var(--border); }
+.splash__need > div{
+  display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 20px;
+  align-items: baseline; padding: 13px 0; border-bottom: var(--hair) solid var(--border);
+}
+.splash__need dt{ color: var(--muted); }
+.splash__need dd{ font-size: 13px; line-height: 1.6; color: var(--fg); }
+.splash__need dd b{ font-weight: 400; color: var(--accent); }
+
+.splash__act{ display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 4px; }
+.splash__act .btn{ min-height: 46px; padding: 0 22px; }
+.splash__act .chatgpt{ min-height: 46px; padding: 0 20px; font-size: 13px; }
+
+/* ---- live state: what is happening, said on screen ---- */
+.splash__state{
+  display: flex; align-items: center; gap: 10px;
+  min-height: 20px; font-family: var(--font-mono); font-size: 11px;
+  letter-spacing: .04em; color: var(--muted);
+}
+.splash__state:empty{ display: none; }
+.splash__state[data-tone="busy"]{ color: var(--fg); }
+.splash__state[data-tone="error"]{ color: var(--neg); }
+.splash__state[data-tone="ok"]{ color: var(--pos); }
+.splash__state[data-tone="busy"]::before{
+  content: ""; width: 7px; height: 7px; flex: none; background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 60%, transparent);
+  animation: splashPulse 1.6s var(--ease) infinite;
+}
+@keyframes splashPulse{
+  0%{ box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 55%, transparent); }
+  70%{ box-shadow: 0 0 0 9px color-mix(in oklch, var(--accent) 0%, transparent); }
+  100%{ box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 0%, transparent); }
+}
+.splash__state a{ color: var(--accent); }
+.splash__state code{
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--fg);
+  word-break: break-all; max-width: 46ch; display: inline-block;
+}
+.splash__note{ font-family: var(--font-mono); font-size: 10.5px; line-height: 1.7; color: var(--muted); max-width: 62ch; margin-top: auto; }
+.splash__note b{ color: var(--fg); font-weight: 400; }
+
+/* The panel scrolls, so a short window still reaches the button. */
+@media (max-width: 820px){
+  .splash__panel{ grid-template-columns: minmax(0, 1fr); }
+  .splash__facts{ margin-top: 0; }
+  .splash__glyph{ width: 64px; height: 64px; }
+}

@@ -2,6 +2,7 @@ import { mdToHtml } from '../prose.js';
 import { P } from '../../app/prefs.js';
 import { TX } from '../../data/state.js';
 import { Spot } from '../../spot/spot.js';
+import { elementOf } from './surface.js';
 import { go } from '../../app/nav.js';
 import { push } from '../places.js';
 import { esc } from '../../dom/writer.js';
@@ -12,7 +13,7 @@ window.addEventListener('av:stop', cancelPresentation);
 window.addEventListener('av:preferences', cancelPresentation);
 window.addEventListener('keydown', event => { if(event.key === 'Escape' && document.hasFocus()) cancelPresentation(); });
 function visible(id){
-  const element = document.getElementById(id); if(!element) return false;
+  const element = elementOf(id); if(!element) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && rect.bottom > 54 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
@@ -29,9 +30,9 @@ export function present(args){
   const steps = [];
   for(const step of raw){
     if(!Array.isArray(step.ids) || !step.ids.length || step.ids.length > 20) return { ok:false, reason:'bad-targets', reason_es:'Cada paso necesita entre 1 y 20 objetivos reales.' };
-    const ids = step.ids.filter(id => typeof id === 'string' && document.getElementById(id));
+    const ids = step.ids.filter(id => typeof id === 'string' && elementOf(id));
     if(!ids.length) return { ok:false, reason:'not-found', reason_es:'Ese objetivo no existe. Buscalo con inspect_ledger kind screen.' };
-    const inferred = document.getElementById(ids[0])?.closest('.view')?.id.replace('view-','');
+    const inferred = elementOf(ids[0])?.closest('.view')?.id.replace('view-','');
     if(step.view && !['pulso','orbita','registro'].includes(step.view)) return { ok:false, reason:'bad-view', reason_es:'Esa vista no existe.' };
     steps.push({ targets:ids, view:step.view || inferred, label:String(step.label || '').slice(0,100), note:mdToHtml(String(step.message || '').slice(0,600)) });
   }
@@ -49,7 +50,7 @@ export function present(args){
         document.querySelectorAll('.presentation--soft').forEach(element => element.classList.remove('presentation--soft','presentation--manual'));
         const step = usable[index];
         for(const id of step.targets) if(visible(id)){
-          const element = document.getElementById(id); element.classList.add('presentation--soft');
+          const element = elementOf(id); element.classList.add('presentation--soft');
           if(P.tourFinish === 'manual') element.classList.add('presentation--manual');
         }
         const message = push('msg--a', 'Aurora', step.note || esc(step.label));
@@ -82,7 +83,12 @@ export function configureView(args){
   if(args.view && !['pulso','orbita','registro'].includes(args.view)) return { ok:false, reason:'bad-view' };
   if(args.days && !['7','30','90','5m','1y','3y','all'].includes(args.days)) return { ok:false, reason:'bad-range' };
   if(Boolean(args.start_date)!==Boolean(args.end_date)) return {ok:false,reason:'incomplete-range',reason_es:'Indicá fecha inicial y fecha final.'};
-  if(args.currency && !TX.currencies.includes(args.currency)) return { ok:false, reason:'missing-currency' };
+  if(args.currency && !TX.currencies.includes(args.currency)){
+    /* La negativa sale de `set_currency`, que es quien la explica: devolver un
+       `{ok:false}` pelado deja al modelo sin la razón, y sin la razón inventa
+       un tipo de cambio para justificar por qué no se puede. */
+    return set_currency({ currency:args.currency });
+  }
   if(P.navigation === 'off' || P.navigation === 'soft') return { ok:true, changed:false, reason:'preference', note:'La persona no permite cambios automáticos de la lectura.' };
   const apply = () => {
     if(P.navigation === 'off' || P.navigation === 'soft') return {ok:true,changed:false,reason:'preference'};
@@ -91,7 +97,13 @@ export function configureView(args){
       const result=set_range({ days:args.days, start_date:args.start_date, end_date:args.end_date });
       if(!result.ok) return result;
     }
-    if(args.currency) set_currency({ currency:args.currency });
+    if(args.currency){
+      /* El resultado se propaga. Sin esto, el modelo pedía una moneda que el
+         archivo no tiene, la app no cambiaba nada, y el agente contestaba
+         "listo" — la peor clase de mentira: la que el usuario no puede ver. */
+      const changed = set_currency({ currency:args.currency });
+      if(!changed.ok) return changed;
+    }
     if(args.view) go(args.view, { from:'agent' });
     return {ok:true,changed:true};
   };

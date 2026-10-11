@@ -47,7 +47,10 @@ export async function openaiRoute(req, url, deps = {}){
   try {
     const auth = await getAuth();
     controller.signal.throwIfAborted();
-    if(!auth?.access_token || !auth.usePlan || !String(auth.scope || '').split(/\s+/).includes('chatgpt.tokens.use.direct'))
+    /* El permiso decide, y vive en un solo lugar: el scope otorgado. El campo
+       `usePlan` del registro es la lectura de ese mismo scope, así que
+       preguntar por los dos era preguntar dos veces lo mismo. */
+    if(!auth?.access_token || !String(auth.scope || '').split(/\s+/).includes('chatgpt.tokens.use.direct'))
       return failure('Iniciá sesión y autorizá el uso de tu plan de ChatGPT.', 401);
     let body;
     if(req.method === 'POST'){

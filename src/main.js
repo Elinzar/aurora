@@ -7,7 +7,7 @@ import { go } from './app/nav.js';
 import { DENS } from './charts/density.js';
 import { redrawAll } from './app/redraw.js';
 import { SET } from './app/settings.js';
-import { init, save, savePrefs } from './app/wire.js';
+import { SPLASH, init, save, savePrefs, splashState } from './app/wire.js';
 import * as GEOM from './app/console.js';
 import * as VAULT from './app/vault.js';
 import { stage } from './charts/anim.js';
@@ -20,6 +20,7 @@ import { Spot } from './spot/spot.js';
 import { AN, INS, REC } from './views/pulso.js';
 import { FILT, openDrill } from './views/registro.js';
 import * as LOG from './util/log.js';
+import * as SURFACE from './agent/sdk/surface.js';
 import { onRestore, restoreAll } from './gl/core.js';
 import { chat } from './agent/chat-api.js';
 import { mountTestApi } from './app/test-api.js';
@@ -80,6 +81,14 @@ import { mountTestApi } from './app/test-api.js';
   },
   attach: ATTACH,
   sequence: SEQ,
+  /* La puerta de primera instalación, en la superficie pública: una prueba
+     tiene que poder preguntarle si está abierta y por qué, sin adivinar por
+     el DOM. */
+  splash: { boot: () => SPLASH.boot(), open: (reason) => SPLASH.open(reason), skip: () => SPLASH.skip(), state: splashState },
+  /* El catálogo de superficie, en la superficie pública: una prueba tiene que
+     poder preguntar qué regiones existen, dónde viven y qué las abre, sin
+     recorrer el DOM por su cuenta. */
+  surface: { catalogue: SURFACE.catalogue, find: SURFACE.find, elementOf: SURFACE.elementOf, reveal: SURFACE.reveal, gatesOf: SURFACE.gatesOf },
   sdk: SDK,
   log: LOG,
   registry: null

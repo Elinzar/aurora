@@ -53,8 +53,11 @@ function go(view, o){
   if(view === 'pulso') renderPulso();
   else if(view === 'orbita') renderOrbita();
   else renderRegistro();
-  /* A halo pointing into the screen you just left has nothing left to encircle. */
-  if(Spot.live && !Spot.anyVisible()) Spot.stop();
+  /* A halo pointing into the screen you just left has nothing left to
+     encircle. Uno que todavía está llegando a su destino no: cuando el halo
+     pide viajar para alcanzar un objetivo, apagarlo acá lo mata antes de
+     encenderse. */
+  if(Spot.live && !Spot.anyVisible() && !Spot.revealing) Spot.stop();
   requestAnimationFrame(() => { fitCanvas($('#veil')); redrawAll(); });
   setTimeout(() => Spot.sync(), 60);
   /* Every navigation is logged with the reason it was requested, because

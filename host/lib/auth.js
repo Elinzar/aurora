@@ -2,6 +2,7 @@ import { encryptCredentials, decryptCredentials } from '../../shared/credential-
 import { b64, unb64, randomBytes } from '../../shared/bytes.js';
 import { openUrl } from './open-url.js';
 import { configDir } from './config-dir.js';
+import { callbackResponse } from './oauth-page.js';
 import { platform, secretGet, secretPut, secretDelete } from './keystore.js';
 
 export const NAME = 'Aurora Agente Personal Financiero';
@@ -17,6 +18,25 @@ const ENCRYPTION_KEY = 'chatgpt.encryption-key';
    this directory without importing this module, which imports the store. */
 export { configDir };
 export function authPath(){ return configDir() + '/auth.json'; }
+
+/* ------------------------------------------------------- attempt log ---
+   What the app asked OpenAI for, and how far the sign-in got.
+
+   This exists because the two failures that are impossible to tell apart
+   from the outside — the browser never opened, and OpenAI refused — both
+   end as "no volvió nada". The person can send this file; support can read
+   the scopes and the stage without it. It carries no token of any kind:
+   the authorization URL is never written, because a returning sign-in puts
+   `id_token_hint` in it. */
+export function attemptPath(){ return configDir() + '/oauth-attempt.log'; }
+/** @param {{stage?: string, scope?: string, registration?: boolean, redirect_uri?: string, state?: string, code?: string}} entry */
+export async function noteAttempt(entry){
+  try {
+    await directory();
+    const line = JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n';
+    await Deno.writeTextFile(attemptPath(), line, { append:true, create:true, mode:0o600 });
+  } catch { /* a sign-in must not fail because a note could not be written */ }
+}
 async function directory(){ await Deno.mkdir(configDir(), { recursive:true, mode:0o700 }); }
 async function atomic(path, value){
   await directory();
@@ -191,9 +211,12 @@ export async function storageReport(){
 }
 
 let pending = null;
-function page(message, status = 200){
-  return new Response(`<!doctype html><meta charset="utf-8"><title>${NAME}</title><p>${message}</p>`,
-    { status, headers:{ 'content-type':'text/html; charset=utf-8', 'cache-control':'no-store' } });
+/* La vuelta se dibuja: es la última pantalla del inicio de sesión y la única
+   que la persona ve fuera de la app. El documento vive en `oauth-page.js`
+   porque no comparte nada con el host: otro origen, sin hoja de estilos y sin
+   red. */
+function page(kind, status = 200){
+  return callbackResponse(kind, status);
 }
 export async function stopLoopback(state){
   const active = pending;
@@ -212,17 +235,21 @@ export async function armLoopback(state){
   const handle = request => {
     let url;
     try { url = new URL(request.url); }
-    catch { return page('La dirección del enlace no es válida.', 400); }
-    if(url.pathname !== REDIRECT_PATH) return page('Ese enlace no es para esta aplicación.', 404);
-    if(request.method !== 'GET') return page('Método no permitido.', 405);
-    if(url.searchParams.get('state') !== state) return page('Este enlace no coincide con el inicio de sesión.', 400);
-    if(done) return page('Este enlace ya fue utilizado.', 400);
+    catch { return page('invalid', 400); }
+    if(url.pathname !== REDIRECT_PATH) return page('foreign', 404);
+    if(request.method !== 'GET') return page('method', 405);
+    if(url.searchParams.get('state') !== state) return page('mismatch', 400);
+    if(done) return page('reused', 400);
     const error = url.searchParams.get('error');
     const code = url.searchParams.get('code');
-    if(!error && !code) return page('Falta el código de autorización.', 400);
+    if(!error && !code) return page('incomplete', 400);
     done = true;
     settle({ code:code || '', state, denied:error || undefined, client_id:url.searchParams.get('client_id') || undefined });
-    return page(error ? 'No se completó la autorización. Volvé a la aplicación.' : 'Listo. Podés volver a Aurora.');
+    /* La negativa de OpenAI viaja con su propio código (`access_denied` es el
+       caso normal), así que la página puede decir cuál fue en vez de un
+       "no se completó" que sirve para todo y no explica nada. */
+    if(error) return error === 'access_denied' ? page('denied', 200) : callbackResponse('provider', 200, error);
+    return page('ok');
   };
   let server;
   try { server = Deno.serve({ hostname:REDIRECT_HOST, port:REDIRECT_PORT, onListen:() => {} }, handle); }

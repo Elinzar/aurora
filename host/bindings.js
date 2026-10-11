@@ -103,8 +103,7 @@ async function sessionAction(action, args){
     if(action === 'status') { await session.load(); result = { ok:true }; }
     else if(action === 'live') { const live = await session.live(); result = { ok:!!live, reason_es:session.error() }; }
     else if(action === 'login') result = await session.login(args);
-    else if(action === 'logout') result = await session.logout();
-    else result = await session.plan(!!args?.on);
+    else result = await session.logout();
     return { ...result, auth:publicSession(session.current()) };
   } catch (error){
     console.error('[oauth session] ' + action + ' failed');
@@ -119,7 +118,6 @@ const HANDLERS = {
   chatgpt_live: async () => sessionAction('live'),
   chatgpt_login: async args => sessionAction('login', args),
   chatgpt_logout: async () => sessionAction('logout'),
-  chatgpt_plan: async args => sessionAction('plan', args),
   /** What this is running on. Used by Ajustes, never by the system prompt:
    *  a model that knows whether it is in a browser starts explaining the
    *  difference to the user instead of doing the job. */
@@ -252,7 +250,10 @@ const HANDLERS = {
     if (!state) return fail("No me diste el state de este intento.");
     try {
       const { armLoopback } = await import("./lib/auth.js");
-      return await armLoopback(state);
+      const { noteAttempt } = await import("./lib/auth.js");
+      const armed = await armLoopback(state);
+      await noteAttempt({ stage: 'armed', redirect_uri: armed.uri, state });
+      return armed;
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }
@@ -285,7 +286,17 @@ const HANDLERS = {
       redirect_uri: parsed.searchParams.get('redirect_uri'),
       scope: parsed.searchParams.get('scope'),
     }));
-    const { openExternal } = await import("./lib/auth.js");
+    const { openExternal, noteAttempt } = await import("./lib/auth.js");
+    /* Se anota ANTES de abrir: si el navegador no abre, esta línea es la
+       única prueba de qué se pidió. Sin tokens: ni el access, ni el refresh,
+       ni el id_token — la dirección de autorización no se escribe nunca. */
+    await noteAttempt({
+      stage: 'open',
+      scope: parsed.searchParams.get('scope') || '',
+      registration: parsed.searchParams.get('client_id') === 'dynamic_agent_client',
+      redirect_uri: parsed.searchParams.get('redirect_uri') || '',
+      state: parsed.searchParams.get('state') || '',
+    });
     const opened = await openExternal(url);
     /* Whether a browser actually started is the difference between a sign-in
        that waits and a sign-in that can never finish. Say which one it was. */

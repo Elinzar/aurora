@@ -15,6 +15,7 @@ import { go } from './nav.js';
 import * as GEOM from './console.js';
 import { redrawAll } from './redraw.js';
 import { extend, toggle as toggleSettings, wireSettings } from './settings.js';
+import { SPLASH, splashState, wireSplash } from './splash.js';
 import { DENS, bucketDates, densityIndex, drawDens } from '../charts/density.js';
 import { drawFlow, getFlowHover, setFlowHover } from '../charts/flow.js';
 import { drawRings, getRingHover, ringAt, setRingHover } from '../charts/rings.js';
@@ -583,6 +584,7 @@ async function restore(){
 async function init(){
   await loadMode();
   wireSettings();
+  wireSplash();
   /* The agent's own settings group registers itself as an extension of the
      dialog, and its connect block goes into the composer. Both are inert
      until somebody connects a model. */
@@ -590,6 +592,11 @@ async function init(){
   mountConnect();
   syncPeriod(); syncCur();
   wire();
+  /* La puerta de primera instalación. No espera a nadie: la app se termina de
+     cargar detrás, y cuando la persona conecta la cuenta (o decide seguir sin
+     la IA) lo que encuentra es la app ya armada — el cajón del extracto
+     incluido. */
+  void SPLASH.boot();
   /* The panel's geometry comes back before anything measures it: a restored
      width that arrives after the first paint is a layout jump on every boot,
      and the charts are sized from the column they sit next to. */
@@ -657,4 +664,4 @@ async function init(){
 }
 /* A single handle for end-to-end tests: every part of the app is reachable
    from here, which is also how the agent's registry enumerates the screen. */
-export { grow, init, openConsole, restore, save, savePrefs, setCurrency, setDateRange, setRange, toggleConsole, vaultStatus, wire };
+export { SPLASH, grow, init, openConsole, restore, save, savePrefs, setCurrency, setDateRange, setRange, splashState, toggleConsole, vaultStatus, wire };

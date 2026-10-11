@@ -64,17 +64,20 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
         const previous = record;
         const first = !!options.newRegistration || !previous?.client_id;
         const client = first ? DYNAMIC_CLIENT : previous.client_id;
-        const usePlan = options.usePlan ?? (first ? true : previous.usePlan);
         const host = await call('host_id');
         const attempt = await newAttempt();
         state = attempt.state; loginState = state;
         const listener = await call('oauth_arm', { state });
         const redirect = listener.uri || (await call('redirect_uri')).uri;
+        /* El permiso de uso de la IA no es una opción: sin él el agente no
+           puede leer un documento ni responder, así que se pide siempre. La
+           única variación es el consentimiento —se vuelve a pedir cuando la
+           cuenta todavía no lo tiene—. */
         const cfg = { client_id:client, host_id:host.id, redirect_uri:redirect,
           first_registration:first, name_hint:'Aurora Agente Personal Financiero',
-          scope:SCOPE_IDENTITY + (usePlan ? ' ' + SCOPE_PLAN : ''),
+          scope:SCOPE_IDENTITY + ' ' + SCOPE_PLAN,
           id_token:first ? '' : previous.id_token, login_hint:first ? '' : previous.account?.email,
-          request_consent:!first && usePlan && !planGranted(previous.scope) };
+          request_consent:!first && !planGranted(previous.scope) };
         const ready = preflight(cfg);
         if(!ready.ok) throw new OAuthError(ready.reason, ready.reason_es);
         const authorize = authorizeUrl(cfg, attempt);
@@ -107,13 +110,13 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
         const value = { client_id:clientId, host_id:host.id, sub:claims.sub, account:accountOf(claims),
           access_token:tokens.access_token, refresh_token:tokens.refresh_token, id_token:tokens.id_token,
           ...timing, scope:tokens.scope || SCOPE_IDENTITY, granted:Array.from(grantedScopes(tokens.scope)),
-          usePlan:!!usePlan && planGranted(tokens.scope) };
+          usePlan:planGranted(tokens.scope) };
         stage = 'save';
         const saved = await store(value);
         await onEvent({ stage:'complete', ok:true });
         publish(value); loaded = true; lastError = '';
         return { ok:true, account:value.account, usePlan:value.usePlan, onDisk:false, memoryOnly:!!saved.memoryOnly,
-          note:[!value.usePlan ? 'Identidad conectada. Para responder, autorizá el uso de tu plan de ChatGPT.' : '',
+          note:[!value.usePlan ? 'La cuenta quedó conectada, pero OpenAI no otorgó el permiso de uso de la IA. Volvé a autorizar la cuenta para que el agente pueda leer y responder.' : '',
             saved.memoryOnly ? 'El almacén de credenciales no está disponible: la sesión queda sólo en memoria hasta cerrar Aurora.' : ''].filter(Boolean).join(' ') };
       } catch (error){
         lastError = (error instanceof Error ? error.message : String(error));
@@ -148,7 +151,7 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
         const value = { ...current, ...timing, access_token:tokens.access_token,
           refresh_token:tokens.refresh_token || current.refresh_token,
           id_token:tokens.id_token || current.id_token, scope, granted:Array.from(grantedScopes(scope)),
-          usePlan:current.usePlan && planGranted(scope) };
+          usePlan:planGranted(scope) };
         // Save the rotated token in memory before persistence; retry that write
         // on the next request instead of replaying the old refresh token.
         unsavedBase=current; publish(value); unsaved = true;
@@ -185,14 +188,5 @@ export function createSession({ bridge, fetchImpl = (input, init) => fetch(input
     publish(retained); loaded = true;
     return { ok:true, note:confirmed ? '' : 'Cerré la sesión local. No pude confirmar la revocación remota; podés desconectar Aurora desde los ajustes de ChatGPT.' };
   }
-  async function plan(on){
-    await load();
-    if(on) return login({ usePlan:true });
-    if(loginFlight) await loginFlight;
-    if(refreshFlight) await refreshFlight;
-    ++revision;
-    if(record){ const value = { ...record, usePlan:false }; await store(value); publish(value); }
-    return { ok:true, usePlan:false };
-  }
-  return { load, reload, login, live, logout, plan, error:() => lastError, current:() => record };
+  return { load, reload, login, live, logout, error:() => lastError, current:() => record };
 }

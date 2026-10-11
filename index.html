@@ -19,17 +19,18 @@
 <link rel="stylesheet" href="src/styles/console.css">
 <link rel="stylesheet" href="src/styles/halo.css">
 <link rel="stylesheet" href="src/styles/settings.css">
+<link rel="stylesheet" href="src/styles/splash.css">
 <link rel="stylesheet" href="src/styles/agent.css">
 <link rel="stylesheet" href="src/styles/responsive.css">
 </head>
 <body>
-  <svg class="brand-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="av-grad" gradientUnits="userSpaceOnUse" x1="0" y1="232.1" x2="0" y2="21.8"><stop offset="0" stop-color="#46F08A" stop-opacity="1.0"/><stop offset="0.24" stop-color="#7DF5B4" stop-opacity="0.92"/><stop offset="0.52" stop-color="#63D9EA" stop-opacity="0.72"/><stop offset="0.76" stop-color="#9A7BD8" stop-opacity="0.42"/><stop offset="0.95" stop-color="#5B4A9E" stop-opacity="0.14"/><stop offset="1" stop-color="#3B2E6E" stop-opacity="0.0"/></linearGradient></defs></svg>
+  <svg class="brand-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="av-grad" gradientUnits="userSpaceOnUse" x1="0" y1="232.1" x2="0" y2="21.8"><stop offset="0" stop-color="#46F08A" stop-opacity="1.0"/><stop offset="0.24" stop-color="#7DF5B4" stop-opacity="0.92"/><stop offset="0.52" stop-color="#63D9EA" stop-opacity="0.72"/><stop offset="0.76" stop-color="#9A7BD8" stop-opacity="0.42"/><stop offset="0.95" stop-color="#5B4A9E" stop-opacity="0.14"/><stop offset="1" stop-color="#3B2E6E" stop-opacity="0.0"/></linearGradient><symbol id="av-mark" viewBox="0 0 256 256"><path d="M88.0 227.9 C84.9 220.9 81.4 200.2 83.8 185.8 C86.3 171.5 95.1 155.7 102.8 141.7 C110.5 127.6 122.7 114.3 130.1 101.7 C137.5 89.1 142.4 78.2 146.9 66.0 C151.5 53.7 153.2 33.4 157.4 28.1 C161.6 22.8 169.7 27.4 172.2 34.4 C174.6 41.4 174.6 57.9 172.2 70.2 C169.7 82.4 163.8 95.4 157.4 108.0 C151.1 120.6 142.4 132.6 134.3 145.9 C126.2 159.2 114.3 174.3 109.1 187.9 C103.8 201.6 106.3 221.2 102.8 227.9 C99.3 234.6 91.2 234.9 88.0 227.9 Z" fill="url(#av-grad)"/></symbol></defs></svg>
 <canvas id="veil" aria-hidden="true"></canvas>
 
 <div class="shell" id="shell">
   <!-- ============================ RAIL ============================ -->
   <nav class="rail" aria-label="Secciones">
-    <div class="rail__mark" aria-hidden="true"><svg viewBox="0 0 256 256" role="img" aria-label="Aurora Veil"><path d="M88.0 227.9 C84.9 220.9 81.4 200.2 83.8 185.8 C86.3 171.5 95.1 155.7 102.8 141.7 C110.5 127.6 122.7 114.3 130.1 101.7 C137.5 89.1 142.4 78.2 146.9 66.0 C151.5 53.7 153.2 33.4 157.4 28.1 C161.6 22.8 169.7 27.4 172.2 34.4 C174.6 41.4 174.6 57.9 172.2 70.2 C169.7 82.4 163.8 95.4 157.4 108.0 C151.1 120.6 142.4 132.6 134.3 145.9 C126.2 159.2 114.3 174.3 109.1 187.9 C103.8 201.6 106.3 221.2 102.8 227.9 C99.3 234.6 91.2 234.9 88.0 227.9 Z" fill="url(#av-grad)"/></svg></div>
+    <div class="rail__mark" aria-hidden="true"><svg viewBox="0 0 256 256" role="img" aria-label="Aurora Veil"><use href="#av-mark"/></svg></div>
     <button class="rail__btn" type="button" data-nav="pulso" title="Pulso — la lectura" aria-label="Pulso" aria-current="true">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 10.5h4l2.5-6 3.5 12 2.5-6H19"/></svg>
     </button>
@@ -407,6 +408,42 @@
 <input type="file" id="file" multiple hidden>
 <!-- The agent's own door into the same pipeline `pick_statements` uses. -->
 <input type="file" id="ask-file" multiple hidden>
+<!-- ============================ BIENVENIDA ============================ -->
+<!-- La puerta de la primera instalación. Existe porque el agente no puede
+     leer un solo documento sin una cuenta de OpenAI, y una app que abre en
+     un formulario vacío no dice eso: lo deja descubrir cuando falla. -->
+<div class="splash" id="splash" data-open="false" data-state="ready" role="dialog" aria-modal="true" aria-labelledby="splash-title" data-od-id="splash" data-od-label="la pantalla de bienvenida · conectar la cuenta de OpenAI">
+  <div class="splash__scrim" id="splash-scrim"></div>
+  <div class="splash__panel">
+    <div class="splash__id">
+      <svg class="splash__glyph" viewBox="0 0 256 256" aria-hidden="true"><use href="#av-mark"/></svg>
+      <h1 class="splash__wordmark" id="splash-title">Aurora</h1>
+      <span class="micro splash__kicker">Agente personal financiero</span>
+      <hr class="rule">
+      <div class="splash__facts">
+        <div class="splash__fact"><span class="micro">Cuenta</span><b>ChatGPT · OpenAI</b></div>
+      </div>
+    </div>
+    <div class="splash__body">
+      <p class="splash__lede">Tus extractos los lee y los explica una cuenta de OpenAI. Conectala para empezar: <em>sin ella el agente no puede leer ni responder</em>.</p>
+      <dl class="splash__need">
+        <div><dt class="micro">Autorización</dt><dd>Se abre en tu navegador. Aurora nunca ve tu contraseña, y la sesión queda cifrada en este dispositivo.</dd></div>
+        <div><dt class="micro">Para qué</dt><dd>Leer documentos, categorizar movimientos, responder y <b>señalar en pantalla</b> lo que te explico.</dd></div>
+        <div><dt class="micro">Tus archivos</dt><dd>Se leen acá. A OpenAI va sólo el documento que le pedís leer.</dd></div>
+      </dl>
+      <div class="splash__act">
+        <button class="chatgpt" type="button" id="splash-login">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l7.2 3.4v5.3c0 4.3-2.9 8-7.2 9.7-4.3-1.7-7.2-5.4-7.2-9.7V6z"/></svg>
+          <span id="splash-login-lbl">Continuar con ChatGPT</span>
+        </button>
+        <button class="link" type="button" id="splash-skip">Seguir sin conectar la IA</button>
+      </div>
+      <div class="splash__state" id="splash-state" role="status" aria-live="polite"></div>
+      <p class="splash__note" id="splash-note">Podés desconectar la cuenta desde <b>Ajustes</b>. Sin la cuenta, el agente queda apagado y la lectura de documentos no funciona.</p>
+    </div>
+  </div>
+</div>
+
 <div class="settings" id="settings" data-od-id="settings" data-open="false" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="settings__scrim" id="set-scrim"></div>
   <div class="settings__panel">

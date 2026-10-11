@@ -21,3 +21,6 @@ aurora-veil
 /probe-webkit.mjs
 /image-*.png
 /.probe-packed.mjs
+
+# Throwaway probes kept at the root during a session.
+/.probe-*.mjs

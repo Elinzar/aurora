@@ -25,6 +25,9 @@ async function sessionAction(action, args = {}){
     setAccountName(SESSION?.authenticated ? SESSION.account?.name : '');
     configure({ provider:SESSION?.authenticated ? 'chatgpt' : '', model:config().model || CHATGPT_MODEL });
     syncConnect();
+    /* Quien más necesita saber que la sesión cambió —la bienvenida, por
+       ejemplo— lo escucha acá. Una sola notificación, un solo lugar. */
+    window.dispatchEvent(new CustomEvent('av:session', { detail: SESSION }));
   }
   return result;
 }
@@ -33,9 +36,10 @@ const auth = {
   load:async () => (await sessionAction('status')).auth,
   live:async () => { const result = await sessionAction('live'); return result?.ok ? result.auth : null; },
   logout:() => sessionAction('logout'),
-  plan:on => sessionAction('plan', { on }),
   error:() => authError,
 };
+/** La sesión, leída de la fuente. La bienvenida decide con esto. */
+async function sessionState(){ return auth.load(); }
 async function signIn(options = {}){ return auth.login(options); }
 async function liveSession(){ const record = await auth.live(); SESSION_ERROR = auth.error(); return record; }
 async function signOut(){
@@ -43,7 +47,6 @@ async function signOut(){
   push('msg--sys', 'Sistema', esc(result.note || 'Cerré la sesión de ChatGPT.'));
   syncConnect(); return result;
 }
-async function togglePlan(on){ return auth.plan(on); }
 function htmlToNode(html){
   const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   const frag = document.createDocumentFragment();
@@ -52,7 +55,7 @@ function htmlToNode(html){
 }
 function syncConnect(){
   const box = $('#ask-connect'); if(!box) return;
-  const on = !!SESSION?.authenticated && SESSION.usePlan && planGranted(SESSION.scope);
+  const on = !!SESSION?.authenticated && planGranted(SESSION.scope);
   box.dataset.on = on ? 'true' : 'false';
   const button = $('#ask-chatgpt', box); if(button) button.hidden = on;
   const who = $('#ask-who', box); if(who) who.hidden = !on;
@@ -386,7 +389,7 @@ const memorySaved = result => {
     session: session,
     getSession: async () => {
       const live = await liveSession();
-      if(live && (!live.usePlan || !planGranted(live.scope))) throw new Error('Esta sesión no tiene permiso para usar el plan de ChatGPT.');
+      if(live && !planGranted(live.scope)) throw new Error('Esta sesión no tiene permiso para usar la IA. Volvé a autorizar la cuenta de OpenAI desde Ajustes.');
       return live;
     },
     confirm: askConfirm,
@@ -525,37 +528,39 @@ const memorySaved = result => {
 function scopesLine(){
   const s = (SESSION && SESSION.scope) || SCOPE_IDENTITY;
   const parts = (s + '').split(/\s+/).filter(Boolean);
-  const plan = SESSION && SESSION.usePlan;
+  /* Sin el permiso de uso del plan no hay funciones de IA, así que el aviso
+     no es una nota al pie: dice qué falta y con qué botón se arregla. */
+  const plan = SESSION && planGranted(SESSION.scope);
   return '<div class="sscopes">' +
     '<span class="sscopes__k">Permisos otorgados</span>' +
     '<code>' + esc(parts.join(' · ') || '—') + '</code>' +
-    (plan ? '' : '<span class="sscopes__n">Identidad solamente: tu plan no se toca.</span>') +
+    (plan ? '' : '<span class="sscopes__n">Falta el permiso de uso de la IA. Volvé a autorizar la cuenta para que el agente pueda leer y responder.</span>') +
   '</div>';
 }
 
 function chatgptBlock(){
   const acct = SESSION && SESSION.account
     ? (SESSION.account.email || SESSION.account.name || 'cuenta conectada') : null;
+  const connected = !!SESSION?.authenticated;
+  const granted = connected && planGranted(SESSION.scope);
   return '<div class="srow srow--stack" id="set-chatgpt-block">' +
     '<div class="srow__k"><div class="srow__l">ChatGPT</div><span class="srow__tag">OpenAI</span></div>' +
     '<div class="srow__d">Iniciá sesión con tu cuenta de OpenAI. Elegí el modelo de tu cuenta o escribí su identificador.</div>' +
     '<div class="srow__c srow__c--block"><div class="sbtnrow">' +
-      (SESSION?.authenticated
+      (connected
         ? '<button class="sbtn" type="button" id="set-signout">Cerrar sesión</button>' +
-          '<span class="sconn sconn--acct" data-on="true">' + esc(acct || 'cuenta conectada') + '</span>'
+          '<span class="sconn sconn--acct" data-on="' + (granted ? 'true' : 'false') + '">' + esc(acct || 'cuenta conectada') + '</span>'
         : '<button class="chatgpt chatgpt--sm" type="button" id="set-chatgpt">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l7.2 3.4v5.3c0 4.3-2.9 8-7.2 9.7-4.3-1.7-7.2-5.4-7.2-9.7V6z"/></svg>' +
             '<span>Continuar con ChatGPT</span></button>') +
-    '</div><button class="link" type="button" id="set-chatgpt-new">Conectar una cuenta nueva</button>' +
-    '<div class="srow__d">Autorizá a Aurora a usar tu plan de ChatGPT desde el navegador.</div></div>' +
-    (SESSION?.authenticated
-      ? '<div class="srow__d srow__d--tight" style="grid-column:1/-1">' +
-          '<label class="sswitch"><input type="checkbox" data-plan' + (SESSION.usePlan ? ' checked' : '') +
-          ' aria-label="Usar el plan de ChatGPT"><i aria-hidden="true"></i></label> ' +
-          '<b>Dejar que el agente use mi plan de ChatGPT.</b> Apagado, sólo usa tu identidad.' +
-        '</div>' + scopesLine()
+    '</div>' +
+    (connected && !granted
+      ? '<button class="chatgpt chatgpt--sm" type="button" id="set-chatgpt-plan"><span>Autorizar el uso de la IA</span></button>'
       : '') +
-    (SESSION?.usePlan && planGranted(SESSION.scope)
+    '<button class="link" type="button" id="set-chatgpt-new">Conectar una cuenta nueva</button>' +
+    '<div class="srow__d">Autorizá a Aurora a usar tu plan de ChatGPT desde el navegador. El agente necesita ese permiso para leer documentos y responder.</div></div>' +
+    (connected ? scopesLine() : '') +
+    (granted
       ? '<div class="plan-usage"><span class="micro">USO DE AURORA · ÚLTIMOS 30 DÍAS</span>' +
           '<span class="plan-usage__local" id="usage-local">' + esc(usageText()) + '</span>' +
           '<a class="link link--acc" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Administrar uso en ChatGPT ↗</a>' +
@@ -606,14 +611,9 @@ function wireSettingsAgent(){
     mountModelPicker();
     refreshUsageReadout();
     $('#set-chatgpt')?.addEventListener('click', async () => { await connectChatGPT(); render(); });
+    $('#set-chatgpt-plan')?.addEventListener('click', async () => { await connectChatGPT(); render(); });
     $('#set-chatgpt-new')?.addEventListener('click', async () => { await connectChatGPT({ newRegistration:true }); render(); });
     $('#set-signout')?.addEventListener('click', async () => { await signOut(); render(); });
-    const plan = $('#set-agent [data-plan]');
-    plan?.addEventListener('change', async () => {
-      const result = await togglePlan(plan.checked);
-      if(!result.ok) push('msg--sys', 'Sistema', esc(result.reason_es));
-      render(); syncConnect();
-    });
   };
   load();
   void auth.load().then(() => { render(); syncConnect(); });
@@ -634,4 +634,4 @@ function mountConnect(){
   syncConnect();
 }
 export { SESSION, connectMarkup, forgetThread, liveSession, mdToHtml, mountConnect, renderAttachmentProgress, restoreThread, runTurn,
-  settingsMarkup, signIn, signOut, syncConnect, togglePlan, wireSettingsAgent };
+  sessionState, settingsMarkup, signIn, signOut, syncConnect, wireSettingsAgent };

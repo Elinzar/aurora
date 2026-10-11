@@ -1077,7 +1077,7 @@ test.describe('7 · controles globales', () => {
     }
   });
 
-  test('7.3 una moneda que el extracto no tiene avisa y no cambia nada', async ({ page }) => {
+  test('7.3 una moneda que el extracto no tiene no se ofrece, y el agente lo dice sin inventar un tipo de cambio', async ({ page }) => {
     await boot(page);
     await page.locator('#file').setInputFiles({
       name: 'solo-uyu.csv', mimeType: 'text/csv',
@@ -1090,17 +1090,34 @@ test.describe('7 · controles globales', () => {
       ].join('\n'), 'utf8'),
     });
     await page.waitForTimeout(900);
-    const before = await page.evaluate(() => (window as any).AV.TX.cur);
-    await page.locator('#seg-cur button[data-cur="USD"]').click();
-    await page.waitForTimeout(400);
-    const after = await page.evaluate(() => ({
+
+    /* El selector no ofrece una moneda que el archivo no tiene: cambiar a USD
+       no es una acción que exista, así que no hay botón que la prometa. */
+    const state = await page.evaluate(() => ({
+      curs: (window as any).AV.TX.currencies,
       cur: (window as any).AV.TX.cur,
-      toast: (document.getElementById('toast') as HTMLElement).innerText,
-      on: (document.getElementById('toast') as HTMLElement).dataset.on,
+      buttons: Array.from(document.querySelectorAll('#seg-cur button')).map(b => (b as HTMLElement).dataset.cur),
     }));
-    expect(after.cur, 'cambió a una moneda que el archivo no tiene').toBe(before);
-    expect(after.on, 'no avisó que la moneda no existe').toBe('true');
-    expect(after.toast).toMatch(/no tiene|no hay|USD/i);
+    expect(state.curs, 'el archivo tiene una sola moneda').toEqual(['UYU']);
+    expect(state.buttons, 'el selector ofrece una moneda que no existe').toEqual(['UYU']);
+
+    /* Y el agente, cuando igual la pide, recibe la negativa con su razón —no un
+       éxito vacío ni un tipo de cambio inventado. La intervención en pantalla
+       se pone en automático desde su control, que es lo que hace una persona. */
+    await page.locator('#btn-settings').click();
+    await page.waitForTimeout(300);
+    await page.locator('#set-body [data-set="navigation"] button[data-v="auto"]').click();
+    await page.locator('#set-close').click();
+    await page.waitForTimeout(200);
+    const asked = await page.evaluate(async () => {
+      const AV = (window as any).AV;
+      const res = await AV.sdk.tool('configure_view').run({ currency: 'USD' });
+      return { res, cur: AV.TX.cur };
+    });
+    expect(asked.res.ok, 'el agente dijo que cambió a una moneda que no existe').toBe(false);
+    expect(asked.res.reason).toBe('missing-currency');
+    expect(asked.res.explain, 'la negativa tiene que traer la razón').toMatch(/no trae tipo de cambio/i);
+    expect(asked.cur, 'cambió a una moneda que el archivo no tiene').toBe('UYU');
   });
 });
 

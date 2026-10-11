@@ -44,7 +44,7 @@ const SCHEMA = {
   navigation:{ def:'button', opts:['auto','soft','button','off'] },
   tourStart:{ def:'auto', opts:['auto','button'] },
   tourFinish:{ def:'auto', opts:['auto','manual'] },
-  tourPace:{ def:2400, opts:[1600,2400,4000] }
+  tourPace:{ def:3600, opts:[2400,3600,5400] }
 };
 const SET = {};
 /** The agent narrates a setting change; the dialog owns the key.
@@ -53,8 +53,14 @@ let onChange = () => {};
 let media = null;
 
 function load(){
+  /** @type {Record<string, any>} */
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { d = {}; }
+  /* 2400 ms era el "Normal" de la versión anterior y quedó guardado en cada
+     instalación que tocó el control, aunque nadie lo hubiera cambiado. Ahora
+     ese valor se llama "Ágil" y el nuevo "Normal" dura más: el que quedó con
+     el viejo default se mueve al nuevo. */
+  if(d.tourPace === 2400) d.tourPace = SCHEMA.tourPace.def;
   for(const k in SCHEMA){
     const o = SCHEMA[k].opts;
     SET[k] = !o ? String(d[k] || '').trim().slice(0,60) : o.indexOf(d[k]) >= 0 ? d[k] : SCHEMA[k].def;
@@ -204,7 +210,7 @@ function render(){
     srow('Intervención en pantalla', 'Automática navega y señala; suave señala lo visible sin mover la pantalla; botón espera tu clic; desactivada responde sólo en el chat.', segCtl('navigation', [['auto','Auto'],['soft','Suave'],['button','Botón'],['off','No']])) +
     srow('Inicio de recorridos', 'Los recorridos empiezan solos o esperan un botón en el chat.', segCtl('tourStart', [['auto','Auto'],['button','Botón']])) +
     srow('Final de recorridos', 'Avanzar y terminar solos, o recorrer con las flechas.', segCtl('tourFinish', [['auto','Auto'],['manual','Manual']])) +
-    srow('Ritmo del recorrido', 'Tiempo de lectura por paso.', segCtl('tourPace', [[1600,'Ágil'],[2400,'Normal'],[4000,'Pausado']])) +
+    srow('Ritmo del recorrido', 'Tiempo de lectura por paso. Es lo que dura el halo sobre cada lugar antes de pasar al siguiente.', segCtl('tourPace', [[2400,'Ágil'],[3600,'Normal'],[5400,'Pausado']])) +
     srow('Anotaciones', 'La explicación que escribe al lado de lo que señala. Apagada, el halo sigue encerrando y sólo queda el marco.',
       sw('notes', 'Mostrar anotaciones al señalar')) +
     '</div>' +
@@ -268,7 +274,9 @@ function extend(fn){ extend_ = fn; }
 function open(){
   if(open_) return;
   open_ = true;
-  Spot.stop();
+  /* No se apaga un halo que está llegando a los ajustes: abrir este diálogo
+     es, a veces, exactamente el camino para señalar algo de adentro. */
+  if(!Spot.revealing) Spot.stop();
   render();
   $('#settings').dataset.open = 'true';
   setTimeout(() => { const f = $('#set-body button, #set-body input'); if(f) f.focus({ preventScroll: true }); }, 40);
@@ -281,6 +289,11 @@ function wireSettings(){
   media = window.matchMedia('(prefers-color-scheme: light)');
   if(media.addEventListener) media.addEventListener('change', () => { if(SET.theme === 'auto'){ apply(); } });
   load(); apply(false);
+  /* El cuerpo del diálogo se construye al arrancar, no la primera vez que se
+     abre. Sus controles son superficie del producto: el agente tiene que
+     poder verlos y señalarlos sin que la persona abra el panel primero, y
+     abrir un diálogo con el cuerpo vacío era un fotograma en blanco. */
+  render();
   $('#btn-settings').addEventListener('click', toggle);
   $('#set-close').addEventListener('click', close);
   $('#set-scrim').addEventListener('click', close);

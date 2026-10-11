@@ -21,8 +21,7 @@ export function createLockedSession(bridge, fetchImpl, configDir=nativeConfigDir
   return {
     ...inner,
     live,
-    logout:()=>locked(()=>inner.logout()),
-    plan:on=>on?inner.plan(true):locked(()=>inner.plan(false))
+    logout:()=>locked(()=>inner.logout())
   };
 }
 /** One native lifecycle owner, shared by every window and inference request. */
