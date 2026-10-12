@@ -123,7 +123,9 @@ test('button mode offers presentation and view changes, which happen only after 
   expect(result.viewChange.queued).toBe(true);
   expect(result.currentView).toBe(result.initialView);
 
-  await page.locator('.msg--a .msg__act button').first().click();
+  /* La presentación encolada se ofrece como bloque de guía; el cambio de
+     lectura sigue siendo un enlace en las acciones del mensaje. */
+  await page.locator('#log .guide').first().click();
   await expect.poll(() => page.evaluate(() => (window as any).AV.Spot.live)).toBe(true);
   await page.evaluate(() => (window as any).AV.Spot.stop());
   await page.locator('.msg--a .msg__act button').last().click();
@@ -209,9 +211,19 @@ test('chat emphasis and Pretext highlight notes follow every selected accent', a
     push('msg--a', 'Aurora', mdToHtml('La **categoría principal**, *este importe* y `inspect_ledger`.'));
     await (window as any).AV.sdk.tool('present_insight').run({ steps:[{ ids:['pulso-rings'], message:'Revisá **esta categoría**, *este importe* y `inspect_ledger`. <img src=x onerror=alert(1)>', label:'Tu lectura' }] });
   });
-  for(const code of [page.locator('.msg--a .msg__b code'), page.locator('.pin__notx code')]){
-    await expect(code).toHaveCSS('border-top-width', '0px');
-    await expect(code).toHaveCSS('padding-left', '0px');
+  /* Cada código en línea del agente y de la anotación, sin borde ni relleno:
+     el estilo es del texto, no de una caja. Se miden todos y no el primero,
+     porque el agente ahora escribe también dentro del bloque de guía. */
+  for(const selector of ['.msg--a .msg__b code', '.pin__notx code']){
+    const styles = await page.locator(selector).evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return { border: style.borderTopWidth, padding: style.paddingLeft };
+    }));
+    expect(styles.length, 'no hay ningún código en línea en ' + selector).toBeGreaterThan(0);
+    for(const style of styles){
+      expect(style.border).toBe('0px');
+      expect(style.padding).toBe('0px');
+    }
   }
   const note = page.locator('.pin__notx');
   await expect(note).toBeVisible();
@@ -225,7 +237,11 @@ test('chat emphasis and Pretext highlight notes follow every selected accent', a
       const expected = getComputedStyle(reference).color; reference.remove();
       return { expected, actual:Array.from(document.querySelectorAll('.msg--a .msg__b b,.msg--a .msg__b em,.pin__notx b,.pin__notx em,.msg--a .msg__b code,.pin__notx code')).map(node => getComputedStyle(node).color) };
     });
-    expect(colors.actual.length).toBe(6);
+    /* La afirmación es la consistencia, no el recuento: todo lo enfatizado en
+       los mensajes del agente y en la anotación usa el acento elegido. Contar
+       nodos ataba la prueba a cuántos mensajes escribe el agente, y eso cambia
+       con cada mejora del chat. */
+    expect(colors.actual.length).toBeGreaterThanOrEqual(6);
     for(const color of colors.actual) expect(color).toBe(colors.expected);
   }
 });

@@ -7,6 +7,7 @@ import { ask, clearMemory, configure, config, load, loadThread, restore, stop, C
 import { planGranted, SCOPE_IDENTITY } from './oauth.js';
 import { host } from './bridge.js';
 import { push, say } from '../places.js';
+import { currentGuide, resetGuide } from '../guide-block.js';
 import { esc, set } from '../../dom/writer.js';
 import { $ } from '../../util/dom.js';
 import { busy as pillBusy } from '../../app/console.js';
@@ -266,6 +267,10 @@ function refreshUsageReadout(){
 async function runTurn(text, options = {}){
   if(working) return;
   working = true; stopped = false; workingUI(true);
+  /* Un turno, un bloque de guía. Si el turno anterior dejó uno abierto, su
+     texto ya está dicho y no vuelve a recibir nada. */
+  resetGuide();
+  let guideText = '';
   const thinkingStarted=performance.now();
   const thinkingMarkup=(label,arrival=false)=>'<span class="thinking-label'+(arrival?' thinking-label--arrival':'')+'">'+esc(label)+'</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="thinking-turn" aria-label="Turno del agente"></span><span class="thinking-elapsed" aria-label="Tiempo transcurrido">· 00:00</span>';
   let agentTurnNumber=0;
@@ -416,6 +421,16 @@ const memorySaved = result => {
         return;
       }
       clearThinking();
+      /* El texto del modelo entra en el bloque de guía, no en un mensaje
+         nuevo. Antes quedaban los dos: el bloque con lo que había que hacer y,
+         abajo, el mismo contenido dicho otra vez. El bloque decide: si repite,
+         no agrega; si aporta algo, lo suma adentro. */
+      const guide = currentGuide();
+      if(guide){
+        guideText = done ? text : guideText + text;
+        if(done) guide.absorb(guideText);
+        return;
+      }
       let entry = messages.get(step);
       const log = $('#log');
       const scrollTop = log?.scrollTop || 0;
@@ -519,7 +534,7 @@ const memorySaved = result => {
     return;
   }
 
-  if(!messages.size && 'text' in res) say(mdToHtml(res.text || ''));
+  if(!messages.size && !guideText && 'text' in res) say(mdToHtml(res.text || ''));
   return res;
   } finally { clearInterval(thinkingClock); clearThinking(); working = false; workingUI(false); window.dispatchEvent(new CustomEvent('av:turn-complete', { detail:turnOutcome })); }
 }

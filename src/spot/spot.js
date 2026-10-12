@@ -18,6 +18,12 @@ import { AN } from '../views/pulso.js';
 const Spot = (function(){
   const pin = $('#pin'), bar = $('#spotbar'), main = $('#main');
   let steps = [], idx = 0, raf = 0, live = false, waited = 0, revealing = false;
+  /* La transición entre un paso y el siguiente. El halo viaja del rectángulo
+     viejo al nuevo en vez de saltar, y corre igual cuando el paso lo cambia el
+     reloj (modo automático) que cuando lo cambia un clic en «Siguiente»: el
+     que anima no es el que avanza. */
+  const TRANS = 340;
+  const anim = { sig: '', from: [], to: [], at: 0 };
   const built = { sig: null };
 
   /* A target counts only when it is genuinely on screen: rendered, sized, and
@@ -170,8 +176,12 @@ const Spot = (function(){
     }
     waited = 0;
     const multi = rs.length > 1;
+    /* El halo recibe los rectángulos animados; el pin y la anotación usan los
+       definitivos, así el texto no se mueve mientras el anillo viaja. */
+    const drawn = animated(rs);
+    anim.drawn = drawn;
     const u = uni(rs);
-    Halo.show(rs, multi, multi ? u : null);
+    Halo.show(drawn, multi, multi ? uni(drawn) : null);
 
     if(!pin.firstChild){ API.stop(); return; }
 
@@ -188,6 +198,33 @@ const Spot = (function(){
     const note = pin.querySelector('[data-note]');
     if(showNote) placeNote(note, pin.querySelector('[data-leadn]'), multi ? u : rs[0]);
   }
+  /* Del rectángulo anterior al nuevo, con la curva del resto del producto. */
+  function animated(rs){
+    const sig = shown().join(',') + '|' + rs.length;
+    const now = performance.now();
+    if(sig !== anim.sig){
+      anim.sig = sig;
+      anim.from = anim.to.length ? anim.to : rs;
+      anim.at = now;
+    }
+    anim.to = rs;
+    if(CALM) return rs;
+    const t = Math.min(1, (now - anim.at) / TRANS);
+    if(t >= 1 || !anim.from.length) return rs;
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    return rs.map((r, i) => {
+      const f = anim.from[Math.min(i, anim.from.length - 1)];
+      return {
+        left: f.left + (r.left - f.left) * e,
+        top: f.top + (r.top - f.top) * e,
+        right: f.right + (r.right - f.right) * e,
+        bottom: f.bottom + (r.bottom - f.bottom) * e
+      };
+    });
+  }
+  /** ¿El halo se está moviendo hacia su objetivo? */
+  function moving(){ return live && performance.now() - anim.at < TRANS; }
+
   function loop(){ if(!live) return; paint(); raf = requestAnimationFrame(loop); }
 
   /* `targets` is one moment with one or many holes around it; `steps` is a
@@ -298,6 +335,9 @@ const Spot = (function(){
       const i = clamp(n, 0, steps.length - 1);
       if(i === idx) return;
       idx = i; waited = 0; built.sig = null;
+      /* El avance manual arranca la transición en el mismo gesto: si esperara
+         al próximo fotograma, un clic en «Siguiente» se vería como un salto. */
+      anim.sig = ''; anim.at = performance.now();
       const s = steps[idx];
       if(s.view && TX.view !== s.view) go(s.view, { silent: true });
       if(s.targets[0]) ensureVisible(s.targets[0]);
@@ -308,6 +348,24 @@ const Spot = (function(){
     next(){ API.goStep(idx + 1); },
     prev(){ API.goStep(idx - 1); },
     stop(){ live = false; cancelAnimationFrame(raf); built.sig = null; pin.dataset.on = 'false'; bar.dataset.on = 'false'; Halo.hide(); },
+    /**
+     * Espera a que el paso esté encuadrado y quieto.
+     *
+     * Es lo que deja contar el ritmo desde la lectura y no desde el pedido: el
+     * reloj del recorrido automático arranca acá.
+     */
+    settle(){
+      return new Promise(resolve => {
+        const t0 = performance.now();
+        const tick = () => {
+          const framed = shown().some(id => !!rectOf(id));
+          const done = !moving() && framed;
+          if(done || performance.now() - t0 > 1800) resolve({ framed, moving: moving() });
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+    },
     sync(){ if(live) paint(); },
     /* is at least one thing the halo currently owns still on screen? */
     anyVisible(){ return shown().some(id => !!rectOf(id)); },
@@ -318,7 +376,14 @@ const Spot = (function(){
     /* Un halo que todavía está llegando a su destino no está apuntando al
        vacío. Sin esta marca, abrir el cajón o viajar de vista para llegar al
        objetivo apagaba el halo que se acababa de encender. */
-    get revealing(){ return revealing; }
+    get revealing(){ return revealing; },
+    /* Los rectángulos que el halo está dibujando ahora mismo, y si está en
+       plena transición. Una prueba puede medir la animación sin mirar píxeles:
+       a mitad del viaje, el borde está estrictamente entre el origen y el
+       destino. */
+    get rects(){ return (anim.drawn || anim.to).map(r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })); },
+    get moving(){ return moving(); },
+    get transitionMs(){ return TRANS; }
   };
 
   pin.addEventListener('click', e => {

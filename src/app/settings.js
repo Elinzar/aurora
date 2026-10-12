@@ -44,7 +44,7 @@ const SCHEMA = {
   navigation:{ def:'button', opts:['auto','soft','button','off'] },
   tourStart:{ def:'auto', opts:['auto','button'] },
   tourFinish:{ def:'auto', opts:['auto','manual'] },
-  tourPace:{ def:3600, opts:[2400,3600,5400] }
+  tourPace:{ def:8000, opts:[4000,8000,15000] }
 };
 const SET = {};
 /** The agent narrates a setting change; the dialog owns the key.
@@ -56,11 +56,13 @@ function load(){
   /** @type {Record<string, any>} */
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { d = {}; }
-  /* 2400 ms era el "Normal" de la versión anterior y quedó guardado en cada
-     instalación que tocó el control, aunque nadie lo hubiera cambiado. Ahora
-     ese valor se llama "Ágil" y el nuevo "Normal" dura más: el que quedó con
-     el viejo default se mueve al nuevo. */
-  if(d.tourPace === 2400) d.tourPace = SCHEMA.tourPace.def;
+  /* Los tres valores viejos (2400 · 3600 · 5400) quedaron guardados en cada
+     instalación que tocó el control. Los tres resultaron cortos: no alcanzaban
+     para leer la anotación. Cada uno se mueve al valor nuevo que ocupa su
+     lugar —ágil, normal y pausado— y no al default, así que el que había
+     elegido "pausado" sigue en el más largo de los tres. */
+  const PACE_MIGRATION = { 2400: 4000, 3600: 8000, 5400: 15000 };
+  if(PACE_MIGRATION[d.tourPace]) d.tourPace = PACE_MIGRATION[d.tourPace];
   for(const k in SCHEMA){
     const o = SCHEMA[k].opts;
     SET[k] = !o ? String(d[k] || '').trim().slice(0,60) : o.indexOf(d[k]) >= 0 ? d[k] : SCHEMA[k].def;
@@ -210,7 +212,7 @@ function render(){
     srow('Intervención en pantalla', 'Automática navega y señala; suave señala lo visible sin mover la pantalla; botón espera tu clic; desactivada responde sólo en el chat.', segCtl('navigation', [['auto','Auto'],['soft','Suave'],['button','Botón'],['off','No']])) +
     srow('Inicio de recorridos', 'Los recorridos empiezan solos o esperan un botón en el chat.', segCtl('tourStart', [['auto','Auto'],['button','Botón']])) +
     srow('Final de recorridos', 'Avanzar y terminar solos, o recorrer con las flechas.', segCtl('tourFinish', [['auto','Auto'],['manual','Manual']])) +
-    srow('Ritmo del recorrido', 'Tiempo de lectura por paso. Es lo que dura el halo sobre cada lugar antes de pasar al siguiente.', segCtl('tourPace', [[2400,'Ágil'],[3600,'Normal'],[5400,'Pausado']])) +
+    srow('Ritmo del recorrido', 'Tiempo de lectura por paso: lo que dura el halo sobre cada lugar antes de pasar al siguiente. Se cuenta desde que el paso quedó encuadrado, así que el viaje entre vistas no se come la lectura.', segCtl('tourPace', [[4000,'Ágil'],[8000,'Normal'],[15000,'Pausado']])) +
     srow('Anotaciones', 'La explicación que escribe al lado de lo que señala. Apagada, el halo sigue encerrando y sólo queda el marco.',
       sw('notes', 'Mostrar anotaciones al señalar')) +
     '</div>' +

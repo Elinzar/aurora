@@ -1769,16 +1769,18 @@ test.describe('12 · el agente acompaña', () => {
     await expect(page.locator('#log .msg')).toHaveCount(0);
   });
 
-  test('12.2 el botón "señalar" de una respuesta enciende el halo', async ({ page }) => {
+  test('12.2 el botón de guía de una respuesta enciende el halo', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => (window as any).AV.answer('¿cuánto gasté?'));
     await page.waitForTimeout(700);
+    /* El ofrecimiento de señalar es un bloque del acento, no un enlace suelto:
+       el botón lleva el mensaje adentro y su etiqueta dice qué hace. */
     const ok = await page.evaluate(() => {
       const log = document.getElementById('log') as HTMLElement;
-      const btn = Array.from(log.querySelectorAll('button')).find(b => /señal/i.test(b.textContent || ''));
+      const btn = log.querySelector('.guide') as HTMLElement | null;
       if (!btn) return { found: false };
-      (btn as HTMLElement).click();
-      return { found: true };
+      btn.click();
+      return { found: true, label: (btn.querySelector('.guide__actx')?.textContent || '').trim() };
     });
     expect(ok.found, 'ninguna respuesta ofrece un botón para señalar').toBe(true);
     await page.waitForTimeout(700);

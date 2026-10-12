@@ -226,11 +226,11 @@ test('A9 · el apuntamiento dura lo que dice el ajuste, y el default dura más',
   /* El ajuste se cambia por su control, en Ajustes: es el camino real. */
   await page.evaluate(() => document.getElementById('btn-settings')!.click());
   await page.waitForTimeout(400);
-  const control = page.locator('#set-body [data-set="tourPace"] button[data-v="5400"]');
+  const control = page.locator('#set-body [data-set="tourPace"] button[data-v="4000"]');
   await expect(control, 'el control de ritmo no está en el panel').toBeVisible();
   await control.click();
   await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as any).AV.settings.tourPace)).toBe(5400);
+  expect(await page.evaluate(() => (window as any).AV.settings.tourPace)).toBe(4000);
   await page.evaluate(() => document.getElementById('set-close')!.click());
 
   /* Un recorrido de dos pasos, con avance automático. */
@@ -242,19 +242,20 @@ test('A9 · el apuntamiento dura lo que dice el ajuste, y el default dura más',
       { ids: ['pulso-stage'], message: 'El flujo diario.', label: 'El flujo' }
     ] });
     const started = { ok: res.ok, live: AV.Spot.live, steps: AV.Spot.steps.length, pace: AV.settings.tourPace };
-    /* A los 4 s —el doble del ritmo viejo— el primer paso tiene que seguir. */
-    await new Promise(resolve => setTimeout(resolve, 4000));
+    /* A los 3,4 s —casi el ritmo entero— el primer paso tiene que seguir: el
+       reloj se cuenta desde que el paso quedó encuadrado. */
+    await new Promise(resolve => setTimeout(resolve, 3400));
     const mid = { index: AV.Spot.index, live: AV.Spot.live };
-    /* Y a los 6 s tiene que haber avanzado. */
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    /* Y a los 5,6 s tiene que haber avanzado. */
+    await new Promise(resolve => setTimeout(resolve, 2200));
     const after = { index: AV.Spot.index, live: AV.Spot.live };
     AV.Spot.stop();
     return { started, mid, after };
   });
   expect(tour.started.ok).toBe(true);
   expect(tour.started.steps).toBe(2);
-  expect(tour.started.pace, 'el ritmo no salió del ajuste').toBe(5400);
-  expect(tour.mid.index, 'el primer paso no duró 4 s: el apuntamiento se acortó').toBe(0);
+  expect(tour.started.pace, 'el ritmo no salió del ajuste').toBe(4000);
+  expect(tour.mid.index, 'el primer paso no duró su ritmo: el apuntamiento se acortó').toBe(0);
   expect(tour.mid.live).toBe(true);
   expect(tour.after.index, 'el recorrido no avanzó').toBe(1);
 });
@@ -299,12 +300,12 @@ test('A10 · el ritmo guardado por la versión anterior se mueve al nuevo defaul
   await page.evaluate(() => (window as any).AV.ready);
   await page.waitForTimeout(700);
   const pace = await page.evaluate(() => (window as any).AV.settings.tourPace);
-  expect(pace, 'un 2400 guardado dejó el apuntamiento corto').toBe(3600);
+  expect(pace, 'un 2400 guardado dejó el apuntamiento corto').toBe(4000);
 
   /* Y una elección explícita de otro valor se respeta. */
-  await page.addInitScript(() => { localStorage.setItem('av.settings', JSON.stringify({ tourPace: 5400 })); });
+  await page.addInitScript(() => { localStorage.setItem('av.settings', JSON.stringify({ tourPace: 15000 })); });
   await page.reload();
   await page.evaluate(() => (window as any).AV.ready);
   await page.waitForTimeout(700);
-  expect(await page.evaluate(() => (window as any).AV.settings.tourPace)).toBe(5400);
+  expect(await page.evaluate(() => (window as any).AV.settings.tourPace)).toBe(15000);
 });

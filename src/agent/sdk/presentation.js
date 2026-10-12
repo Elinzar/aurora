@@ -5,6 +5,7 @@ import { Spot } from '../../spot/spot.js';
 import { elementOf } from './surface.js';
 import { go } from '../../app/nav.js';
 import { push } from '../places.js';
+import { buildGuide, setCurrentGuide } from '../guide-block.js';
 import { esc } from '../../dom/writer.js';
 import { set_currency, set_range } from './screen.js';
 let timer = 0, generation = 0;
@@ -18,11 +19,34 @@ function visible(id){
   const style = getComputedStyle(element);
   return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && rect.bottom > 54 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
 }
+/* Una oferta que no es señalar —cambiar la lectura— sigue siendo un enlace: el
+   bloque del acento está reservado para la guía, que es la acción principal de
+   la respuesta y la que la persona no encuentra sola. */
 function action(message, label, run){
-  const node = push('msg--a', 'Aurora', mdToHtml(message || 'Puedo mostrártelo en pantalla.'));
+  const node = push('msg--a', 'Aurora', mdToHtml(message || 'Puedo cambiarlo por vos.'));
   const button = document.createElement('button'); button.type = 'button'; button.className = 'link link--acc'; button.textContent = label;
   button.addEventListener('click', run);
   const controls = document.createElement('div'); controls.className = 'msg__act'; controls.appendChild(button); node.querySelector('.msg__b').appendChild(controls);
+}
+
+/**
+ * El mensaje de la guía: un bloque-botón, no un párrafo con un enlace abajo.
+ *
+ * El bloque ES el mensaje, y queda registrado como el bloque del turno para
+ * que el texto que el modelo escriba después entre acá adentro y no como un
+ * segundo mensaje que dice lo mismo.
+ *
+ * @param {string} message
+ * @param {boolean} tour
+ * @param {() => void} run
+ */
+function guideMessage(message, tour, run){
+  const node = push('msg--a msg--guide', 'Aurora', '');
+  const guide = buildGuide({ text: mdToHtml(message || 'Puedo mostrártelo en pantalla.'), tour: tour });
+  guide.node.addEventListener('click', () => { guide.markShown(); run(); });
+  /** @type {HTMLElement} */ (node.querySelector('.msg__b')).appendChild(guide.node);
+  setCurrentGuide(guide);
+  return guide;
 }
 export function present(args){
   const raw = args?.steps;
@@ -65,19 +89,35 @@ export function present(args){
     if(usable[0].view && usable[0].view !== TX.view) go(usable[0].view, { from:'agent' });
     Spot.start({ steps:usable, bar:usable.length > 1 ? usable.length + ' pasos' : usable[0].label });
     if(P.tourFinish === 'manual') return;
+    /* El ritmo se cuenta desde que el paso quedó encuadrado, no desde que se
+       pidió: la transición —viajar de vista, desplazar, mover el halo— se
+       comía la mitad del tiempo de lectura, y por eso ni el modo pausado
+       alcanzaba para leer la anotación. */
+    const advance = async () => {
+      await Spot.settle();
+      if(token !== generation || !Spot.live) return;
+      timer = window.setTimeout(next, P.tourPace);
+    };
     const next = () => {
       if(token !== generation || !Spot.live) return;
       if(Spot.index >= Spot.steps.length - 1){ cancelPresentation(); return; }
-      Spot.next(); timer = window.setTimeout(next, P.tourPace);
+      Spot.next();
+      void advance();
     };
-    timer = window.setTimeout(next, P.tourPace);
+    void advance();
   };
   if(P.navigation === 'button' || (steps.length > 1 && P.tourStart === 'button')){
-    action(raw[0].message, steps.length > 1 ? 'Iniciar recorrido ›' : 'Mostrar en pantalla ›', start);
+    guideMessage(raw[0].message, steps.length > 1, start);
     return { ok:true, queued:true, steps:steps.length, mode:'button' };
   }
   if(P.navigation === 'soft' && !steps.some(step => step.targets.some(visible))) return { ok:true, presented:false, reason:'not-visible', note:'No moví ni desplacé la pantalla.' };
-  start(); return { ok:true, presented:true, steps:steps.length, mode:P.navigation };
+  /* El bloque aparece en los dos modos. Con la intervención en automático la
+     guía arranca sola, y el bloque queda igual —ya en «Ver otra vez»— para
+     volver a verla sin pedirle nada al modelo. */
+  const guide = guideMessage(raw[0].message, steps.length > 1, start);
+  start();
+  guide.markShown();
+  return { ok:true, presented:true, steps:steps.length, mode:P.navigation };
 }
 export function configureView(args){
   if(args.view && !['pulso','orbita','registro'].includes(args.view)) return { ok:false, reason:'bad-view' };

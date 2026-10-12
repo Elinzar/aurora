@@ -2,6 +2,7 @@ import { layoutMessage } from './message-layout.js';
 import { P, chatName } from '../app/prefs.js';
 import { TX } from '../data/state.js';
 import { esc, set } from '../dom/writer.js';
+import { buildGuide, markShown } from './guide-block.js';
 import { CURNAME, money, norm } from '../format.js';
 import { Spot } from '../spot/spot.js';
 import { $ } from '../util/dom.js';
@@ -43,15 +44,34 @@ function push(cls, t, inner){
 }
 function say(text, o){
   o = o || {};
+  const guides = (o.targets && o.targets.length) || (o.steps && o.steps.length > 1);
   let acts = '';
-  if(o.targets && o.targets.length) acts += '<button class="link link--acc" type="button" data-spot="1">Señalar en pantalla ›</button>';
-  if(o.steps && o.steps.length > 1) acts += '<button class="link" type="button" data-tour="' + esc(o.tourId || '') + '">Repetir el recorrido ›</button>';
   if(o.view && o.view !== TX.view) acts += '<button class="link" type="button" data-go="' + o.view + '">Ir a ' + VLAB[o.view] + ' ›</button>';
   if(o.ask) acts += '<button class="link" type="button" data-ask="' + esc(o.ask) + '">' + esc(o.ask) + '</button>';
   if(o.intake) acts += '<button class="link" type="button" data-intake="1">Abrir la ingesta ›</button>';
   if(o.settings) acts += '<button class="link" type="button" data-settings="1">Abrir ajustes ›</button>';
   const w = push('msg--a', 'Agente', text + (acts ? '<div class="msg__act">' + acts + '</div>' : ''));
   /** @type {any} */ (w)._o = o;
+  /* El ofrecimiento de señalar es un botón del acento, no un enlace subrayado:
+     es la acción principal de la respuesta y un enlace se lee como una nota al
+     pie. Nace ofreciendo, y pasa a «Ver otra vez» recién cuando el halo se
+     encendió de verdad — así un halo que no llegó a mostrarse no deja un botón
+     que promete algo que no pasó. */
+  if(guides){
+    const guide = buildGuide({ tour: !!(o.steps && o.steps.length > 1) });
+    if(o.targets && o.targets.length) guide.node.setAttribute('data-spot', '1');
+    else guide.node.setAttribute('data-tour', o.tourId || '');
+    const row = document.createElement('div');
+    row.className = 'msg__act';
+    row.appendChild(guide.node);
+    /** @type {any} */ (w).__guide = guide;
+    (/** @type {HTMLElement} */ (w.querySelector('.msg__b'))).appendChild(row);
+    /* El camino determinista enciende el halo enseguida: cada llamador hace
+       Spot.start justo después de hablar. La etiqueta se actualiza cuando el
+       halo está vivo de verdad, no cuando alguien lo pidió — así un halo que
+       no encontró el elemento deja el botón ofreciendo. */
+    setTimeout(() => { if(Spot.live) markShown(guide.node); }, 90);
+  }
   /* La preferencia "señalar sin pedirlo". Se agenda para el siguiente turno:
      casi todas las respuestas del agente ya llaman a Spot.start() apenas
      terminan de hablar, y como eso es síncrono, ganar la carrera evita

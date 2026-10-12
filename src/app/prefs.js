@@ -7,7 +7,7 @@
    that a settings dialog exists, and the dialog does not have to
    know who reads it.
    ================================================================ */
-const P = { notes:true, autoPoint:false, name:'', navigation:'button', tourStart:'auto', tourFinish:'auto', tourPace:3600, model:'gpt-6-luna' };
+const P = { notes:true, autoPoint:false, name:'', navigation:'button', tourStart:'auto', tourFinish:'auto', tourPace:8000, model:'gpt-6-luna' };
 export { P };
 
 // Account identity is a session default, separate from the saved custom name.

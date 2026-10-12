@@ -1,5 +1,6 @@
 import { open as openSettings, set_ as setPref } from '../app/settings.js';
 import { N, PLACES, logEl, say } from './places.js';
+import { markShown } from './guide-block.js';
 import { POINTER_VERB, resolvePointing, tourTokens } from './resolve.js';
 import { TOURS, findTour, runTour, tourById } from './tours.js';
 import { openIntake, syncPeriod, toast } from '../app/intake.js';
@@ -44,6 +45,14 @@ const PREV = (an) => {
 };
 const tourHint = '<br>También podés escribir <em>"recorremé la app"</em>, <em>"señalamé la palanca"</em> o <em>"¿en qué gasté más?"</em>.';
 
+/* Cuando alguien no encuentra algo, lo dice de muchas maneras y casi nunca
+   con un verbo de señalamiento. Antes sólo entraban las preguntas con
+   «dónde … está/queda», así que "¿dónde cargo el extracto?" —la pregunta más
+   natural de todas— caía en las ramas conversacionales y el agente contestaba
+   con un párrafo en vez de encuadrar el lugar. El agente no duda: si la
+   persona busca algo, ofrece la guía. */
+const WHERE_Q = /^(donde|dnde|adonde|a donde)\b(?!\s*(se me va|se va|va la plata))|no (lo |la |te )?(encuentro|veo|hay|se donde|s[eé] donde)|no s[eé] d[oó]nde|estoy perdid|me perd[ií]|no me doy cuenta|no me aparece/;
+
 function answer(q){
   const n = norm(q);
   if(!TX.loaded){
@@ -56,7 +65,7 @@ function answer(q){
   const an = setAnalysis(analyse(TX.days, TX.cur)), cur = an.cur, per = perShort(an.days);
 
   /* 1 · the pointer itself — the one thing the product exists for */
-  if(POINTER_VERB.test(n) || tourTokens(n) || /^(donde|dnde)\b.*(esta|estn|queda|vive)/.test(n)){
+  if(POINTER_VERB.test(n) || tourTokens(n) || WHERE_Q.test(n)){
     if(tourTokens(n)){
       const t = findTour(q) || tourById('que-es-esto');
       if(runTour(t)) return;
@@ -264,11 +273,16 @@ logEl.addEventListener('click', e => {
   if(b.dataset.tour){
     const t = tourById(b.dataset.tour) || tourById('que-es-esto');
     const steps = t.steps();
-    if(Spot.start({ steps, tourId: t.id })) return;
+    if(Spot.start({ steps, tourId: t.id })){ markShown(b); return; }
   }
   if(b.dataset.spot){
-    if(o.steps && o.steps.length){ if(Spot.start({ steps: o.steps, tourId: o.tourId })) return; }
-    if(!Spot.start({ targets: o.targets, alt: o.alt, label: o.label, note: o.note, view: o.view, intake: o.intake })) toast('No encontré ese elemento en pantalla.');
+    const started = (o.steps && o.steps.length)
+      ? Spot.start({ steps: o.steps, tourId: o.tourId })
+      : Spot.start({ targets: o.targets, alt: o.alt, label: o.label, note: o.note, view: o.view, intake: o.intake });
+    /* El botón cambia a «Ver otra vez» recién cuando el halo se encendió: si
+       no encontró el elemento, tiene que seguir ofreciendo. */
+    if(started) markShown(b);
+    else toast('No encontré ese elemento en pantalla.');
   }
 });
 export { PREV, answer, paretoNote, placeById, tourHint };

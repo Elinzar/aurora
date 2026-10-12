@@ -102,7 +102,7 @@ test('6.2 el agente puede configurar la lectura y presentar una señal', async (
     expect(r.n).toBeGreaterThan(0);
     expect(r.ids).toContain('pulso-rings');
     expect(r.hi.ok).toBe(true);
-    if(r.hi.queued) await page.locator('.msg__act button').last().click();
+    if(r.hi.queued) await page.locator('#log .guide').last().click();
     await expect.poll(() => page.evaluate(() => (window as any).AV.Spot.live)).toBe(true);
   });
 
@@ -270,7 +270,7 @@ test('6.2 el agente puede configurar la lectura y presentar una señal', async (
     ]);
     await page.fill('#ask-in', '¿en qué gasté más?');
   await page.click('#ask button[type=submit]');
-  const action = page.locator('#log .msg__act button').last();
+  const action = page.locator('#log .guide').last();
   await expect(action).toBeVisible();
   await action.click();
     /* Waiting on the halo proves only the first tool call landed. The turn
@@ -458,7 +458,7 @@ test('6.2 el agente puede configurar la lectura y presentar una señal', async (
     ]);
     await page.fill('#ask-in', '¿en qué gasté más?');
   await page.click('#ask button[type=submit]');
-  const action = page.locator('#log .msg__act button').last();
+  const action = page.locator('#log .guide').last();
   await expect(action).toBeVisible();
   await action.click();
     await page.waitForFunction(() =>

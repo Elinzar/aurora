@@ -272,7 +272,45 @@ html body[data-resizing="drop"] *{ cursor: ns-resize; }
   border: var(--hair) solid var(--border); padding: 1px 5px;
 }
 .msg--a .msg__b code{ color:var(--accent); border:0; padding:0; background:none; }
-.msg__act{ display:flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
+.msg__act{ display:flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; align-items: flex-start; }
+
+/* ---- el bloque de guía ----
+   El ofrecimiento de señalar es la acción principal de la respuesta, así que
+   se dibuja como un botón del acento y no como un enlace subrayado: el enlace
+   se lee como una nota al pie. Con texto propio es un bloque —el mensaje ES
+   el botón—; sin texto es un botón compacto, para las respuestas donde el
+   agente ya dijo todo en el párrafo de arriba. */
+.guide{
+  display: flex; flex-direction: column; gap: 10px;
+  width: 100%; text-align: left; cursor: pointer;
+  padding: 14px 16px 12px;
+  font-family: var(--font-ui);
+  background: color-mix(in oklch, var(--accent) 9%, transparent);
+  border: var(--hair) solid color-mix(in oklch, var(--accent) 46%, var(--border));
+  color: var(--fg);
+  --chamfer: 10px;
+  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
+  transition: background-color .18s var(--ease), border-color .18s var(--ease);
+}
+.guide[data-empty="true"]{ width: auto; flex-direction: row; align-items: center; gap: 8px; padding: 9px 14px; }
+.guide:hover{ background: color-mix(in oklch, var(--accent) 17%, transparent); border-color: var(--accent); }
+.guide:active{ background: color-mix(in oklch, var(--accent) 23%, transparent); }
+.guide:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide__tx{ font-size: 15.5px; line-height: 1.6; color: color-mix(in oklch, var(--fg) 92%, transparent); text-wrap: pretty; }
+.guide__tx b, .guide__tx strong{ font-weight: 600; color: var(--accent); }
+.guide__tx em{ font-style: normal; color: var(--accent); }
+.guide__tx code{ font-family: var(--font-mono); font-size: .86em; color: var(--accent); }
+/* Lo que el modelo agregó después y no repetía el bloque: se lee como una
+   segunda línea, nunca como otro mensaje. */
+.guide__more{ display: block; margin-top: 9px; color: color-mix(in oklch, var(--fg) 74%, transparent); font-size: 14.5px; }
+.guide__act{
+  display: flex; align-items: center; gap: 6px; align-self: flex-start;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--accent);
+}
+.guide__arrow{ transition: transform .18s var(--ease); }
+.guide:hover .guide__arrow{ transform: translateX(3px); }
+@media (prefers-reduced-motion: reduce){ .guide, .guide__arrow{ transition: none; } }
 .msg--sys .msg__b{ font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing:.02em; }
 /* What you sent, listed under what you said: a name is not an argument,
    so it reads as an attachment line and never as part of the sentence. */

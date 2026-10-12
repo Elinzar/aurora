@@ -31,6 +31,12 @@ VIAddVersionKey "LegalCopyright" "Aurora contributors"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\versions\${VERSION}\aurora-veil-x86_64-pc-windows-msvc.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Agregar Aurora al escritorio"
+!define MUI_FINISHPAGE_RUN_FUNCTION CreateDesktopShortcut
+!define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\versions\${VERSION}\aurora-veil-x86_64-pc-windows-msvc.exe"
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Abrir Aurora al finalizar"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION LaunchAurora
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -92,6 +98,15 @@ Function EnsureWebView
       Abort
     ${EndIf}
   ${EndIf}
+FunctionEnd
+
+Function CreateDesktopShortcut
+  SetShellVarContext current
+  CreateShortCut "$DESKTOP\Aurora.lnk" "$INSTDIR\versions\${VERSION}\aurora-veil-x86_64-pc-windows-msvc.exe" "" "$INSTDIR\versions\${VERSION}\aurora-veil.ico" 0
+FunctionEnd
+
+Function LaunchAurora
+  Exec '"$INSTDIR\versions\${VERSION}\aurora-veil-x86_64-pc-windows-msvc.exe"'
 FunctionEnd
 
 Section "Aurora" SEC_APP
