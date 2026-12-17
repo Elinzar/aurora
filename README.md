@@ -2,7 +2,7 @@
 
 **A personal finance agent that reads your bank statement, draws it, and explains the numbers on screen — never over them.**
 
-Aurora is a self-contained desktop app — a Deno host with a Chromium web view — built around one idea: you open your bank statement and ten seconds later you know how the month is going and what you can do about it. Everything else in the product exists so you can distrust the number.
+Aurora is a self-contained desktop app — a Deno host with a Chromium web view — built around one idea: you open your bank statement and ten seconds later you know how the month is going and what you can do about it. Everything else in the product exists so you can distrust the number. It signs in with ChatGPT: Aurora runs on your OpenAI subscription — not an API key.
 
 ![Aurora — Pulso view](capturas/01-apertura.png)
 
@@ -12,7 +12,7 @@ Aurora is a self-contained desktop app — a Deno host with a Chromium web view 
 - **Órbita** — the fixed monthly load, its month-by-month evolution, and recurring charges detected by repetition in the user's own movements.
 - **Registro** — 90-day density with brush, filters, and a per-category detail.
 - **Agent** — reads the ledger, calculates with the app's own calculator, points at any element of the screen and walks you through it, imports statements on evidence, and keeps a private memory of how you like to work.
-- **Data** — CSV, XLSX/XLS/ODS and text-layer PDF are decoded locally from `vendor/`; photos and scanned pages go to ChatGPT Vision through an authenticated ChatGPT account. **UYU and USD are never summed**: the statement carries no exchange rate, and any rate the product invented would make every number on screen false.
+- **Data** — CSV, XLSX/XLS/ODS and text-layer PDF are decoded locally from `vendor/`; photos and scanned pages go to ChatGPT Vision through your ChatGPT account (OpenAI subscription sign-in, no API key). **UYU and USD are never summed**: the statement carries no exchange rate, and any rate the product invented would make every number on screen false.
 - **Demo** — five months, UYU and USD, incomes and expenses, from a fixed seed and marked as fictional wherever it appears.
 
 ## The agent
@@ -168,7 +168,8 @@ Packaging and modes: [docs/production.md](docs/production.md). `master` is devel
 ## Status
 
 - **v1.4.1**, Windows desktop. Windows setup requires WebView2. The Windows installer is the only packaged target so far; Linux and macOS are not verified.
-- Scanned documents require an authenticated ChatGPT connection; everything else — parsing, analytics, the agent's screen work — runs locally.
+- Sign-in: a ChatGPT account on an OpenAI subscription — no API key, no separate billing. The model is chosen in Settings (list, search or a custom ID).
+- Scanned documents require that ChatGPT connection; everything else — parsing, analytics, the agent's screen work — runs locally.
 - Tests: Playwright suite in `e2e-aurora/` and Node unit tests in `tests/` (`npm run typecheck` covers TypeScript and the Deno host).
 
 ## How it was built
