@@ -1,157 +1,117 @@
-# Aurora Agente Personal Financiero
+# Aurora
 
-Instrumento de lectura de extractos bancarios. WebGL para el campo y los
-gráficos, DOM para el texto, y un agente que **explica los números y los
-encuadra en pantalla** — nunca los tapa.
+**A personal finance agent that reads your bank statement, draws it, and explains the numbers on screen — never over them.**
 
-La aplicación de escritorio es autocontenida sobre Deno. Para desarrollar y generar la versión de producción:
+Aurora is a self-contained desktop app — a Deno host with a Chromium web view — built around one idea: you open your bank statement and ten seconds later you know how the month is going and what you can do about it. Everything else in the product exists so you can distrust the number.
 
-```sh
-deno task app:dev
-deno task build
-deno task desktop
-deno task build:prod
-```
+![Aurora — Pulso view](capturas/01-apertura.png)
 
-`master` es desarrollo; `production` arranca vacío y no incluye movimientos de demostración. [Modos y empaquetado](docs/production.md). El modelo se elige en Ajustes (lista, búsqueda o ID propio); el predeterminado es GPT-5.6-Luna.
+## What it does
 
-El agente expone ocho herramientas orientadas al extracto, con preferencias que controlan navegación, resaltado y recorridos. Los tokens se cifran con AES-GCM y una clave del almacén del sistema; cada escritura tiene sal y nonce propios, reemplazo atómico y una generación anterior recuperable. Las credenciales nunca llegan a la página ni a localStorage. Las conversaciones y el extracto se guardan en la bóveda cifrada.
+- **Pulso** — one verdict, the sentence that explains it, four figures, a lever that recalculates the month while you drag it, the daily flow, a Pareto split of where the money goes, and four findings with their cause.
+- **Órbita** — the fixed monthly load, its month-by-month evolution, and recurring charges detected by repetition in the user's own movements.
+- **Registro** — 90-day density with brush, filters, and a per-category detail.
+- **Agent** — eight statement-oriented tools. It can point at one element, several, or a step-by-step tour; the note it writes sits beside the halo, never on top: the geometry guarantees it and the suite checks fourteen cases. It imports, categorizes and fixes movements with a preview and an explicit confirmation, and every reading action obeys the user's navigation preferences.
+- **Data** — CSV, XLSX/XLS/ODS and text-layer PDF are decoded locally from `vendor/`; photos and scanned pages go to ChatGPT Vision through an authenticated ChatGPT account. **UYU and USD are never summed**: the statement carries no exchange rate, and any rate the product invented would make every number on screen false.
+- **Demo** — five months, UYU and USD, incomes and expenses, from a fixed seed and marked as fictional wherever it appears.
 
-[Plan y checklist](planning/chat-agent-production.md) · [Registro de ejecución](execution/chat-agent-production.md)
+## How the agent works
 
-El siguiente tooling con npm es sólo para pruebas y vistas de desarrollo:
+`src/agent/places.js` is the registry: every addressable region of the app is declared once, with its targets, its alternative texts, and a note that can be a function speaking with the numbers of the moment. `src/agent/resolve.js` resolves a question against those declarations, against the live DOM and against the rows. A region built tomorrow is pointable the same day, without touching the engine.
 
-```bash
-npm install
-npm run dev      # http://localhost:4321/index.html
-npm test         # suite funcional (Playwright)
-npm run probe    # sondas de diagnóstico: imprime, no afirma
-npm run fixtures # regenera los extractos de prueba de e2e-aurora/fixtures/
-```
+There is no answer table. The agent points; the screen keeps speaking.
 
-## Qué lee, de verdad
+The halo itself is drawn in WebGL: `src/gl/halo.js` does a single pass over the target rects, takes each SDF, punches a real hole per target, and sits the ring on the zero of that SDF with corner brackets, four outer reticle ticks and a sweep of light around the perimeter.
 
-Los formatos estructurados se prueban contra datos sintéticos con resultados
-esperados independientes. Las imágenes y páginas escaneadas se envían como
-imágenes de alta resolución a ChatGPT Vision; Aurora ya no incluye un modelo de
-reconocimiento local. Eso requiere una conexión autenticada con ChatGPT.
+## The WebGL layer
 
-## Qué es
+- `src/gl/veil.js` — a full-screen fragment shader paints the substrate with value-noise fbm. The palette arrives by uniform from the design tokens; there is not a single constant colour inside.
+- `src/gl/halo.js` — one pass for the halo: SDF holes, brackets, ticks and sweep.
+- `src/gl/stage.js` — two instanced batchers: an SDF rounded rectangle for bars and an SDF capsule for polylines and arcs. One `drawArraysInstanced` per primitive type, no libraries.
 
-Una app de una sola idea: el usuario abre el extracto y quiere saber, en diez
-segundos, cómo viene el mes y qué puede hacer al respecto. Todo lo demás
-existe para que pueda desconfiar del número.
+## Design system
 
-- **Pulso** — un veredicto, la frase que lo explica, cuatro cifras, una palanca
-  que recalcula el mes mientras la movés, el flujo diario, el reparto con curva
-  de Pareto, y cuatro hallazgos con su causa.
-- **Órbita** — la carga fija mensual, su evolución mes a mes y los cargos
-  recurrentes detectados por repetición en los movimientos del propio usuario.
-- **Registro** — densidad de 90 días con brush, filtros, y un detalle por
-  categoría.
+`src/app/settings.js` configures the system at runtime: theme (auto, dark, light), accent (gold, jade, cobalt), density, motion, name, model and the agent's preferences — auto-navigation, soft highlight, buttons or text only, tour start, end and pace, annotations.
 
-## La capa WebGL
+Two invariants, both verified by the suite:
 
-- `src/gl/veil.js` — un fragment shader de campo completo pinta el sustrato con
-  fbm de ruido de valor. La paleta llega por uniform desde los tokens; no hay
-  un solo color constante ahí adentro.
-- `src/gl/halo.js` — **un solo pase** para el halo. Itera sobre los rects
-  objetivo, saca la SDF de cada uno y perfora un agujero real por objetivo. El
-  anillo se apoya en el cero de esa SDF, con escuadras en las esquinas, cuatro
-  ticks de retícula afuera y una onda de brillo que recorre el perímetro. Los
-  grupos llevan un marco unión punteado 21px más afuera.
-- `src/gl/stage.js` — dos batchers instanciados: rectángulo redondeado por SDF
-  para barras y cápsula por SDF para polilíneas y arcos. Un
-  `drawArraysInstanced` por tipo de primitiva, sin librerías.
+- **A theme is a complete re-declaration.** The field shaders read the same tokens as the DOM, so changing theme repaints screen and canvas on the same frame. Dark is the product default; light lowers the accent to a bronze so it keeps 4.5:1 contrast on paper.
+- **Preferences apply at runtime.** The agent cannot enable more intervention on its own.
 
-## El agente no tiene una tabla de respuestas
+## Security
 
-`src/agent/places.js` es el registro: cada región direccionable de la app **se
-declara una vez**, con sus objetivos, sus textos alternativos y una nota que
-puede ser función y hablar con los números del momento. `src/agent/resolve.js`
-resuelve una pregunta contra esas declaraciones, contra el DOM vivo y contra
-las filas. Una región construida mañana es señalable el mismo día, sin tocar
-el motor.
+Tokens are encrypted with AES-GCM under a key from the OS keystore. Every write has its own salt and nonce, atomic replacement and a recoverable previous generation. Credentials never reach the page or `localStorage`. Conversations and the statement live in the encrypted vault.
 
-Puede señalar un elemento, varios, o un recorrido paso a paso con ‹ ›. La nota
-que escribe va **al costado del halo, no encima**: la geometría lo garantiza
-y la suite lo verifica en catorce casos.
+## Data formats
 
-El agente importa, categoriza y corrige movimientos con una vista previa y confirmación. Las acciones de lectura respetan las preferencias de navegación.
+| Arrives as | Read with | Gives |
+|---|---|---|
+| CSV with `;` and decimal comma, TSV, fixed-width TXT | `parse_delimited` | delimiter, encoding and sign convention detection |
+| XLSX, XLS, ODS | `parse_workbook` | sheets, and the statement sheet chosen with its reason |
+| PDF with a text layer | `parse_pdf` | the table is rebuilt by glyph position, no template |
+| Scanned or incomplete PDF | `import_statement` → ChatGPT Vision | page images, recovery with per-page references |
+| A photo of the statement | `import_statement` → ChatGPT Vision | the original image as a high-resolution visual input |
 
-## Ajustes
+Structured previews validate profile and coverage; irregular images and PDFs are recovered with page-backed records. Rows are added only after the source is validated as covered.
 
-`src/app/settings.js` es donde el sistema de diseño se configura en runtime:
-tema (auto / oscuro / claro), acento (oro, jade, cobalto), densidad, movimiento,
-nombre, modelo y preferencias del agente: navegación automática, resaltado suave, botones o sólo texto; inicio, final y ritmo de recorridos; anotaciones. Debajo, el bloque de datos: cuántos movimientos hay, de qué cuentas y
-monedas, de qué período, y de dónde salieron, con descarga del CSV y borrado.
-
-Dos invariantes, y la suite las verifica:
-
-- **Un tema es una re-declaración completa.** Los shaders del campo leen los
-  mismos tokens que el DOM, así que cambiar de tema repinta pantalla y canvas en
-  el mismo fotograma. El oscuro es el default del producto; el claro baja el
-  acento a un bronce para que siga clearing 4.5:1 sobre papel.
-- **Las preferencias se aplican en ejecución.** El agente no puede habilitar más intervención por su cuenta.
-
-## Estructura
+## Project layout
 
 ```text
-index.html              punto de entrada; el markup y los links
-src/main.js             carga el grafo de módulos y publica window.AV
-src/styles/             tokens + una hoja por área
+index.html              entry point; markup and links
+src/main.js             loads the module graph and publishes window.AV
+src/styles/             tokens + one sheet per area
 src/gl/                 core · veil · halo · stage
 src/data/               taxonomy · state · ingest · demo · analytics
 src/charts/             anim · flow · rings · trend · density · labels
 src/views/              pulso · orbita · registro
 src/agent/              places · resolve · tours · answer
-src/agent/sdk/          el SDK: tools · agent · screen · decode ·
-                        tables · store · providers · oauth · picker · presentation
-src/spot/               el halo y sus anotaciones
+src/agent/sdk/          tools · agent · screen · decode · tables · store ·
+                        providers · oauth · picker · presentation
+src/spot/               the halo and its annotations
 src/app/                nav · intake · files · redraw · settings · wire
-host/                   el host Deno: servidor, puente, diálogos, tokens
-vendor/                 decodificadores, en el repo (ver vendor/README.md)
-e2e-aurora/             la suite, el generador de extractos y los fixtures
-docs/design-system.md   el sistema, y por qué
+host/                   Deno host: server, bridge, dialogs, tokens
+vendor/                 decoders, kept in the repo (see vendor/README.md)
+e2e-aurora/             the Playwright suite, the statement generator and fixtures
+tests/                  Node unit tests
+docs/                   design system, production, release, storage notes
+capturas/               screenshots
 ```
 
-`window.AV` es la única superficie pública: la usan la suite y el agente para
-enumerar la pantalla.
+`window.AV` is the only public surface: the suite and the agent use it to enumerate the screen.
 
-## Datos
+## Running it
 
-El agente procesa los formatos esperados dentro de la app. CSV, Excel y el
-texto seleccionable de los PDF se decodifican localmente desde `vendor/`;
-fotos y páginas escaneadas se leen con ChatGPT Vision:
+Development view — Chromium with WebGL2, no build step, native ES modules and plain CSS:
 
-| Llega como | Se lee con | Y da |
-|---|---|---|
-| CSV con `;` y coma decimal, TSV, TXT de ancho fijo | `parse_delimited` | detección de delimitador, codificación y convención de signo |
-| XLSX, XLS, ODS | `parse_workbook` | hojas, y la hoja del extracto elegida con el por qué |
-| PDF con capa de texto | `parse_pdf` | la tabla se reconstruye por posición de glifos, sin plantilla |
-| PDF escaneado o incompleto | `import_statement` → ChatGPT Vision | imágenes de las páginas, recuperación con referencias por página |
-| Una foto del estado de cuenta | `import_statement` → ChatGPT Vision | la imagen original como entrada visual de alta resolución |
+```bash
+npm install
+npm run dev      # http://localhost:4321/index.html
+npm test         # functional suite (Playwright)
+npm run probe    # diagnostic probes: prints, does not assert
+npm run fixtures # regenerates the test statements in e2e-aurora/fixtures/
+```
 
-Las vistas previas estructuradas validan el perfil y la cobertura; las imágenes
-y PDF irregulares se recuperan con registros respaldados por página. Sólo se
-agregan filas después de validar que la fuente esté cubierta.
+Desktop — the Deno host:
 
-- **Tu extracto**: el archivo que dejes caer. Se sniffean las columnas y el
-  signo; no hay que renombrar nada.
-- **Demostración**: 5 meses, UYU y USD, ingresos y egresos, con una semilla
-  fija y marcado como ficticio donde aparece.
-- **Las dos monedas nunca se suman.** El extracto no trae tipo de cambio y
-  cualquier tasa que invente el producto haría falso cada número en pantalla.
-- **La cobertura se valida por página.** Para una lectura visual, cada página
-  debe respaldar movimientos o una exclusión justificada antes de importar.
+```bash
+deno task app          # no window
+deno task desktop      # native window
+deno task build:prod   # production build
+deno task build:windows
+```
 
-## Requisitos
+Packaging and modes: [docs/production.md](docs/production.md). `master` is development; the `production` branch starts empty, with no demo movements.
 
-Chromium con WebGL2 — en cualquier navegador de los últimos cuatro años. No hay
-build step ni bundler: los módulos son ES modules nativos, las hojas son CSS
-plano y los decodificadores están en `vendor/`. Leer imágenes requiere una
-conexión autenticada con ChatGPT; el resto del trabajo local funciona sin ella.
+## Status
 
-Instalado como app, el host es Deno (`deno task app` sin ventana,
-`deno task desktop` con ventana nativa). La cuenta y el token de ChatGPT quedan
-en el host; la vista web envía solicitudes de visión por el puente local.
+- **v1.4.1**, Windows desktop. Windows setup requires WebView2. The Windows installer is the only packaged target so far; Linux and macOS are not verified.
+- Scanned documents require an authenticated ChatGPT connection; everything else — parsing, analytics, the agent's screen work — runs locally.
+- Tests: Playwright suite in `e2e-aurora/` and Node unit tests in `tests/` (`npm run typecheck` covers TypeScript and the Deno host).
+
+## How it was built
+
+Specs before code, evidence before "done": the plans and their execution logs lived beside the code while it was built, and the test suite was the referee. AI coding agents did much of the typing; the decisions, the review and the verification are mine.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
